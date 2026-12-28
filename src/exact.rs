@@ -65,9 +65,34 @@ fn decimal(value: &str) -> Option<Ratio> {
     Ratio::new(n, 10_i128.checked_pow(part.len() as u32)?)
 }
 
+// Preserve coefficients rather than plugging in numerical guesses. A product
+// of variables or variable denominator leaves this domain, even if a later
+// operation might cancel it.
+#[derive(Clone, Copy)]
+struct Linear {
+    x: Ratio,
+    constant: Ratio,
+}
+
+impl Linear {
+    fn apply(self, op: u8, rhs: Self) -> Option<Self> {
+        let x = match op {
+            b'+' | b'-' => self.x.apply(op, rhs.x)?,
+            b'*' if self.x.0 == 0 => self.constant.apply(op, rhs.x)?,
+            b'*' | b'/' if rhs.x.0 == 0 => self.x.apply(op, rhs.constant)?,
+            _ => return None,
+        };
+        Some(Self {
+            x,
+            constant: self.constant.apply(op, rhs.constant)?,
+        })
+    }
+}
+
 struct Parser<'a> {
     rest: &'a str,
     has_op: bool,
+    equation: bool,
 }
 
 impl Parser<'_> {
@@ -81,12 +106,17 @@ impl Parser<'_> {
         Some(c)
     }
 
-    fn atom(&mut self, depth: u8) -> Option<Ratio> {
+    fn atom(&mut self, depth: u8) -> Option<Linear> {
         let negative = self.take(b"-").is_some();
         let value = if self.take(b"(").is_some() {
             let inner = self.sum(depth.checked_sub(1)?)?;
             self.take(b")")?;
             inner
+        } else if self.equation && self.take(b"x").is_some() {
+            Linear {
+                x: Ratio(1, 1),
+                constant: Ratio(0, 1),
+            }
         } else {
             let len = self
                 .rest
@@ -95,25 +125,49 @@ impl Parser<'_> {
                 .count();
             let (head, tail) = self.rest.split_at(len);
             self.rest = tail;
-            decimal(head)?
+            let number = decimal(head)?;
+            if self.equation && self.take(b"x").is_some() {
+                Linear {
+                    x: number,
+                    constant: Ratio(0, 1),
+                }
+            } else {
+                Linear {
+                    x: Ratio(0, 1),
+                    constant: number,
+                }
+            }
         };
         Some(if negative {
-            Ratio(-value.0, value.1)
+            Linear {
+                x: Ratio(-value.x.0, value.x.1),
+                constant: Ratio(-value.constant.0, value.constant.1),
+            }
         } else {
             value
         })
     }
 
-    fn product(&mut self, depth: u8) -> Option<Ratio> {
+    fn product(&mut self, depth: u8) -> Option<Linear> {
         let mut value = self.atom(depth)?;
         while let Some(op) = self.take(b"*/") {
             self.has_op = true;
-            value = value.apply(op, self.atom(depth)?)?;
+            let argument = self.rest.trim_start();
+            let rhs = self.atom(depth)?;
+            // Decline ambiguous implicit multiplication in a denominator.
+            if op == b'/'
+                && self.equation
+                && !argument.starts_with('(')
+                && argument[..argument.len() - self.rest.len()].contains('x')
+            {
+                return None;
+            }
+            value = value.apply(op, rhs)?;
         }
         Some(value)
     }
 
-    fn sum(&mut self, depth: u8) -> Option<Ratio> {
+    fn sum(&mut self, depth: u8) -> Option<Linear> {
         let mut value = self.product(depth)?;
         while let Some(op) = self.take(b"+-") {
             self.has_op = true;
@@ -121,6 +175,100 @@ impl Parser<'_> {
         }
         Some(value)
     }
+}
+
+fn linear(question: &str) -> Option<String> {
+    let equation = [
+        "solve for x:",
+        "solve for x ",
+        "find x:",
+        "solve ",
+        "solve:",
+    ]
+    .into_iter()
+    .find_map(|p| question.strip_prefix(p))?;
+    let (a, b) = equation.split_once('=')?;
+    let side = |rest: &str| {
+        let mut parser = Parser {
+            rest,
+            has_op: false,
+            equation: true,
+        };
+        let value = parser.sum(16)?;
+        parser.rest.trim().is_empty().then_some(value)
+    };
+    let left = side(a)?;
+    let right = side(b)?;
+    let coefficient = left.x.apply(b'-', right.x)?;
+    let diff = right.constant.apply(b'-', left.constant)?;
+    Some(diff.apply(b'/', coefficient)?.render())
+}
+
+fn stats(query: &str) -> Option<String> {
+    let (function, list) = query
+        .strip_prefix("the ")
+        .unwrap_or(query)
+        .split_once(" of ")?;
+    if !matches!(
+        function,
+        "mean" | "average" | "median" | "sum" | "minimum" | "maximum" | "range"
+    ) {
+        return None;
+    }
+    if !list.starts_with('[')
+        && list
+            .split(',')
+            .skip(1)
+            .any(|part| part.bytes().take_while(u8::is_ascii_digit).count() == 3)
+    {
+        return None;
+    }
+    let list = list
+        .strip_prefix('[')
+        .and_then(|v| v.strip_suffix(']'))
+        .unwrap_or(list);
+    if !list.contains(',') {
+        return None;
+    }
+    let mut values = list
+        .split(',')
+        .map(|s| decimal(s.trim()))
+        .collect::<Option<Vec<_>>>()?;
+    let n = values.len();
+    if matches!(function, "sum" | "mean" | "average") {
+        let total = values
+            .into_iter()
+            .try_fold(Ratio(0, 1), |x, y| x.apply(b'+', y))?;
+        return Some(
+            if function == "sum" {
+                total
+            } else {
+                total.apply(b'/', Ratio(n as i128, 1))?
+            }
+            .render(),
+        );
+    }
+    // Compare fractions with checked arithmetic. The entire question is bounded to 256 bytes.
+    for i in 1..n {
+        for j in (1..=i).rev() {
+            if values[j].apply(b'-', values[j - 1])?.0 >= 0 {
+                break;
+            }
+            values.swap(j, j - 1);
+        }
+    }
+    Some(
+        match function {
+            "minimum" => values[0],
+            "maximum" => values[n - 1],
+            "range" => values[n - 1].apply(b'-', values[0])?,
+            _ if n % 2 == 1 => values[n / 2],
+            _ => values[n / 2 - 1]
+                .apply(b'+', values[n / 2])?
+                .apply(b'/', Ratio(2, 1))?,
+        }
+        .render(),
+    )
 }
 
 // Group, scale in that group's smallest unit, canonical output name.
@@ -221,17 +369,47 @@ pub fn solve(task: &str) -> Option<String> {
         .replace('×', "*")
         .replace('÷', "/")
         .replace('−', "-");
-    let input = input.strip_suffix('?').unwrap_or(&input).trim_end();
+    let numeric = input
+        .split_once(['?', '\n'])
+        .or_else(|| input.split_once(". "))
+        .filter(|(_, tail)| {
+            matches!(
+                tail.trim().trim_end_matches('.'),
+                "number only"
+                    | "answer only"
+                    | "answer with just the number"
+                    | "reply with just the number"
+                    | "give only the number"
+                    | "only the number"
+                    | "answer only with a number"
+                    | "return only the number"
+                    | "reply with only the number"
+                    | "just the number"
+                    | "output only the number"
+                    | "reply with a number only"
+            )
+        });
+    let input = numeric.map_or(input.as_str(), |(head, _)| head).trim_end();
+    let input = input.strip_suffix('?').unwrap_or(input).trim_end();
+    if input.contains('=') {
+        return linear(input.trim_end_matches('.'));
+    }
     let prefix = ["what is ", "calculate ", "compute ", "calc "]
         .into_iter()
         .find_map(|p| input.strip_prefix(p));
     let query = prefix.unwrap_or(input).trim();
+    if query.contains(',') {
+        return stats(query);
+    }
     if let Some(dates) = query
         .strip_prefix("how many days between ")
         .or_else(|| query.strip_prefix("days between "))
     {
         let (a, b) = dates.split_once(" and ")?;
         let days = (ordinal(a)? - ordinal(b)?).abs();
+        if numeric.is_some() {
+            return Some(days.to_string());
+        }
         return Some(if days == 1 {
             "1 day".into()
         } else {
@@ -250,7 +428,20 @@ pub fn solve(task: &str) -> Option<String> {
         );
     }
     if query.bytes().any(|b| b.is_ascii_alphabetic()) {
-        return convert(query);
+        // Case changes SI prefixes (e.g. Mg and mg have very different scales).
+        if task.split_whitespace().any(|w| {
+            let symbol = w.trim_end_matches(['?', '.']);
+            symbol.len() <= 3
+                && symbol.bytes().any(|b| b.is_ascii_uppercase())
+                && unit(&symbol.to_ascii_lowercase()).is_some()
+        }) {
+            return None;
+        }
+        let converted = convert(query)?;
+        if numeric.is_some() {
+            return Some(converted.split_once(' ')?.0.into());
+        }
+        return Some(converted);
     }
     // Avoid interpreting bare dates, phone numbers and ranges as arithmetic.
     if !task.contains(['÷', '−'])
@@ -263,9 +454,10 @@ pub fn solve(task: &str) -> Option<String> {
     let mut parser = Parser {
         rest: query,
         has_op: false,
+        equation: false,
     };
     let value = parser.sum(16)?;
-    (parser.has_op && parser.rest.trim().is_empty()).then(|| value.render())
+    (parser.has_op && parser.rest.trim().is_empty()).then(|| value.constant.render())
 }
 
 #[cfg(test)]
@@ -275,6 +467,13 @@ mod tests {
     #[test]
     fn exact_shortcuts() {
         for (task, value) in [
+            ("Solve for x: 3x + 7 = x - 4", "-5.5"),
+            ("Solve (x + 9) / 3 = 2x. Reply with just the number.", "1.8"),
+            ("Find x: 3*x = 1", "1/3"),
+            ("Mean of 1.2, -5, 5", "0.4"),
+            ("What is the median of [4, -1, 2, 18]? Number only.", "3"),
+            ("Average of 0.1,0.2", "0.15"),
+            ("convert 2 hours to min. Answer only with a number.", "120"),
             ("2+3*4", "14"),
             ("What is -(2 + 3) × 2?", "-10"),
             ("calculate 1 / 3 + 1 / 6", "0.5"),
@@ -302,6 +501,12 @@ mod tests {
     #[test]
     fn uncertain_or_invalid_falls_through() {
         for task in [
+            "Solve x*x = 4",
+            "Solve 3 / 4x = 1",
+            "Solve 2x = 2*x",
+            "Solve 1/0 = x",
+            "Solve x-1=2 and y=4",
+            "Median of 1, 2, 3? Explain.",
             "",
             "42",
             "2026-03-23",
@@ -323,6 +528,8 @@ mod tests {
             "15% of 80 people",
             "15% of 2 * 10",
             "2 m to seconds",
+            "1 Mg to kg",
+            "Sum of 1,000, 2,000?",
             "1 day to years",
             "1 lb to @local",
             "days between 1900-02-29 and 1900-03-01",
