@@ -5,6 +5,7 @@ use monty_types::{CompileOptions, PrintWriter, ResourceTracker};
 use std::cell::RefCell;
 
 mod compat;
+mod guard;
 
 thread_local! {
     static BUFFER: RefCell<[u8; 4352]> = const { RefCell::new([0; 4352]) };
@@ -17,27 +18,31 @@ pub extern "C" fn buffer() -> *mut u8 {
 
 fn evaluate(code: &str, mode: u32) -> Option<String> {
     let mut printed = String::new();
-    let mut runner = MontyRun::new(
-        compat::lower(code)?,
+    let runner = MontyRun::new(
+        compat::lower(&guard::prepare(code)?)?,
         "trace.py",
         vec![],
         CompileOptions::default(),
     )
     .ok()?;
+    // Only accept a completed execution. In particular, never resolve an
+    // unknown name or an external/OS request. A missing operation cannot
+    // become a catchable Python exception and yield a spurious result.
     let result = runner
-        .run(
+        .start(
             vec![],
             ResourceTracker::default(),
             PrintWriter::CollectString(&mut printed, Some(1024)),
         )
-        .ok()?;
+        .ok()?
+        .into_complete()?;
     if mode == 0 {
         printed.strip_suffix('\n').map(str::to_owned)
     } else if mode == 1 && result.type_name() == "str" {
         Some(result.as_ref().as_str()?.to_owned())
     } else {
         match result.type_name() {
-            "int" | "float" | "bool" | "list" | "tuple" | "dict" | "str" | "NoneType" => {
+            "int" | "float" | "bool" | "list" | "tuple" | "dict" | "str" | "bytes" | "NoneType" => {
                 Some(result.py_repr())
             }
             _ => None,

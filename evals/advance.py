@@ -1,0 +1,117 @@
+"""Require a current, perfect candidate run on all three frozen workloads."""
+import argparse
+from contextlib import redirect_stdout
+import hashlib
+from io import StringIO
+import json
+from pathlib import Path
+import subprocess
+
+import compare
+import crux
+import crux_check
+import scorecard
+
+
+# Pin the loaded cases, including order, IDs, prompts, grading modes and expected
+# answers. Canonical JSON ignores line endings and object key order.
+FROZEN = {
+    "gauntlet": "27399c80863bf90cef2a700f0e5523056da836b5371dec81d6f1769a41cdc642",
+    "crux": "fd1d67f7f067281126732075305c6513aa3103d45128daf4b81687cdafff4f3a",
+    "full_crux": "13e0ccac96917553e06f10deb0315d7b4e53b0383d231b6e396a8b66bc76f219",
+}
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON field in evidence")
+        result[key] = value
+    return result
+
+
+def load_rows(folder, filename):
+    path = folder / filename
+    if (path.name != filename or "\\" in filename or path.suffix != ".jsonl"
+            or folder.is_symlink() or path.is_symlink()):
+        raise ValueError("Expected a JSONL filename inside the suite directory")
+    return [json.loads(line, object_pairs_hook=unique_fields)
+            for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def verify(suite, rows):
+    full = suite == "full_crux"
+    folder = compare.HERE / ("crux" if full else suite)
+    cases = crux.load(folder / "cruxeval.jsonl", all_examples=True) if full else compare.read_suite(folder)
+    canonical = json.dumps(cases, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(canonical).hexdigest() != FROZEN[suite]:
+        raise ValueError(f"Frozen cases changed for {suite}")
+    for row in rows:
+        if type(row["passed"]) is not bool or "partial" in row:
+            raise ValueError(f"{suite} requires completed records with boolean grades")
+    paths = {row["path"] for row in rows}
+    if full:
+        if paths != {"SwitchBlade"}:
+            raise ValueError("Full CRUXEval requires only SwitchBlade records")
+        # The full evaluator checks order, sample identity and each saved grade.
+        with redirect_stdout(StringIO()):
+            crux_check.report(rows, cases)
+        scorecard.seconds(rows, "total")
+    else:
+        if not {"Previous", "SwitchBlade"} <= paths <= {"Previous", "SwitchBlade", "Raw"}:
+            raise ValueError(f"{suite} requires a paired run")
+        compare.report(rows, folder)
+    # Count every candidate response, including those answered by the model.
+    misses = [row["id"] for row in rows
+              if row["path"] == "SwitchBlade" and row["passed"] is not True]
+    return misses, len(cases)
+
+
+def check(folder):
+    data = json.loads((folder / "update.json").read_text(encoding="utf-8"),
+                      object_pairs_hook=unique_fields)
+    if not data["previous"] or data["candidate"].removeprefix("v") == data["previous"].removeprefix("v"):
+        raise ValueError("The candidate and previous release must be distinct")
+    runs = {item["suite"]: item["file"] for item in data["runs"]}
+    if set(runs) != {"gauntlet", "crux"} or len(data["runs"]) != 2:
+        raise ValueError("Expected one gauntlet run and one paired crux run")
+    if data["full_crux"] == runs["crux"]:
+        raise ValueError("Full CRUXEval requires a separate export")
+    runs["full_crux"] = data["full_crux"]
+    issues = scorecard.historical_reasons(data, compare.HERE.parent)
+    for suite in FROZEN:
+        root = folder / ("crux" if suite == "full_crux" else suite)
+        misses, total = verify(suite, load_rows(root, runs[suite]))
+        print(f"- `{suite}` scored {total - len(misses)}/{total}.")
+        if misses:
+            sample = ", ".join(misses[:8])
+            issues.append(f"{suite} missed {len(misses)} including {sample}")
+    return issues
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report-only", action="store_true", help="Show holds without blocking development builds")
+    args = parser.parse_args(argv)
+    print("## SwitchBlade release readiness\n")
+    try:
+        issues = check(compare.HERE)
+    except FileNotFoundError as error:
+        issues = [f"Missing required file `{Path(error.filename).name}`."]
+    except KeyError as error:
+        issues = [f"Missing evidence field `{error.args[0]}`."]
+    except (OSError, subprocess.CalledProcessError, ValueError, TypeError,
+            AttributeError, OverflowError) as error:
+        issues = [f"Could not verify evidence ({error})"]
+    if issues:
+        print("\n**Holding release.** Every candidate answer must pass on the current build.\n")
+        for issue in issues:
+            print(f"- {issue}")
+        return 0 if args.report_only else 1
+    print("\n**Ready.** All three workloads passed for the current build.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

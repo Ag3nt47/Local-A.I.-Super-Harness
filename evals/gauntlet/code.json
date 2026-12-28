@@ -51,7 +51,7 @@
     "id": "code-h09",
     "prompt": "In Python 3, what does this small inventory allocator print? Return only the comma-separated output.\nstock = dict(a=2,b=1,c=2)\npicked = []\nfor order in ['ab','ba','ca','aa','cc']:\n    if all(stock[k] >= order.count(k) for k in order):\n        for k in order:\n            stock[k] -= 1\n        picked.append(order)\nprint(','.join(picked))",
     "kind": "text",
-    "expect": "ab, ca"
+    "expect": "ab,ca"
   },
   {
     "id": "code-h10",

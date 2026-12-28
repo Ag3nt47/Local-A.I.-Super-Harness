@@ -2,11 +2,11 @@
 
 The guest is the Rust [Monty 1.7.0](https://github.com/pydantic/monty) interpreter and a small fixed-buffer interface. The host uses Wasmi to validate and interpret its WebAssembly. It links no WASI library. Host imports either write a fixed clock or seed into guest memory, or trap. The guest never receives a directory, environment, host function for I/O or connection. No native Python or JavaScript runtime is started.
 
-Only module code is shared. Each execution gets a fresh instance with a 24 MiB linear memory cap, 25 million Wasmi fuel units and at most 1,024 output bytes. Fuel is an instruction budget, not a wall clock guarantee. The first use includes module validation and translation. A nonblocking permit admits one guest at a time. The proxy schedules that work away from its streaming loop. Explicit `/python` commands stay local and can fail with HTTP 422. Ordinary output questions may be forwarded to the model if the tool is busy, encounters unsupported syntax or exceeds its budget.
+Only module code is shared. Each execution gets a fresh instance with a 24 MiB linear memory cap, up to six slices of 25 million Wasmi fuel units and at most 1,024 output bytes. Release builds stop granting new slices once evaluation has taken 80 ms. Unoptimized debug builds allow 2.5 seconds between the start of evaluation and the last refill. These checks happen between slices, so a running slice and first-use module preparation can add time. No host trap is resumed. The first use includes module validation and translation. A nonblocking permit admits one guest at a time. The proxy schedules that work away from its streaming loop. Explicit `/python` commands stay local and can fail with HTTP 422. Ordinary output questions may be forwarded to the model if the tool is busy, encounters unsupported syntax or exceeds its budget.
 
-The guest accepts a subset of Python. Some operations are unavailable, clock and random sources are artificial, and behavior can differ from CPython. The host screens common non-deterministic operations. Isolation relies on the WebAssembly runtime and limits, not the spelling of a Python call. Use your actual interpreter to test application behavior.
+The guest accepts a subset of Python. Some operations are unavailable, clock and random sources are artificial, and behavior can differ from CPython. The guest screens names associated with common non-deterministic operations. Quoted data and comments are handled separately from Python identifiers. Isolation relies on the WebAssembly runtime and limits, not the spelling of a Python call. Use your actual interpreter to test application behavior.
 
-The compatibility pass uses Ruff syntax nodes to adapt deletion of a single list or dictionary element and calls to unbound string methods. It leaves unsupported operations such as slice deletion to the interpreter and skips the rewrites when it detects shadowed builtins. The pass lives in the same bounded guest.
+Ruff syntax nodes identify selected method references, translation tables, deletions of individual elements and contiguous list slices. The guest adapts these operations when the relevant builtins are unambiguous. It accepts byte-string results. For a few additional ASCII-compatible encodings, it can handle ASCII input. Unknown or unsupported conversions request a name that the host never resolves. This prevents a Python exception handler from treating a missing interpreter feature as a result. Monty must complete on its own before the guest releases an answer.
 
 ## Rebuild
 
@@ -16,9 +16,10 @@ The checked-in module avoids requiring another compiler target on end-user compu
 rustup target add wasm32-wasip1
 bash python-vm/build.sh
 sha256sum src/python.wasm
-cargo test --locked --test guest
+cargo test --locked --manifest-path python-vm/Cargo.toml
+cargo test --locked --test guest --test guest_strings --test output_contract
 ~~~
 
-The release candidate's module SHA-256 is `b735d824731e83b4b67d0fc9f6e7896e5b59be3b2cb8bcb52a879b3d24b08d77`. Toolchain and build environment differences can affect the bytes. Review dependency changes in the guest's own Cargo.lock. The Wasmi host and the native app use a separate Cargo.lock.
+The release candidate's module SHA-256 is `01023dc5a687f13f1d8c0409b7938a5be318787aea28c41c38e6342fbadee194`. Toolchain and build environment differences can affect the bytes. Review dependency changes in the guest's own Cargo.lock. The Wasmi host and the native app use a separate Cargo.lock.
 
 The Monty license and the included CPython modules' license and notice are in this directory. Run `lash licenses` to read them from an installed standalone binary.

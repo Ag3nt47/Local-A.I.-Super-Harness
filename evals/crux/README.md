@@ -53,3 +53,15 @@ python3 evals/crux_check.py --replay full.jsonl
 After fixing the three development misses, [this candidate](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/bb3afd843df0dddab990263e8b449e06c1352800) got 100/100 on the development sample. On the remaining 700 it got **677/700**. Of those 700 it answered 677 locally, with 676 correct. The model answered 23, with one correct. Overall the system solved 777/800 in 54.772 seconds, including the original sample. Median latency was 2.32 ms. [Replay the first full record](initial-full.jsonl) to see each miss.
 
 The sole wrong direct result came from a valid encoding missing in the guest. The supplied program caught the guest's lookup error and returned a plausible but wrong answer. The other misses involved fallback to the model. After inspection the full set became a development test. A repeat can show whether a fix works on this set but cannot provide a new independent score.
+
+On the same candidate, a separate [paired development run](initial-run.jsonl) scored 1/100 in 228.510 s on 0.2.0 and 100/100 in 1.285 s with the interpreter. The interpreter answered all 100 questions locally. Times for these exploratory runs can include competing build activity on the shared host.
+
+## Current-level diagnostic retest
+
+SwitchBlade answered **800/800** through the loopback chat endpoint, all locally, in 2.546 s total with a 2.36 ms median. The first complete evaluation had taken 54.772 s, with 23 model calls. The 95.4% reduction between these two development runs reflects avoided inference. Some local requests took longer. The tool executes the supplied function and returns a literal. It cannot infer a missing algorithm from an output question.
+
+[Inspect the full record](full.jsonl) or run the command below. The first 100 are a subset of the 800. All questions were available during debugging. This is a regression result with a custom harness and prompt, not an independent measure of model reasoning.
+
+~~~sh
+python3 -B evals/crux_check.py --replay evals/crux/full.jsonl
+~~~

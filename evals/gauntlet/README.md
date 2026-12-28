@@ -21,3 +21,7 @@ For the paired runs we served one Qwen model with llama-cpp-python 0.3.38 on a s
 python3 evals/compare.py --suite gauntlet --replay evals/gauntlet/initial-run.jsonl
 python3 evals/viewer.py evals/gauntlet/initial-run.jsonl --suite gauntlet --output first.html
 ~~~
+
+### Answer-key correction
+
+The original reference for `code-h09` included an extra space after the comma. The program literally calls `','.join(picked)`. With the supplied inventory it accepts `ab` and `ca` and prints `ab,ca`. We verified the result independently with a Python multiset calculation. We corrected that one reference before the diagnostic retest and updated the suite fingerprint. All 100 prompts, the checker, and the original run file are unchanged. Replaying both paths of the original run still gives 2/100 each. [The original key](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/blob/e867c529d04923f932562527968b399756752848/evals/gauntlet/code.json) remains available. Under that key the diagnostic candidate loses one point for printing the literal output.
