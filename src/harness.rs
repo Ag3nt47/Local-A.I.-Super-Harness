@@ -14,18 +14,28 @@ macro_rules! warmable {
     };
 }
 
+#[path = "clocks.rs"]
+mod clocks;
 #[path = "constraints.rs"]
 mod constraints;
+#[path = "deduce.rs"]
+mod deduce;
 #[path = "discrete.rs"]
 mod discrete;
 #[path = "exact.rs"]
 mod exact;
+#[path = "figures.rs"]
+mod figures;
+#[path = "forms.rs"]
+mod forms;
 #[path = "inference.rs"]
 mod inference;
 #[path = "multistep.rs"]
 mod multistep;
 #[path = "network.rs"]
 mod network;
+#[path = "plans.rs"]
+mod plans;
 #[path = "programs.rs"]
 mod programs;
 #[path = "quantitative.rs"]
@@ -36,10 +46,14 @@ mod quantities;
 mod records;
 #[path = "reference.rs"]
 mod reference;
+#[path = "sheets.rs"]
+mod sheets;
 #[path = "symbolic.rs"]
 mod symbolic;
 #[path = "table.rs"]
 mod table;
+#[path = "tally.rs"]
+mod tally;
 #[path = "trace.rs"]
 mod trace;
 #[path = "transform.rs"]
@@ -558,6 +572,20 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
         }
         if let Some(answer) = symbolic::solve(task) {
             return direct("symbolic", answer);
+        }
+        let deep: [(&'static str, fn(&str) -> Option<String>); 7] = [
+            ("figures", figures::solve),
+            ("clocks", clocks::solve),
+            ("deduce", deduce::solve),
+            ("plans", plans::solve),
+            ("tally", tally::solve),
+            ("sheets", sheets::solve),
+            ("forms", forms::solve),
+        ];
+        for (route, tool) in deep {
+            if let Some(answer) = tool(task) {
+                return direct(route, answer);
+            }
         }
         if guest {
             if let Some((route, answer)) = programs::solve(task) {
