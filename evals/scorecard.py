@@ -2,9 +2,12 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
+import re
 import statistics
 import subprocess
+import sys
 
 
 def metric(before, after, *, ceiling=None):
@@ -43,8 +46,8 @@ def report(rows, cases):
         "Compare the same tasks against the previous harness. Aim for 50% more correct answers and 50% less total time. "
         "Above two-thirds correct, halve the remaining errors. At full accuracy, keep every answer correct.",
         "",
-        "| Tasks | Correct | Quality goal | Time (s) | Time change | Time goal | Median change | P95 change |",
-        "|---|---:|---|---:|---:|---|---:|---:|",
+        "| Tasks | Correct | Relative gain | Quality goal | Time (s) | Time change | Time goal | Median change | P95 change |",
+        "|---|---:|---:|---|---:|---:|---|---:|---:|",
     ]
     groups = {"All": list(curr)}
     for group in sorted({case["group"] for case in cases}):
@@ -59,7 +62,8 @@ def report(rows, cases):
         def change(key):
             return f"{seconds(b, key)/seconds(a, key)-1:+.1%}"
 
-        result.append(f"| {name} ({len(ids)}) | {p} → {q} | {metric(p,q,ceiling=len(ids))} | "
+        gain = f"{(q-p)/p:+.1%}" if p else "undefined"
+        result.append(f"| {name} ({len(ids)}) | {p} → {q} | {gain} | {metric(p,q,ceiling=len(ids))} | "
                       f"{old:.3f} → {new:.3f} | {change('total')} | {metric(old,new)} | "
                       f"{change('median')} | {change('p95')} |")
     regressions = [i for i in curr if prev[i]["passed"] and not curr[i]["passed"]]
@@ -79,22 +83,60 @@ def report(rows, cases):
     return "\n".join(result)
 
 
+def historical_reasons(data, root):
+    """Identify stale or unverified measurements without suppressing old scores."""
+    fields = {"src_tree": "src", "cargo_toml": "Cargo.toml", "cargo_lock": "Cargo.lock"}
+    refs = [f"HEAD:{name}" for name in fields.values()]
+    ids = subprocess.check_output(["git", "rev-parse", *refs], cwd=root, text=True).splitlines()
+    if len(ids) != len(fields):
+        raise ValueError("Could not identify every build input")
+    reasons = []
+    for (field, name), current in zip(fields.items(), ids):
+        if not data.get(field):
+            reasons.append(f"missing {name} revision")
+        elif data[field] != current:
+            reasons.append(f"{name} changed")
+    # Read this project's plain [package] version on supported Python 3.9+.
+    manifest = (root / "Cargo.toml").read_text(encoding="utf-8")
+    package = manifest.partition("[package]")[2].split("\n[", 1)[0]
+    version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', package)
+    if not version or data["candidate"].removeprefix("v") != version[1]:
+        reasons.append("candidate version differs from Cargo.toml")
+    dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *fields.values()],
+                                    cwd=root, text=True)
+    if dirty.strip():
+        reasons.append("uncommitted build inputs")
+    return reasons
+
+
+def warn(text):
+    print(f"**{text}**\n")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning::{text}", file=sys.stderr)
+
+
 def main():
     import compare
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evidence", type=Path, default=compare.HERE / "update.json")
+    parser.add_argument("--evidence", type=Path, help="Defaults to evals/update.json")
     args = parser.parse_args()
-    folder = args.evidence.resolve().parent
-    data = json.loads(args.evidence.read_text(encoding="utf-8"))
+    evidence = args.evidence or compare.HERE / "update.json"
+    if args.evidence is None and not evidence.exists():
+        print("## SwitchBlade update targets\n")
+        warn("Unmeasured update. No evals/update.json was supplied for the two 50% targets.")
+        return
+    folder = evidence.resolve().parent
+    data = json.loads(evidence.read_text(encoding="utf-8"))
     if not data["runs"]:
         raise ValueError("No scored runs supplied")
     print(f"## SwitchBlade {data['candidate']} compared with {data['previous']}\n")
-    current = subprocess.check_output(["git", "rev-parse", "HEAD:src"], cwd=folder, text=True).strip()
-    if current != data["src_tree"]:
-        print("**Historical measurement.** Source has changed. Rerun the comparison before claiming a new result.\n")
+    reasons = historical_reasons(data, compare.HERE.parent)
+    if reasons:
+        warn("Historical measurement (" + ", ".join(reasons) + "). Rerun before claiming a new result.")
     else:
-        print("The measured source tree matches this checkout. This report replays saved responses.\n")
+        print("The recorded version, source tree and Cargo files match this checkout. "
+              "This report replays saved responses.\n")
     for item in data["runs"]:
         root = folder / item["suite"]
         rows = [json.loads(s) for s in (root / item["file"]).read_text(encoding="utf-8").splitlines()]

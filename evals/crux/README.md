@@ -47,3 +47,9 @@ For the single-endpoint full evaluation, start the current proxy with `--log cur
 python3 evals/crux_check.py --model MODEL --log current.jsonl --output full.jsonl
 python3 evals/crux_check.py --replay full.jsonl
 ~~~
+
+## First complete evaluation
+
+After fixing the three development misses, [this candidate](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/bb3afd843df0dddab990263e8b449e06c1352800) got 100/100 on the development sample. On the remaining 700 it got **677/700**. Of those 700 it answered 677 locally, with 676 correct. The model answered 23, with one correct. Overall the system solved 777/800 in 54.772 seconds, including the original sample. Median latency was 2.32 ms. [Replay the first full record](initial-full.jsonl) to see each miss.
+
+The sole wrong direct result came from a valid encoding missing in the guest. The supplied program caught the guest's lookup error and returned a plausible but wrong answer. The other misses involved fallback to the model. After inspection the full set became a development test. A repeat can show whether a fix works on this set but cannot provide a new independent score.

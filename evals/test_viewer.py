@@ -37,6 +37,14 @@ class ViewerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             viewer.render(rows, 'original')
 
+    def test_paired_without_raw_model(self):
+        path = compare.HERE / 'original-run.jsonl'
+        rows = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        rows = [row for row in rows if row['path'] != 'Raw']
+        page = viewer.render(rows, 'original')
+        self.assertIn('with Previous', page)
+        self.assertEqual(page.count('<details '), 100)
+
     def test_independent_suites(self):
         cases = compare.read_suite() + compare.read_suite(compare.HERE / "replication") + compare.read_suite(compare.HERE / "independent")
         cases += compare.read_suite(compare.HERE / "gauntlet")

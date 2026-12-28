@@ -17,7 +17,7 @@ def render(rows, suite):
     compare.report(rows, folder)  # Require complete pairs and check saved grades.
     cases = compare.read_suite(folder)
     paths = [p for p in ("Raw", "Previous", "SwitchBlade") if any(r["path"] == p for r in rows)]
-    if "Raw" not in paths or "SwitchBlade" not in paths:
+    if len(paths) < 2 or "SwitchBlade" not in paths:
         raise ValueError("Use the viewer with a paired comparison")
     baseline = "Previous" if "Previous" in paths else "Raw"
     index = {(r["id"], r["path"]): r for r in rows}

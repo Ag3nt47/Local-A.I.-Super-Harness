@@ -125,10 +125,14 @@ def attach_metrics(rows, name, path):
 
 
 def report(rows, folder=HERE):
+    if not rows or any(row.get("partial") for row in rows):
+        raise ValueError("Incomplete run. Only a finished export can be scored.")
     paths = list(dict.fromkeys(r['path'] for r in rows))
     index = {(r['id'], r['path']): r for r in rows}
     cases = read_suite(folder)
-    if len(rows) != len(index) or len(rows) != len(paths) * len(cases):
+    if ('SwitchBlade' not in paths or len(rows) != len(index)
+            or len(rows) != len(paths) * len(cases)
+            or {r['id'] for r in rows} != {c['id'] for c in cases}):
         raise ValueError("Incomplete or duplicate rows")
     for case in cases:
         for name in paths:
@@ -175,6 +179,38 @@ def report(rows, folder=HERE):
     return '\n'.join(lines)
 
 
+def run(args, paths, cases, folder):
+    """Keep diagnostic rows on interruption. Only export a full, checked run."""
+    if args.output.exists():
+        raise FileExistsError(args.output)
+    partial = args.output.with_name(args.output.name + ".partial")
+    rows = []
+    with partial.open("x", encoding="utf-8") as checkpoint:
+        for base in paths.values():
+            ask(base, args.model, "Reply only OK.")
+        for case, name in schedule(cases, paths):
+            row = ask(paths[name], args.model, case['prompt'])
+            row.update(path=name, id=case['id'], passed=score(case, row['answer']))
+            rows.append(row)
+            # Request IDs are needed in memory for the metrics join only.
+            saved = {k: v for k, v in row.items() if k != "request"}
+            checkpoint.write(json.dumps(dict(saved, partial=True), ensure_ascii=False) + '\n')
+            checkpoint.flush()
+            if len(rows) % 12 == 0:
+                print(f"{len(rows)}/{len(cases)*len(paths)} requests complete", flush=True)
+    if args.current_log:
+        attach_metrics(rows, "SwitchBlade", args.current_log)
+    if args.previous_log:
+        attach_metrics(rows, "Previous", args.previous_log)
+    summary = report(rows, folder)
+    with args.output.open("x", encoding="utf-8") as out:
+        for row in rows:
+            row.pop("request", None)
+            out.write(json.dumps(row, ensure_ascii=False) + '\n')
+    partial.unlink()
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crux"), default="original")
@@ -206,25 +242,7 @@ def main():
         parser.error("Use distinct endpoints")
     if args.previous_log and not args.previous:
         parser.error("--previous-log needs --previous")
-    rows = []
-    with args.output.open("x", encoding="utf-8") as out:
-        for base in paths.values():
-            ask(base, args.model, "Reply only OK.")
-        for case, name in schedule(cases, paths):
-            row = ask(paths[name], args.model, case['prompt'])
-            row.update(path=name, id=case['id'], passed=score(case, row['answer']))
-            rows.append(row)
-            if len(rows) % 12 == 0:
-                print(f"{len(rows)}/{len(cases)*len(paths)} requests complete", flush=True)
-        try:
-            if args.current_log:
-                attach_metrics(rows, "SwitchBlade", args.current_log)
-            if args.previous_log:
-                attach_metrics(rows, "Previous", args.previous_log)
-        finally:
-            for row in rows:
-                out.write(json.dumps(row, ensure_ascii=False) + '\n')
-    print(report(rows, folder))
+    print(run(args, paths, cases, folder))
 
 
 if __name__ == '__main__':

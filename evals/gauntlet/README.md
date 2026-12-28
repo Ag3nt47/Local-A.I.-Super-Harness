@@ -3,3 +3,21 @@
 This suite has 40 code questions, 40 reasoning problems and 20 general tasks. Three authors worked independently of the implementation. We locked the questions before engine changes and before measuring the answers. The only information given to the developers was the broad categories. Use the same scoring and interleaved scheduling as in [the 0.2.0 comparison](../RESULTS.md), with the version immediately preceding the new candidate as Previous.
 
 For a separate public test use the [CRUXEval dataset](https://github.com/facebookresearch/cruxeval/blob/main/data/cruxeval.jsonl), Git blob 4d16f303dce8a83e9805b96f531acee38853c443. Select 100 of its 800 Python output problems with Python random.Random(47).sample(range(800), 100). Provide the function and ask what the supplied call returns, as a Python literal. Compare the value with the recorded output without executing the generated answer. This is a custom protocol on a sample, unsuitable for leaderboard comparisons.
+
+## First completed paired run
+
+We tested the [initial 0.3 candidate](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/bb3afd843df0dddab990263e8b449e06c1352800) on the same Qwen2.5-Coder-0.5B-Instruct Q4_K_M server as 0.2.0. See the [recorded replies and timings](initial-run.jsonl). A workspace restart interrupted an earlier attempt. We discarded that incomplete run and restarted the entire comparison. The results describe a development workload from this point on.
+
+| Version | Code | Reasoning | General | Total | Elapsed |
+|---|---:|---:|---:|---:|---:|
+| 0.2.0 | 1/40 | 1/40 | 0/20 | 2/100 | 161.011 s |
+| Initial 0.3 | 1/40 | 1/40 | 0/20 | 2/100 | 160.030 s |
+
+No question qualified for a direct answer. On 31 questions the candidate's model exhausted its 64 generated tokens. The other 69 completed normally, including 67 misses. Many prompts combined background information, a program or several constraints, and a precise format request. Existing tools could handle smaller pieces but did not recognize the whole request. The only two passes were the same for both versions. Neither 50% improvement target was met.
+
+For the paired runs we served one Qwen model with llama-cpp-python 0.3.38 on a shared Linux CPU, three threads, context 4096, temperature zero and a 64-token cap. Requests were sequential, nonstreaming and interleaved in blocks. Time includes the HTTP round trip. Replays check saved answers against the original checker and do not rerun the model.
+
+~~~sh
+python3 evals/compare.py --suite gauntlet --replay evals/gauntlet/initial-run.jsonl
+python3 evals/viewer.py evals/gauntlet/initial-run.jsonl --suite gauntlet --output first.html
+~~~
