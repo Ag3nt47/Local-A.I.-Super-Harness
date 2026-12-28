@@ -24,6 +24,9 @@ GROUPS = {"code": 40, "reasoning": 40, "general": 20}
 
 
 def read_suite(folder=HERE):
+    if folder.name == "crux":
+        import crux
+        return crux.load(folder / "cruxeval.jsonl")
     cases = []
     for group, size in GROUPS.items():
         items = json.loads((folder / (group + ".json")).read_text(encoding="utf-8"))
@@ -59,6 +62,9 @@ def score(case, text):
     fence = re.fullmatch(r"```[\w+-]*\s*\n(.*?)\n?```", text, re.S)
     if fence:
         text = fence[1].strip()
+    if case['kind'] == 'literal':
+        import crux
+        return crux.score(expected, text)
     if case['kind'] == 'json':
         try:
             return equal_json(json.loads(text), expected)
@@ -169,7 +175,7 @@ def report(rows, folder=HERE):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet"), default="original")
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crux"), default="original")
     parser.add_argument("--replay", type=Path, help="Score an existing JSONL run offline")
     parser.add_argument("--model", help="Model ID accepted by all endpoints")
     parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")

@@ -1,2 +1,4 @@
 /target/
 __pycache__/
+/python-vm/target/
+/evals/crux/cruxeval.jsonl

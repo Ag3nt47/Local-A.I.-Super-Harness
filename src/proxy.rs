@@ -120,9 +120,8 @@ impl Server {
         })
     }
 
-    pub fn prepare(&self, body: &mut Value) -> Plan {
+    fn input(body: &Value) -> Option<(&str, bool)> {
         // Don't reinterpret agent protocols, images, constrained output or tool results.
-        let pass = || harness::plan("");
         if [
             "tools",
             "tool_choice",
@@ -137,19 +136,59 @@ impl Server {
         .any(|k| body.get(*k).is_some_and(|v| !v.is_null()))
             || body.get("n").is_some_and(|n| n != 1)
         {
-            return pass();
+            return None;
         }
-        let Some(messages) = body["messages"].as_array() else {
-            return pass();
-        };
-        let Some(user) = messages
+        let messages = body["messages"].as_array()?;
+        let user = messages
             .last()
-            .filter(|v| v["role"] == "user")
-            .and_then(|v| v["content"].as_str())
-        else {
-            return pass();
+            .filter(|v| v["role"] == "user")?
+            .get("content")?
+            .as_str()?;
+        let allow_guest = messages.len() == 1
+            && !["stop", "stream_options"]
+                .iter()
+                .any(|k| body.get(*k).is_some_and(|v| !v.is_null()));
+        Some((user, allow_guest))
+    }
+
+    pub fn prepare(&self, body: &mut Value) -> Plan {
+        let Some((user, allowed)) = Self::input(body) else {
+            return harness::plan("");
         };
-        let mut plan = harness::plan(user);
+        let plan = harness::plan_with_guest(user, allowed);
+        self.apply(body, plan)
+    }
+
+    async fn plan_request(&self, body: &mut Value) -> Plan {
+        // Never run the interpreter on Tokio's I/O thread. Shed excess work
+        // instead of queuing Python requests behind a slow snippet.
+        static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        let Some((task, true)) =
+            Self::input(body).filter(|(t, _)| harness::may_run_guest(t.trim()))
+        else {
+            return self.prepare(body);
+        };
+        let plan = if let Ok(permit) = SLOT.try_acquire() {
+            let owned = task.trim().to_owned();
+            tokio::task::spawn_blocking(move || {
+                let _guard = permit;
+                harness::plan(&owned)
+            })
+            .await
+            .unwrap_or_else(|_| harness::plan(""))
+        } else {
+            harness::plan_with_guest(task, false)
+        };
+        self.apply(body, plan)
+    }
+
+    fn apply(&self, body: &mut Value, mut plan: Plan) -> Plan {
+        let pass = || harness::plan("");
+        let messages = body["messages"].as_array().expect("validated messages");
+        let user = messages
+            .last()
+            .and_then(|v| v["content"].as_str())
+            .expect("validated user");
         if let Some(answer) = &plan.answer {
             // A system prompt, history or output constraint can change even a simple math task.
             let bytes = answer.len() as u64;
@@ -225,7 +264,21 @@ impl Server {
                     "Supply a model and non-empty messages",
                 );
             }
-            let p = self.prepare(&mut body);
+            let local_only = body["messages"]
+                .as_array()
+                .and_then(|m| m.last())
+                .filter(|m| m["role"] == "user")
+                .and_then(|m| m["content"].as_str())
+                .is_some_and(harness::python_command);
+            let p = self.plan_request(&mut body).await;
+            if local_only && (p.route != "python" || p.answer.is_none()) {
+                trace.routed("python-error", None, 0);
+                trace.finish(422, "local");
+                return error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "Python command could not run locally. No source forwarded.",
+                );
+            }
             trace.routed(p.route, p.location, p.hint.chars().count());
             if let Some(answer) = p.answer {
                 let result = shortcut(&trace.id, &body, answer);
@@ -428,6 +481,14 @@ mod tests {
             assert!(text.contains("\"391\""));
             assert_eq!(text.ends_with("data: [DONE]\n\n"), streaming);
         }
+    }
+
+    #[tokio::test]
+    async fn explicit_guest_never_forwards_on_failure() {
+        let mut body = request("/python\nprint(1/0)");
+        assert_eq!(server().respond(Some(body.clone())).await.status(), 422);
+        body["tools"] = json!([]);
+        assert_eq!(server().respond(Some(body)).await.status(), 422);
     }
 
     #[tokio::test]

@@ -235,6 +235,7 @@ struct Summary {
     routing: Vec<u64>,
     first: Vec<u64>,
     failures: usize,
+    direct: usize,
     added: u64,
     outcomes: BTreeMap<&'static str, usize>,
 }
@@ -249,16 +250,17 @@ impl Summary {
             self.routing.push(t);
         }
         self.failures += usize::from(failed);
+        self.direct += usize::from(!failed && row["stage"] == "direct");
         self.added = self
             .added
             .saturating_add(row["added_chars"].as_u64().unwrap_or_default());
     }
 
     fn report(&mut self, name: &str) -> String {
-        let mut text = format!("{name}  requests={}  failed={}  added_chars={}  routing_us={}  first_byte_ms={}  total_ms={}  rated={}",
+        let mut text = format!("{name}  requests={}  failed={}  added_chars={}  routing_us={}  first_byte_ms={}  total_ms={}  direct={}  rated={}",
             self.total.len(), self.failures, self.added,
             percentiles(&mut self.routing), percentiles(&mut self.first), percentiles(&mut self.total),
-            self.outcomes.values().sum::<usize>());
+            self.direct, self.outcomes.values().sum::<usize>());
         for name in OUTCOMES {
             text.push_str(&format!(
                 "  {name}={}",

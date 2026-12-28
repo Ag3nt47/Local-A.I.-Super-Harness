@@ -1,0 +1,18 @@
+[package]
+name = "switchblade-python"
+version = "0.1.0"
+edition = "2021"
+publish = false
+rust-version = "1.98"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+monty = "=1.7.0"
+monty-types = "=1.7.0"
+
+[profile.release]
+opt-level = "s"
+strip = true
+panic = "abort"

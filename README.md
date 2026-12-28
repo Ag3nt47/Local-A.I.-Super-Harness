@@ -6,7 +6,7 @@
 
 SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming chat proxy for local models. It handles exact work on the CPU, chooses one compact skill for open-ended tasks and can search your code or notes in memory. A standard chat request makes **zero or one** upstream calls. No planner model, vector database, paid API or GPU is required.
 
-[Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
+[Capabilities, frameworks and tools (.txt)](CAPABILITIES.txt) · [Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
 
 ## Measured on a half-billion-parameter model
 
@@ -59,9 +59,36 @@ Use LASH_BASE and LASH_MODEL to set defaults. Native model tool calling is optio
 
 The calculator uses checked rational arithmetic with parentheses, percentages, duration, length and mass conversions. The ordering solver flags cycles and multiple valid orderings. Put up to four markers like `[[calc: 24 * 7]]` in a larger question. SwitchBlade provides numbered results to the model in one request. It skips a marker it cannot solve. Invalid or ambiguous arithmetic falls through. JSON validation uses serde_json's parsing limits. Use `lash inspect "your question"` to see the exact decision and added context without a model call.
 
-## What 0.2 adds
+## Local tools in 0.3
 
-**Code tracing.** Ask for the output of short Python or JavaScript snippets. A bounded parser can follow integer arithmetic, comparisons, selected conditionals and simple function calls. Python support also includes simple loops, list comprehensions, sets, range, slices and some string operations. JavaScript support includes small array transformations. Unsupported syntax, ambiguous requests and operations that exceed the work budget go to the model. A separate tool can return a corrected expression for a one-parameter Python function when the requested operation is explicit. These tools never start Python, Node.js or a shell. They cover a subset of each language.
+**Trace more Python.** The fast Rust expression parser still handles simple traces. Harder output and return-value questions can now use [an isolated Python interpreter](python-vm/README.md). The first use loads a WebAssembly module. Later questions reuse the compiled module with fresh memory. The guest has no host filesystem, network, environment or shell access. It can run one snippet at a time, with 24 MiB of guest memory and a fixed work budget. The interpreter supports a subset of Python.
+
+Paste this prompt into a connected client. The answer is `{2: 4, 3: 9}`.
+
+~~~text
+Python: What does squares([2, 3]) return? Return only the Python literal.
+def squares(xs):
+    return {x: x*x for x in xs}
+~~~
+
+To keep a snippet local even when evaluation fails, put `/python` on its own first line for printed output, or `/python literal` for the last expression. The proxy returns HTTP 422 on a failed explicit command. An ordinary unsupported question can reach the upstream model.
+
+**Query data.** Paste CSV headers and rows or a JSON array of flat objects below a question. The following prompt groups two payments to Red, ignores a pending payment and returns the team totals in descending order.
+
+~~~text
+/table where status=paid | group by team sum amount | sort sum desc | json
+team,status,amount
+Red,paid,7.50
+Blue,paid,8
+Red,paid,2
+Blue,pending,4
+~~~
+
+**Solve paths and schedules.** Try `/distance A D A-B:7,B-D:2,A-D:11` for a shortest distance of 9, or `/critical A:2,B:5,C:3; A<C,B<C` for the critical path B → C. Additional word-problem tools handle crew sizes, parallel jobs, multi-leg trips and probability questions with explicit replacement rules.
+
+## Other built-in skills
+
+**Code tracing.** Ask for the output of short Python or JavaScript snippets. A bounded parser can follow integer arithmetic, comparisons, selected conditionals and simple function calls. Python support also includes simple loops, list comprehensions, sets, range, slices and some string operations. JavaScript support includes small array transformations. Unsupported syntax, ambiguous requests and operations that exceed the work budget go to the model. A separate tool can return a corrected expression for a one-parameter Python function when the requested operation is explicit. The native tracer covers a subset of each language. The separate Python guest described above can handle some additional traces.
 
 **Programming references.** The router can supply one short fact about a matching programming concept, such as iterator consumption, JavaScript comparison rules, SQL null handling or graph traversal. For some explicit short-answer requests, it puts a reminder at the end of the user turn in the standalone proxy. A reference still needs a model call. The model may ignore it.
 
@@ -83,7 +110,7 @@ The proxy binds to IPv4 loopback, rejects browser Origin headers and accepts onl
 
 For --project or --skills in server mode, set **LASH_TOKEN** to a private random token and use that token as your client's bearer key. Every authorized client can ask about the indexed files. Choose a trusted, non-sensitive directory. Hidden files, links, some sensitive files and build output are skipped on a best-effort basis. Git ignore rules are not interpreted. The index scans at most 20,000 entries, 4,096 files and 16 MiB of text, up to 256 KiB per file. Treat retrieved text as untrusted. The standalone harness runs no model-generated commands.
 
-**lash stats** shows timings by route and recent failures. Match the x-lash-id response header to a row in ~/.lash/metrics.jsonl (under USERPROFILE on Windows). Each row includes routing microseconds, first response body byte and total milliseconds, added characters, optional diagnostic line and column, HTTP status and stage. A first byte may be stream metadata. These are server timings, excluding client connections and JSON extraction. Two rotating 1 MiB files hold no prompts, answers, model names or filenames. Use --no-log to opt out or --log to choose a dedicated path. Consilium has its own local work log and privacy settings.
+**lash stats** shows timings, direct-answer counts by route and recent failures. Match the x-lash-id response header to a row in ~/.lash/metrics.jsonl (under USERPROFILE on Windows). Each row includes routing microseconds, first response body byte and total milliseconds, added characters, optional diagnostic line and column, HTTP status and stage. A first byte may be stream metadata. These are server timings, excluding client connections and JSON extraction. Two rotating 1 MiB files hold no prompts, answers, model names or filenames. Use --no-log to opt out or --log to choose a dedicated path. Consilium has its own local work log and privacy settings.
 
 ### Record answer quality
 

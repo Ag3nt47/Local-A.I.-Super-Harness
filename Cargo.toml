@@ -1,6 +1,6 @@
 [package]
 name = "lash"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.95"
 description = "SwitchBlade for small chat models"
@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/Ag3nt47/Local-A.I.-Super-Harness"
 
 [dependencies]
+wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "simd", "validate", "auto-dispatch"] }
 regex = "1"
 axum = "0.8"
 futures-util = "0.3"

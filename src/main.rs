@@ -77,6 +77,8 @@ enum Command {
     },
     /// Summarize local timings, failure stages and optional quality ratings
     Stats,
+    /// Show notices for SwitchBlade and its embedded Python interpreter
+    Licenses,
     /// Measure the warm router without inference
     Bench,
 }
@@ -84,6 +86,16 @@ enum Command {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    if matches!(args.command, Command::Licenses) {
+        println!(
+            "{}\n{}\n{}\n{}",
+            include_str!("../LICENSE"),
+            include_str!("../python-vm/MONTY-LICENSE"),
+            include_str!("../python-vm/PYTHON-NOTICE"),
+            include_str!("../python-vm/PYTHON-LICENSE")
+        );
+        return Ok(());
+    }
     let log = args.log.or_else(|| {
         env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(|home| PathBuf::from(home).join(".lash").join("metrics.jsonl"))

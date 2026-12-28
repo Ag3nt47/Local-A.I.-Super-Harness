@@ -120,7 +120,7 @@ filterTasks();
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet"), required=True)
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crux"), required=True)
     parser.add_argument("--output", type=Path, required=True, help="New HTML file including all answers")
     args = parser.parse_args()
     data = [json.loads(s) for s in args.run.read_text(encoding='utf8').splitlines()]
