@@ -1,0 +1,206 @@
+"""Run the frozen SwitchBlade suite on a local model and one or two proxies."""
+import argparse
+import itertools
+import json
+import math
+import random
+import re
+import statistics
+import time
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+HTTP = build_opener(ProxyHandler({}), NoRedirect)
+HERE = Path(__file__).resolve().parent
+GROUPS = {"code": 40, "reasoning": 40, "general": 20}
+
+
+def read_suite():
+    cases = []
+    for group, size in GROUPS.items():
+        items = json.loads((HERE / (group + ".json")).read_text(encoding="utf-8"))
+        if len(items) != size:
+            raise ValueError("Incomplete group " + group)
+        for item in items:
+            if item['kind'] == 'regex':
+                re.compile(item['expect'], re.I)
+            elif item['kind'] not in ('text', 'json'):
+                raise ValueError("Unknown scoring method")
+            cases.append(dict(item, group=group))
+    if any(len({c[k].casefold() for c in cases}) != len(cases) for k in ('id', 'prompt')):
+        raise ValueError("Duplicate ID or prompt")
+    return cases
+
+
+def normalize(s):
+    return " ".join(s.strip().removesuffix(".").strip("`").split()).casefold()
+
+
+def equal_json(a, b):
+    if type(a) is dict and type(b) is dict:
+        return a.keys() == b.keys() and all(equal_json(a[k], b[k]) for k in a)
+    if type(a) is list and type(b) is list:
+        return len(a) == len(b) and all(equal_json(x, y) for x, y in zip(a, b))
+    # Python considers true equal to 1. JSON types matter here.
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
+
+
+def score(case, text):
+    expected = case['expect']
+    text = text.strip()
+    fence = re.fullmatch(r"```[\w+-]*\s*\n(.*?)\n?```", text, re.S)
+    if fence:
+        text = fence[1].strip()
+    if case['kind'] == 'json':
+        try:
+            return equal_json(json.loads(text), expected)
+        except (ValueError, RecursionError):
+            return False
+    if case['kind'] == 'regex':
+        return re.fullmatch(expected, normalize(text), re.I) is not None
+    return normalize(text) == normalize(str(expected))
+
+
+def schedule(cases, paths):
+    # Interleave paths, but put other tasks between repetitions of a prompt.
+    shuffled = list(cases)
+    random.Random(47).shuffle(shuffled)
+    orders = list(itertools.permutations(paths))
+    for start in range(0, len(shuffled), 12):
+        for offset in range(len(paths)):
+            for i, case in enumerate(shuffled[start:start + 12], start):
+                yield case, orders[i % len(orders)][offset]
+
+
+def ask(base, model, prompt):
+    url = urlsplit(base)
+    if url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"} or url.username:
+        raise ValueError("Expected a local HTTP endpoint")
+    data = json.dumps(dict(model=model, temperature=0, max_tokens=64, stream=False,
+                           messages=[dict(role="user", content=prompt)])).encode()
+    req = Request(base.rstrip("/") + "/chat/completions", data, {"Content-Type": "application/json"})
+    start = time.perf_counter()
+    with HTTP.open(req, timeout=120) as response:
+        obj = json.load(response)
+        elapsed = time.perf_counter() - start
+        request_id = response.headers.get("x-lash-id")
+    choice = obj['choices'][0]
+    return dict(seconds=round(elapsed, 6), request=request_id, answer=choice['message']['content'],
+                finish=choice.get('finish_reason'), tokens=obj.get('usage', {}).get('completion_tokens'))
+
+
+def attach_metrics(rows, name, path):
+    # Join by request ID. Never infer routes from latency or file position.
+    by_id = {r['request']: r for r in rows if r['path'] == name}
+    if None in by_id or len(by_id) != len(rows) // len({r['path'] for r in rows}):
+        raise ValueError(f"Missing or repeated x-lash-id for {name}")
+    for log in (path.with_name(path.name + '.1'), path):
+        if not log.exists():
+            continue
+        for line in log.read_text(encoding='utf-8').splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get('id') in by_id:
+                row = by_id.pop(event['id'])
+                for key in ('route', 'stage', 'added_chars', 'routing_us'):
+                    row[key] = event[key]
+    if by_id:
+        raise ValueError(f"Missing {len(by_id)} requests in {path}")
+
+
+def report(rows):
+    paths = list(dict.fromkeys(r['path'] for r in rows))
+    index = {(r['id'], r['path']): r for r in rows}
+    cases = read_suite()
+    if len(rows) != len(index) or len(rows) != len(paths) * len(cases):
+        raise ValueError("Incomplete or duplicate rows")
+    groups = {'All': cases, **{g.title(): [c for c in cases if c['group'] == g] for g in GROUPS}}
+    if 'stage' in index[cases[0]['id'], 'SwitchBlade']:
+        for direct, label in [(True, 'Solved locally'), (False, 'Sent to model')]:
+            groups[label] = [c for c in cases if
+                             (index[c['id'], 'SwitchBlade']['stage'] == 'direct') == direct]
+    lines = ['| Subset | Path | Passed | Median (s) | P95 (s) | Total (s) |',
+             '|---|---|---:|---:|---:|---:|']
+    for group, subset in groups.items():
+        if not subset:
+            continue
+        for name in paths:
+            data = [index[case['id'], name] for case in subset]
+            times = sorted(row['seconds'] for row in data)
+            passes = sum(score(c, row['answer']) for c, row in zip(subset, data))
+            lines.append(f"| {group} | {name} | {passes}/{len(subset)} | "
+                         f"{statistics.median(times):.4f} | {times[math.ceil(.95 * len(times))-1]:.4f} "
+                         f"| {sum(times):.3f} |")
+    for name in paths:
+        if name == "SwitchBlade":
+            continue
+        paired = Counter((score(c, index[c['id'], name]['answer']),
+                          score(c, index[c['id'], 'SwitchBlade']['answer'])) for c in cases)
+        lines.extend(["", f"Against {name}, SwitchBlade gained {paired[False, True]} answers "
+                      f"and lost {paired[True, False]}."])
+    if 'stage' in index[cases[0]['id'], 'SwitchBlade']:
+        lines.extend(["", "| SwitchBlade route | Execution | Passed | Added characters | Median routing (µs) |",
+                      "|---|---|---:|---:|---:|"])
+        current = [index[c['id'], 'SwitchBlade'] for c in cases]
+        for route, stage in sorted({(r['route'], r['stage']) for r in current}):
+            group = [r for r in current if (r['route'], r['stage']) == (route, stage)]
+            count = sum(r['passed'] for r in group)
+            extra = sum(r['added_chars'] for r in group)
+            med = statistics.median(r['routing_us'] for r in group)
+            lines.append(f"| {route} | {'Local' if stage == 'direct' else 'Model'} "
+                         f"| {count}/{len(group)} | {extra} | {med:g} |")
+    return '\n'.join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")
+    parser.add_argument("--previous", help="Optional prior release /v1 URL")
+    parser.add_argument("--current", default="http://127.0.0.1:17982/v1")
+    parser.add_argument("--previous-log", type=Path)
+    parser.add_argument("--current-log", type=Path, help="Proxy metrics for route-level attribution")
+    parser.add_argument("--output", type=Path, required=True, help="New JSONL file including synthetic answers")
+    args = parser.parse_args()
+    paths = {"Raw": args.direct}
+    if args.previous:
+        paths["Previous"] = args.previous
+    paths["SwitchBlade"] = args.current
+    if len(set(paths.values())) < len(paths):
+        parser.error("Use distinct endpoints")
+    if args.previous_log and not args.previous:
+        parser.error("--previous-log needs --previous")
+    cases = read_suite()
+    rows = []
+    with args.output.open("x", encoding="utf-8") as out:
+        for base in paths.values():
+            ask(base, args.model, "Reply only OK.")
+        for case, name in schedule(cases, paths):
+            row = ask(paths[name], args.model, case['prompt'])
+            row.update(path=name, id=case['id'], passed=score(case, row['answer']))
+            rows.append(row)
+            if len(rows) % 12 == 0:
+                print(f"{len(rows)}/{len(cases)*len(paths)} requests complete", flush=True)
+        try:
+            if args.current_log:
+                attach_metrics(rows, "SwitchBlade", args.current_log)
+            if args.previous_log:
+                attach_metrics(rows, "Previous", args.previous_log)
+        finally:
+            for row in rows:
+                out.write(json.dumps(row, ensure_ascii=False) + '\n')
+    print(report(rows))
+
+
+if __name__ == '__main__':
+    main()
