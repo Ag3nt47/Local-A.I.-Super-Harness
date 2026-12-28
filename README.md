@@ -14,14 +14,14 @@ On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21
 
 ### 0.3 candidate · current level
 
-The latest [paired retest](evals/gauntlet/README.md#current-result) used two builds of 0.3.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. All 100 mixed answers came from local tools. Avoiding model generation accounts for the speedup. These are **known development tasks**, and the figures do not predict which new prompts a tool will recognize.
+The latest [paired retest](evals/gauntlet/README.md#current-result) used two builds of 0.3.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. Both builds answered every question with local tools and gave identical replies. The newer one prepares its interpreters at start-up, which accounts for the speedup and for about 77 MB more memory at rest. These are **known development tasks**, and the figures do not predict which new prompts a tool will recognize.
 
-| Development workload | Previous build | Revised build | Total time |
+| Development workload | Revised build | Prepared build | Total time |
 |---|---:|---:|---:|
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 16/100 | 100/100 | 117.162 s → 0.727 s (−99.4%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.299 s → 0.340 s (+14.0%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.374 s → 0.165 s (−55.9%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.292 s → 0.111 s (−62.2%) |
 
-The [full Python retest](evals/crux/revised-full.jsonl) passed 800/800 in 2.317 seconds, including the 100 paired functions. The custom CRUXEval-O protocol measures executing supplied code. The Python sample missed its 50% timing goal. The [readiness check](evals/UPDATES.md#release-readiness) requires all 900 distinct answers to pass and at least 50% less time on the mixed workload. See [llms.txt](llms.txt) for the update rules.
+The [full Python retest](evals/crux/prepared-full.jsonl) passed 800/800 in 0.835 seconds, including the 100 paired functions. The revised build took 1.815 seconds. The custom CRUXEval-O protocol measures executing supplied code. The [preceding round](evals/UPDATES.md#preceding-candidate) took the mixed workload from 16/100 to 100/100. The [readiness check](evals/UPDATES.md#release-readiness) requires all 900 distinct answers to pass and at least 50% less time on the mixed workload. See [llms.txt](llms.txt) for the update rules.
 
 ## Start here
 

@@ -4,7 +4,19 @@ The [CRUXEval authors](https://github.com/facebookresearch/cruxeval) supply 800 
 
 ## Current development retest
 
-Both 0.3.0 builds answered the [paired 100](revised.jsonl) locally and correctly. Total time increased from 0.299 s to 0.340 s (+14.0% using unrounded timings), missing the 50% reduction target. Both already avoided all generation on this sample. This single measurement does not isolate the cause of the difference.
+The revised and prepared 0.3.0 builds answered the [paired 100](prepared.jsonl) locally with identical replies. Total time fell from 0.292 s to 0.111 s (−62.2%), which meets the 50% reduction target. The median fell from 2.1 ms to 1.0 ms and p95 from 3.7 ms to 1.5 ms.
+
+The [complete run](prepared-full.jsonl) scored **800/800** locally in 0.835 s, with a median of 0.97 ms. The [revised build](prepared-baseline-full.jsonl) took 1.815 s for the same 800 replies on the same machine. Two further alternated runs of the prepared build took 0.804 s and 0.970 s, so the reduction ranged from 46% to 56%. The same 100 paired questions appear within those 800. All are development questions. Every execution starts from the same guest memory and cannot see an earlier one. The server [restores that memory](../../python-vm/README.md#prepared-instances) after each question.
+
+~~~sh
+python3 -B evals/compare.py --suite crux --replay evals/crux/prepared.jsonl
+python3 -B evals/crux_check.py --replay evals/crux/prepared-full.jsonl
+python3 -B evals/crux_check.py --replay evals/crux/prepared-baseline-full.jsonl
+~~~
+
+## Preceding retest
+
+Both earlier 0.3.0 builds answered the [paired 100](revised.jsonl) locally and correctly. Total time increased from 0.299 s to 0.340 s (+14.0% using unrounded timings), missing the 50% reduction target. Both already avoided all generation on this sample. This single measurement does not isolate the cause of the difference.
 
 The [complete run](revised-full.jsonl) scored **800/800** locally in 2.317 s, with a median of 2.48 ms. The same 100 paired questions appear within those 800. All are development questions. Running the paired and full tests in sequence can reuse compiled modules. Each execution gets fresh guest memory.
 

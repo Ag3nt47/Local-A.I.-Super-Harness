@@ -6,6 +6,29 @@ For a separate public test use the [CRUXEval dataset](https://github.com/faceboo
 
 ## Current result
 
+**100/100 in 0.165 s.** The [paired comparison](prepared.jsonl) measured the [revised](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/e69b3a480ac16daffae53b9be6dfb41cc3611832) and [prepared](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/83dabfa7089357d04689daf81194311f66131f97) 0.3.0 development builds on the same machine, with the same prompts, key, checker, scheduling and inference settings as the runs below. Both answered every question locally with identical replies. Elapsed time includes the HTTP round trip. The median fell from 1.2 ms to 0.7 ms and p95 from 13.8 ms to 6.5 ms.
+
+| Work | Revised | Prepared | Revised elapsed | Prepared elapsed | Change |
+|---|---:|---:|---:|---:|---:|
+| Code | 40/40 | 40/40 | 0.306 s | 0.129 s | −58.0% |
+| Reasoning | 40/40 | 40/40 | 0.047 s | 0.024 s | −49.0% |
+| General | 20/20 | 20/20 | 0.021 s | 0.012 s | −41.5% |
+| All | 100/100 | 100/100 | 0.374 s | 0.165 s | −55.9% |
+
+The whole workload met the 50% goal. Reasoning and general tasks missed it by themselves. They never use a guest, so their gain comes only from patterns compiled ahead of time. Code tasks gained from prepared guests, the faster Python module and candidate programs checked in parallel. Two paired runs of the commit before the Python guest was rebuilt gave −58.3% and −53.7%.
+
+~~~text
+1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32  Qwen2.5-Coder-0.5B-Instruct Q4_K_M GGUF
+d9f52dcf87b9c08d3397b2756fe1c098cb96c73b268d847ab9d16700592b37a0  Revised (e69b3a4)
+35c50ab1ae9af68edb61d2b1a35dce8634a728ca0c228f51f30a78e45bd152d1  Prepared (83dabfa)
+~~~
+
+~~~sh
+python3 -B evals/compare.py --suite gauntlet --replay evals/gauntlet/prepared.jsonl
+~~~
+
+## Preceding result
+
 **100/100 in 0.727 s.** The [paired comparison](revised.jsonl) measured the previous and revised 0.3.0 development builds on the same machine. The previous build repeated its 16/100 score in 117.162 s. We used the same 100 prompts, corrected key, checker, scheduling and inference settings as the 16/100 run below. Elapsed time includes the HTTP round trip. The previous build’s median was 1.0758 s and p95 was 2.6169 s. The revised build’s median was 3.7 ms and p95 was 19.4 ms.
 
 | Work | Previous | Revised | Previous elapsed | Revised elapsed |

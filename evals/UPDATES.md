@@ -4,14 +4,59 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-The [revised engine](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/9abaab85f1347cfdf5b65c245225a3975e283435) passed the current accuracy checks and the mixed timing requirement. The [baseline](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/04139d215c043eeaf5d9471ce3cfb48d085241bb) was the preceding 0.3.0 development build. The [manifest](update.json) records their different source trees. This result applies only to the measured workloads.
+The [prepared engine](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/83dabfa7089357d04689daf81194311f66131f97) kept every answer and met the time goal on both paired workloads. The [baseline](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/e69b3a480ac16daffae53b9be6dfb41cc3611832) was the preceding 0.3.0 development build, the revised engine described below. The [manifest](update.json) records their different source trees. This result applies only to the measured workloads.
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|
-| [Mixed tasks](gauntlet/README.md) | 16 → 100 | Met | 117.162 → 0.727 | −99.4% | Met |
-| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.299 → 0.340 | +14.0% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.374 → 0.165 | −55.9% | Met |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.292 → 0.111 | −62.2% | Met |
 
-Both comparisons used Qwen2.5-Coder-0.5B-Instruct Q4_K_M on the same shared Linux CPU with three model threads. The mixed run gained 84 answers and lost zero. The revised engine answered all 100 locally. On the paired Python sample both builds already used local execution. The separate full sample passed 800/800 in 2.317 seconds. The [original 12 cases](REPLAY.md) still passed. In a separate audit of 300 earlier prompts, tools answered 34 correctly and deferred 266. The audit did not call a model or count deferrals as successes.
+Both comparisons used Qwen2.5-Coder-0.5B-Instruct Q4_K_M on the same shared Linux CPU with three model threads. Both builds answered all 200 paired questions locally, with identical replies and routes. Neither forwarded a question to the model. On the mixed run the median fell from 1.2 ms to 0.7 ms and p95 from 13.8 ms to 6.5 ms. Within it, code tasks took 58.0% less time, reasoning 49.0% less and general tasks 41.5% less, so two of the three groups missed the goal by themselves.
+
+The separate full sample passed 800/800 in 0.835 seconds. The baseline took [1.815 seconds](crux/prepared-baseline-full.jsonl) on the same machine and gave the same 800 replies. Two more candidate runs, alternated with baseline runs, took 0.804 and 0.970 seconds, a reduction of 46% to 56%. The full sample is a single endpoint under back-to-back load, and it varies more between runs than the paired figures. The [original 12 cases](REPLAY.md) still passed. In a separate audit of 300 earlier prompts, tools answered 34 correctly and deferred 266, the same as before.
+
+The time came from three changes. None of them alters a prompt, a grader or what a tool accepts.
+
+- **Prepared guests.** The server translates the interpreters at start-up and keeps instances ready. A Python instance that returned normally gets its starting memory written back instead of being rebuilt. See [the guest notes](../python-vm/README.md#prepared-instances).
+- **A faster Python guest.** The module is built from the same sources for speed instead of size.
+- **Parallel candidates and early patterns.** A patch question runs its candidate programs at the same time. The server compiles every text pattern in the background before a question needs it.
+
+The server now uses more memory. It held about 83 MB at rest and 107 MB after the mixed workload. The baseline started at 6 MB and reached 68 MB on that workload. One-shot commands are unchanged apart from the faster guest.
+
+### Preceding candidate
+
+The [revised engine](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/9abaab85f1347cfdf5b65c245225a3975e283435) was measured against [an earlier 0.3.0 build](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/04139d215c043eeaf5d9471ce3cfb48d085241bb). Its exports remain as `revised.jsonl` and `revised-full.jsonl`.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Mixed tasks](gauntlet/README.md#preceding-result) | 16 → 100 | Met | 117.162 → 0.727 | −99.4% | Met |
+| [Python sample](crux/README.md#preceding-retest) | 100 → 100 | Maintained | 0.299 → 0.340 | +14.0% | Missed |
+
+That mixed run gained 84 answers and lost zero. Its full sample passed 800/800 in 2.317 seconds.
+
+## What the harness is for
+
+A harness earns the name when the whole system is more reliable than the model inside it. These are the properties each update is judged against, with what this candidate did about them.
+
+| Property | State |
+|---|---|
+| Exact tools answer what can be computed, and the model is the fallback | In place. All 900 measured questions are answered locally |
+| A tool defers when it is unsure and never guesses | In place. The audit of 300 earlier prompts still shows zero wrong direct answers |
+| Untrusted code runs only in a bounded guest that cannot see the host or an earlier question | In place. This candidate adds tests for the restored memory image and for the one global it depends on |
+| At most one model call per request | In place and unchanged |
+| The harness adds little time and is ready before the first question | Improved here. Start-up preparation removes most first-use pauses |
+| Every claim comes from a frozen, paired and repeatable measurement | In place. This candidate also saves the baseline's full run |
+| Coverage grows on unseen prompts, not just known ones | Open. Tools still defer 266 of the 300 earlier prompts |
+
+## Next upgrades
+
+Measured gaps from this round, in the order we would take them.
+
+1. **Long Python loops.** A loop of about 500 to 1,000 steps uses the whole guest budget in under 3 ms and is refused. The same program finishes at once outside the sandbox. When the budget ran out, the pending operation asked for 40,355 fuel units, and the whole budget lasted roughly 3,000 interpreter steps. That is far more than instruction counting explains, so each step probably performs one bulk memory operation. Find it in the guest and remove it.
+2. **JavaScript start-up.** A JavaScript question still takes about 3 ms because each instance initializes its runtime. The Python approach of priming once and restoring memory needs a check that the JavaScript module keeps no other state.
+3. **Memory at rest.** Offer a way to start the server without preparation on small machines.
+4. **Coverage beyond known tasks.** Measure fresh questions separately and widen the narrow English forms the tools parse.
+5. **Transport cost.** With guests prepared, the HTTP round trip is now a third or more of a short request.
 
 ## Reading the two goals
 

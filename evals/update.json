@@ -1,21 +1,21 @@
 {
   "candidate": "0.3.0",
   "previous": "0.3.0",
-  "src_tree": "f1640fc51155376b83f1f6cfc2ae7d9dab3c1779",
-  "cargo_toml": "fd15ef71ed12d52d304767d39f81f07e6b1bdd2d",
-  "cargo_lock": "2241002aaf524787d99f26962e6f523506256493",
-  "full_crux": "revised-full.jsonl",
+  "src_tree": "283b3b238c09c4206e93bbfc5ab86e96894dfa91",
+  "cargo_toml": "c1dfd7ff3a2cf470fdde00014abfc9a46a36ba03",
+  "cargo_lock": "3d0e0aabda4ada092a9b04d0c12c3740c584c18e",
+  "full_crux": "prepared-full.jsonl",
   "runs": [
     {
       "suite": "gauntlet",
-      "file": "revised.jsonl",
+      "file": "prepared.jsonl",
       "label": "100 multi-step development tasks"
     },
     {
       "suite": "crux",
-      "file": "revised.jsonl",
+      "file": "prepared.jsonl",
       "label": "100 Python development tasks"
     }
   ],
-  "previous_src_tree": "1cfaaeb76e988f143ad01ddb457962961301f44c"
+  "previous_src_tree": "f1640fc51155376b83f1f6cfc2ae7d9dab3c1779"
 }
