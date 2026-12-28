@@ -1,6 +1,8 @@
 //! Shared, stateless SwitchBlade. No file, model or network access.
 #[path = "constraints.rs"]
 mod constraints;
+#[path = "discrete.rs"]
+mod discrete;
 #[path = "exact.rs"]
 mod exact;
 #[path = "trace.rs"]
@@ -143,8 +145,39 @@ fn structured(t: &str) -> bool {
     .any(|s| t.contains(s))
 }
 
+// Short models often spend their budget explaining an answer the user
+// asked to receive alone. Only reinforce explicit, short output contracts.
+fn concise(t: &str) -> bool {
+    if t.len() > 2048
+        || t.contains("json")
+        || t.contains("xml")
+        || t.contains("csv")
+        || t.contains("explain ")
+        || t.contains("how to ")
+    {
+        return false;
+    }
+    static SPEC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+          r"(?:^|[.?!]\s+)(?:(?:respond|answer|reply|return|provide|give|supply|output|write|print)(?: only)?(?: with)? )?",
+          r"(?:(?:only|just) )?(?:the |an? |its )?(?:final |printed |numeric |resulting |corrected |missing |single |full |24-hour |decimal )?",
+          r"(?:number|integer|fraction|digit|value|letter|score|time|amount|count|yes or no|yes/no|index|result|",
+          r"big o(?: expression)?|operator|word|argument|answer|printed text|line number|weekday|name)",
+          r"(?: as [a-z:/ ]+| in [a-z:/ ]+)?(?: alone| only)?(?:,? (?:no |without )[a-z ,]+)?[.!]?$"
+        )).unwrap()
+    });
+    let spec = t.lines().next().unwrap_or("").trim();
+    [" only", "only ", " alone", "just ", "no explanation"]
+        .iter()
+        .any(|s| spec.contains(s))
+        && SPEC.is_match(spec)
+}
+
 fn skill(t: &str) -> (&'static str, &'static str) {
     let any = |terms: &[&str]| terms.iter().any(|s| t.contains(s));
+    if concise(t) && !t.contains("logic puzzle") {
+        return ("concise", "Answer only. No explanation.");
+    }
     // A repair plan, test suggestion or explanation conflicts with a
     // single-value output contract. Keep the actual question prominent.
     if any(&[
@@ -371,6 +404,9 @@ pub fn plan(task: &str) -> Plan {
         if let Some(result) = word_math::solve(task) {
             return direct("quantity", result);
         }
+        if let Some((route, result)) = discrete::solve(task) {
+            return direct(route, result);
+        }
         if let Some(result) = trace::solve(task) {
             return direct("trace", result);
         }
@@ -467,6 +503,14 @@ mod tests {
                 .is_empty()
         );
         assert!(plan("Summarize in JSON only").hint.is_empty());
+        assert_eq!(
+            plan("Count paths in this graph. Give only the integer.").route,
+            "concise"
+        );
+        assert_ne!(
+            plan("Explain how to format a decimal number.").route,
+            "concise"
+        );
         assert!(
             plan("Summarize in JSON only. File foo.py:12:3 [[calc:2+3]]")
                 .hint

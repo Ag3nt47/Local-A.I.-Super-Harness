@@ -188,6 +188,56 @@ fn linear(question: &str) -> Option<String> {
     .into_iter()
     .find_map(|p| question.strip_prefix(p))?;
     let (a, b) = equation.split_once('=')?;
+    let (coefficient, diff) = balance(a, b)?;
+    Some(diff.apply(b'/', coefficient)?.render())
+}
+
+// Find an integer endpoint of a linear inequality, including strict and
+// non-strict bounds. Decline unbounded directions and ambiguous requests.
+fn inequality(task: &str) -> Option<String> {
+    let (high, tail) = [
+        "largest", "greatest", "maximum", "smallest", "least", "minimum",
+    ]
+    .into_iter()
+    .find_map(|word| {
+        let prefix = task
+            .strip_prefix("what is the ")
+            .or_else(|| task.strip_prefix("find the "))?;
+        Some((
+            matches!(word, "largest" | "greatest" | "maximum"),
+            prefix.strip_prefix(word)?,
+        ))
+    })?;
+    let problem = [
+        " integer x for which ",
+        " integer x that satisfies ",
+        " integer x such that ",
+        " integer x satisfying ",
+    ]
+    .into_iter()
+    .find_map(|p| tail.strip_prefix(p))?;
+    let (op, left, right) = ["<=", ">=", "<", ">"].into_iter().find_map(|op| {
+        let (a, b) = problem.split_once(op)?;
+        Some((op, a, b))
+    })?;
+    let (coefficient, difference) = balance(left, right)?;
+    let bound = difference.apply(b'/', coefficient)?;
+    let upper = op.starts_with('<') != (coefficient.0 < 0);
+    if upper != high {
+        return None;
+    }
+    let floor = bound.0.div_euclid(bound.1);
+    let exact = bound.0 % bound.1 == 0;
+    let strict = op.len() == 1;
+    let result = if upper {
+        floor.checked_sub(i128::from(strict && exact))?
+    } else {
+        floor.checked_add(i128::from(!exact || strict))?
+    };
+    Some(result.to_string())
+}
+
+fn balance(a: &str, b: &str) -> Option<(Ratio, Ratio)> {
     let side = |rest: &str| {
         let mut parser = Parser {
             rest,
@@ -201,7 +251,7 @@ fn linear(question: &str) -> Option<String> {
     let right = side(b)?;
     let coefficient = left.x.apply(b'-', right.x)?;
     let diff = right.constant.apply(b'-', left.constant)?;
-    Some(diff.apply(b'/', coefficient)?.render())
+    Some((coefficient, diff))
 }
 
 fn stats(query: &str) -> Option<String> {
@@ -359,6 +409,70 @@ fn ordinal(date: &str) -> Option<i32> {
     )
 }
 
+// Require a fraction contract and exact units. A non-terminating answer
+// keeps the same representation as a terminating one in this mode.
+fn fractions(task: &str) -> Option<String> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static FORMAT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"^(?:(?:answer|give|reply|respond|output|write|return)(?: only)?(?: with| as)? )?",
+            r"(?:(?:just|only) )?(?:a |the )?(?:reduced |simplified |common )?fraction",
+            r"(?: in (?:lowest terms|simplest form))?(?:,? (?:written )?as a/b)?(?: only)?$"
+        ))
+        .unwrap()
+    });
+    let (head, tail) = task.trim_end_matches('.').rsplit_once(['?', '.'])?;
+    if !FORMAT.is_match(tail.trim()) {
+        return None;
+    }
+    let head = head
+        .trim()
+        .strip_prefix("what is ")
+        .or_else(|| head.trim().strip_prefix("calculate "))
+        .unwrap_or(head.trim());
+    let ratio = if head.bytes().any(|s| s.is_ascii_alphabetic()) {
+        static CHANGE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(concat!(
+            r"^(?:[a-z ]{1,24} (?:contains|holds|has|had|starts with)|i have|i had) ([0-9]+/[0-9]+) (?:of )?(?:a |an )?([a-z]+)(?: of [a-z]+)?[.,] ",
+            r"(?:i |we |you )?(pour out|remove|use|give away|drink|eat|add|pour in) ([0-9]+/[0-9]+) (?:of )?(?:a |an )?([a-z]+)[.,] ",
+            r"how many ([a-z]+) (?:remain|are left|do i have left|are there now|are there in total)$"
+        )).unwrap()
+        });
+        let c = CHANGE.captures(head)?;
+        let units = |s: &str| s == &c[2] || s.strip_suffix('s') == Some(&c[2]);
+        if !units(&c[5]) || !units(&c[6]) {
+            return None;
+        }
+        let parse = |s: &str| {
+            let (a, b) = s.split_once('/')?;
+            Ratio::new(a.parse().ok()?, b.parse().ok()?)
+        };
+        let op = if matches!(&c[3], "add" | "pour in") {
+            b'+'
+        } else {
+            b'-'
+        };
+        let value = parse(&c[1])?.apply(op, parse(&c[4])?)?;
+        if value.0 < 0 {
+            return None;
+        }
+        value
+    } else {
+        let mut parser = Parser {
+            rest: head,
+            has_op: false,
+            equation: false,
+        };
+        let answer = parser.sum(16)?;
+        if !parser.rest.trim().is_empty() {
+            return None;
+        }
+        answer.constant
+    };
+    Some(format!("{}/{}", ratio.0, ratio.1))
+}
+
 pub fn solve(task: &str) -> Option<String> {
     if task.len() > 256 {
         return None;
@@ -369,6 +483,14 @@ pub fn solve(task: &str) -> Option<String> {
         .replace('×', "*")
         .replace('÷', "/")
         .replace('−', "-");
+    if input.contains("fraction") {
+        return fractions(&input);
+    }
+    if input.contains(['<', '>']) {
+        return inequality(
+            super::discrete::numeric_body(&input).unwrap_or(input.trim_end_matches('?')),
+        );
+    }
     let numeric = input
         .split_once(['?', '\n'])
         .or_else(|| input.split_once(". "))
@@ -467,6 +589,12 @@ mod tests {
     #[test]
     fn exact_shortcuts() {
         for (task, value) in [
+            (
+                "What is the greatest integer x such that 5x + 6 < 21? Give only the integer.",
+                "2",
+            ),
+            ("Find the smallest integer x that satisfies -3x <= 7", "-2"),
+            ("What is the least integer x satisfying 4x > -8?", "-1"),
             ("Solve for x: 3x + 7 = x - 4", "-5.5"),
             ("Solve (x + 9) / 3 = 2x. Reply with just the number.", "1.8"),
             ("Find x: 3*x = 1", "1/3"),
@@ -474,6 +602,8 @@ mod tests {
             ("What is the median of [4, -1, 2, 18]? Number only.", "3"),
             ("Average of 0.1,0.2", "0.15"),
             ("convert 2 hours to min. Answer only with a number.", "120"),
+            ("What is 1/3 + 1/6? Reply with a fraction in lowest terms.", "1/2"),
+            ("A jar holds 7/8 of a cup. I remove 1/3 of a cup. How many cups remain? Give a simplified fraction.", "13/24"),
             ("2+3*4", "14"),
             ("What is -(2 + 3) × 2?", "-10"),
             ("calculate 1 / 3 + 1 / 6", "0.5"),
@@ -501,6 +631,8 @@ mod tests {
     #[test]
     fn uncertain_or_invalid_falls_through() {
         for task in [
+            "Find the largest integer x satisfying x > 9",
+            "Find the least integer x such that 2x > 2x",
             "Solve x*x = 4",
             "Solve 3 / 4x = 1",
             "Solve 2x = 2*x",
@@ -527,6 +659,7 @@ mod tests {
             "4%5",
             "15% of 80 people",
             "15% of 2 * 10",
+            "A jar holds 7/8 of a cup. I remove 1/3 of a liter. How many cups remain? Give a simplified fraction.",
             "2 m to seconds",
             "1 Mg to kg",
             "Sum of 1,000, 2,000?",

@@ -169,6 +169,18 @@ impl Server {
         if self.lean {
             return pass();
         }
+        // Keep this reminder adjacent to the generation boundary. Never
+        // append it to source excerpts, chat history, or custom instructions.
+        if plan.route == "concise" && !self.skills.contains_key("concise") {
+            if messages.len() != 1 || self.index.is_some() {
+                plan.hint.clear();
+            } else {
+                plan.hint.insert(0, '\n');
+                let enriched = format!("{user}{}", plan.hint);
+                body["messages"][0]["content"] = Value::String(enriched);
+                return plan;
+            }
+        }
         if let Some(custom) = self.skills.get(plan.route) {
             plan.hint.clone_from(custom);
         }
@@ -342,6 +354,25 @@ mod tests {
         assert!(allowed(&s, &h));
         h.insert(header::ORIGIN, "http://example.org".parse().unwrap());
         assert!(!allowed(&s, &h));
+    }
+    #[test]
+    fn strict_suffix_is_one_turn_only() {
+        let task = "How many ways are there? Give just the number.";
+        let mut b = request(task);
+        let s = server();
+        let mut history = b.clone();
+        assert_eq!(s.prepare(&mut b).route, "concise");
+        assert_eq!(
+            b["messages"][0]["content"],
+            format!("{task}\nAnswer only. No explanation.")
+        );
+        history["messages"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, json!({"role":"system","content":"explain"}));
+        let original = history.clone();
+        s.prepare(&mut history);
+        assert_eq!(history, original);
     }
     #[test]
     fn protocol_constraints_and_context() {
