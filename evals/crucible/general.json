@@ -1,0 +1,235 @@
+[
+  {
+    "id": "general-x01",
+    "prompt": "Our pottery studio wants March class income by neighbourhood. Look up each booking's class for the price per seat and its member for the neighbourhood. Count paid and pending bookings; ignore cancelled ones. A booking's income is seats times price per seat. Reply with only a JSON object mapping each neighbourhood to its total income as a whole number. A neighbourhood that has members but no income must appear with 0.\n\nMembers\nid,name,area\nM1,Tessa,Northgate\nM2,Omar,Riverbend\nM3,Lin,Northgate\nM4,Pavel,Old Mill\nM5,Gwen,Riverbend\nM6,Dario,Quarry Hill\n\nClasses\ncode,title,price\nWH,Wheel basics,35\nGL,Glazing,28\nHB,Hand building,22\nKD,Kids clay,15\n\nBookings\nref,member,class,seats,state\nB01,M1,WH,2,paid\nB02,M2,GL,1,pending\nB03,M3,KD,3,cancelled\nB04,M2,WH,1,paid\nB05,M4,HB,2,cancelled\nB06,M5,KD,4,paid\nB07,M1,GL,2,paid\nB08,M3,HB,1,pending\nB09,M5,WH,1,cancelled\nB10,M2,KD,2,paid\nB11,M3,WH,2,paid\nB12,M6,GL,3,paid\nB13,M4,KD,1,cancelled\nB14,M1,HB,3,paid",
+    "kind": "json",
+    "expect": {
+      "Northgate": 284,
+      "Riverbend": 153,
+      "Quarry Hill": 84,
+      "Old Mill": 0
+    }
+  },
+  {
+    "id": "general-x02",
+    "prompt": "We are shortlisting couriers for the new evening route. Keep only couriers who hold a van licence, have a rating of 4.5 or higher, and missed at most 2 shifts. Rank the ones that remain by deliveries, most first. Break ties by higher rating, then by fewer missed shifts, then by name A to Z. Reply with a JSON array of the top five names in rank order.\n\nname | van | rating | deliveries | missed\nAlder | yes | 4.7 | 312 | 1\nBriony | yes | 4.4 | 340 | 0\nCaspian | no | 4.9 | 355 | 0\nDalia | yes | 4.8 | 312 | 1\nEzra | yes | 4.5 | 329 | 2\nFarah | yes | 4.6 | 329 | 3\nGideon | yes | 4.9 | 298 | 0\nHollis | yes | 4.5 | 329 | 1\nImani | yes | 4.7 | 312 | 1\nJorah | no | 4.6 | 361 | 1\nKeziah | yes | 4.6 | 301 | 2\nLachlan | yes | 4.8 | 287 | 0\nMaren | yes | 4.5 | 336 | 2\nNico | yes | 4.3 | 350 | 1\nOona | yes | 4.9 | 301 | 4\nPerrin | yes | 4.7 | 301 | 0",
+    "kind": "json",
+    "expect": [
+      "Maren",
+      "Hollis",
+      "Ezra",
+      "Dalia",
+      "Alder"
+    ]
+  },
+  {
+    "id": "general-x03",
+    "prompt": "A cafe chain surveyed customers at every branch. For each district work out the response-weighted mean score: add up responses times score over the district's branches, then divide by the district's total responses. Use only branches with 20 or more responses. Round each district's mean to two decimal places. Which district scores highest? Answer with one line in the form District 4.27.\n\nbranch,district,responses,score\nQuay,Harbour,48,4.3\nPier,Harbour,15,4.9\nMast,Harbour,62,4.0\nAnchor,Harbour,30,4.6\nSummit,Hillside,25,4.5\nRidge,Hillside,19,5.0\nTerrace,Hillside,55,4.1\nCrest,Hillside,40,4.4\nMill,Riverside,36,4.2\nWeir,Riverside,22,4.8\nFord,Riverside,58,4.3\nReed,Riverside,12,3.1\nDepot,Station,70,4.2\nSignal,Station,20,4.8",
+    "kind": "text",
+    "expect": "Riverside 4.36"
+  },
+  {
+    "id": "general-x04",
+    "prompt": "The front desk at Tallow Street Clinic has to be staffed from 07:30 until 19:00. These are today's desk sign-in slots, in no particular order. Some overlap, and some extend outside desk hours. A slot that ends at the same minute another begins leaves no gap. How many minutes inside desk hours was the desk empty, and in how many separate stretches? Reply as minutes/stretches, for example 45/2.\n\nDev 12:05-13:30\nInes 07:40-09:45\nHana 16:10-17:05\nBo 09:30-11:00\nFarid 12:50-13:20\nCarys 17:35-18:20\nInes 13:10-14:00\nGreta 14:25-16:10\nCarys 11:00-11:40\nDev 18:50-19:30\nBo 15:00-15:45",
+    "kind": "text",
+    "expect": "120/5"
+  },
+  {
+    "id": "general-x05",
+    "prompt": "Brookfield Water bills each household for the period as follows. Usage in cubic metres is the current meter reading minus the previous one. The first 10 cubic metres cost $1.20 each, the next 15 (the 11th to the 25th) cost $1.85 each, and every cubic metre beyond 25 costs $2.60. Households marked senior get 20% off the usage cost. Every household then pays a fixed $9.50 service charge on top, which is never discounted. What is the total billed across all ten households? Give just the amount with two decimals and no currency sign.\n\nhousehold,previous,current,senior\nH01,1482,1490,no\nH02,2210,2235,yes\nH03,905,941,no\nH04,3377,3389,yes\nH05,640,650,no\nH06,1811,1859,yes\nH07,2096,2096,no\nH08,754,781,no\nH09,1268,1285,yes\nH10,3020,3051,no",
+    "kind": "text",
+    "expect": "429.21"
+  },
+  {
+    "id": "general-x06",
+    "prompt": "Fernleaf Books needs the shipping bill for today's orders. Apply these rules to each order, then add everything up.\n\n1. Base charge by zone: A $4.00, B $6.50, C $9.00.\n2. The base covers the first 2 kg. Every extra kg, or part of a kg, above 2 kg costs $1.50 in zones A and B and $2.00 in zone C.\n3. Express orders pay 1.5 times the sum of rules 1 and 2.\n4. An order with goods value of $80 or more ships free, but only if it is not express and is in zone A or B.\n\nReply with only the total shipping charge, two decimals, no dollar sign.\n\norder,zone,weight_kg,goods_value,express\nF01,A,1.4,35,no\nF02,B,3.2,62,no\nF03,C,2.0,95,no\nF04,A,5.0,120,no\nF05,B,2.1,80,yes\nF06,C,4.6,40,yes\nF07,A,2.0,79.99,no\nF08,B,6.5,45,no\nF09,A,3.7,80,no\nF10,C,0.8,150,no\nF11,B,1.9,210,yes\nF12,A,7.3,58,yes",
+    "kind": "text",
+    "expect": "113.25"
+  },
+  {
+    "id": "general-x07",
+    "prompt": "Harbour Lane Storage adds late fees to rent invoices. An invoice paid on or before its due date has no fee. Otherwise count the days late (paid date minus due date). The fee is $4.00 for each of the first 5 days late plus $2.50 for each day after the fifth, but never more than 25% of the invoice amount. Invoices marked unpaid are treated as if paid on 2027-03-31. February 2027 has 28 days. What do all the late fees add up to? Reply with the amount only, two decimals, no currency sign.\n\ninvoice,amount,due,paid\nS01,180,2027-01-15,2027-01-15\nS02,240,2027-01-31,2027-02-03\nS03,96,2027-02-10,2027-02-24\nS04,320,2027-02-20,2027-03-04\nS05,150,2027-02-28,2027-03-01\nS06,410,2027-01-20,2027-01-18\nS07,275,2027-03-05,unpaid\nS08,60,2027-03-12,2027-03-17\nS09,500,2027-01-25,2027-03-10\nS10,130,2027-03-28,unpaid",
+    "kind": "text",
+    "expect": "290.75"
+  },
+  {
+    "id": "general-x08",
+    "prompt": "Larkspur Co-work bills desks by the day. June has 30 days. For each row below, the charge is the plan's monthly rate times the days held, divided by 30, where days held counts both the first day and the last day. A member with more than one row pays the sum of their rows. If a member's June total comes to less than $90, bill exactly $90 instead. Monthly rates: Hot $195, Fixed $330, Office $555. Reply with only a JSON object mapping each member to their June bill in dollars, as numbers.\n\nmember,plan,first day,last day\nKira,Fixed,1,30\nNoel,Hot,12,30\nYara,Hot,1,16\nYara,Fixed,17,30\nEmil,Office,1,21\nSana,Fixed,5,19\nSana,Office,20,27\nTobin,Hot,22,30\nUma,Office,26,30",
+    "kind": "json",
+    "expect": {
+      "Kira": 330,
+      "Noel": 123.5,
+      "Yara": 258,
+      "Emil": 388.5,
+      "Sana": 313,
+      "Tobin": 90,
+      "Uma": 92.5
+    }
+  },
+  {
+    "id": "general-x09",
+    "prompt": "Reconcile the stockroom at Maple Hardware. Start from the opening counts, apply the log from top to bottom, then compare the result with the shelf count. RECV adds units, SALE removes them, RETURN adds them back, SCRAP removes them, and MOVE x>y n takes n units out of item x and puts them into item y (used when stock was relabelled). Reply with only a JSON object containing just the items whose shelf count differs from the expected count, each mapped to shelf count minus expected count.\n\nOpening: bolt=120, hinge=45, latch=30, screw=200, washer=80\n\nLog:\nRECV bolt 60\nSALE screw 35\nSALE hinge 12\nMOVE bolt>screw 25\nRETURN hinge 3\nSCRAP washer 6\nSALE bolt 48\nRECV latch 20\nSALE latch 17\nMOVE washer>bolt 10\nSALE screw 90\nRETURN screw 5\nSCRAP hinge 2\nRECV washer 40\nSALE washer 22\nSALE bolt 30\n\nShelf count: bolt=87, hinge=31, latch=33, screw=109, washer=82",
+    "kind": "json",
+    "expect": {
+      "hinge": -3,
+      "screw": 4
+    }
+  },
+  {
+    "id": "general-x10",
+    "prompt": "Tidy this sign-up sheet. Two rows are the same person if their emails are identical once upper and lower case are ignored, or if their phone numbers contain the same digits once every non-digit character is removed. A blank phone matches nothing. Names play no part. Matches chain: if row A matches row B and row B matches row C, all three are one person. Reply with a JSON array holding the lowest row number of each person, in ascending order.\n\nrow | name | email | phone\n1 | Ana Ruiz | ana.ruiz@mailbox.test | 555-0142\n2 | Ben Okoro | b.okoro@mailbox.test | (555) 0177\n3 | A. Ruiz | ANA.RUIZ@mailbox.test | 555 0199\n4 | Carla Voss | carla@vossdesign.test | 555.0123\n5 | Benjamin Okoro | ben@okoro.test | 5550177\n6 | Dmitri Hale | d.hale@mailbox.test |\n7 | Ana R. | ana@ruizfamily.test | 555-0199\n8 | Carla V. | cvoss@mailbox.test | 555-0132\n9 | D. Hale | D.Hale@Mailbox.test | 555-0160\n10 | Elio Tran | elio@mailbox.test |\n11 | Dmitri H. | hale.d@postbox.test | 555 0160\n12 | Elio Tran | elio.tran@mailbox.test | 555-0111\n13 | Gus Park | gus@mailbox.test | 555-0124\n14 | Carla Voss | Carla@VossDesign.test |",
+    "kind": "json",
+    "expect": [
+      1,
+      2,
+      4,
+      6,
+      8,
+      10,
+      12,
+      13
+    ]
+  },
+  {
+    "id": "general-x11",
+    "prompt": "Total the weight accepted per ingredient from this delivery sheet. Each line is ingredient ; weight, and some lines carry a third field REJECTED - skip those lines entirely. Ingredient names differ only in letter case and stray spaces: treat them as the same ingredient and write each name in lower case with single spaces. Units may be in any letter case. Convert everything to grams using 1 kg = 1000 g, 1 lb = 454 g, 1 oz = 28 g. Reply with a JSON object mapping ingredient name to total grams as whole numbers.\n\nRye Flour ; 2.5 kg\nrye flour; 750 g\n OAT BRAN ; 3 lb\nSea  Salt ; 500 G\noat bran ; 1.2 Kg\nSEA SALT; 8 oz\nRye  flour ; 10 lb ; REJECTED\nbrown sugar ; 2 kg\nBrown Sugar; 12 OZ\nsea salt ; 0.25 kg\nOat Bran; 400 g ; REJECTED\nBROWN  SUGAR ; 1 lb\nrye flour ; 5 lb\noat bran; 16 oz",
+    "kind": "json",
+    "expect": {
+      "rye flour": 5520,
+      "oat bran": 3010,
+      "sea salt": 974,
+      "brown sugar": 2790
+    }
+  },
+  {
+    "id": "general-x12",
+    "prompt": "Below is this morning's sign-in log; each line is time, result, account. An account becomes locked at the moment its three most recent attempts are all FAIL and the oldest of those three happened no more than 10 minutes before the newest. An OK is an attempt too, so it breaks a run of FAILs. Lines belonging to other accounts have no effect on an account's run. Which account is locked first, and at what time? Reply as account HH:MM:SS.\n\n08:01:12 FAIL mwebb\n08:02:40 OK tlopez\n08:03:05 FAIL mwebb\n08:04:51 FAIL kadeyemi\n08:06:30 OK mwebb\n08:07:02 FAIL kadeyemi\n08:09:44 FAIL rsato\n08:11:20 FAIL mwebb\n08:15:03 FAIL kadeyemi\n08:16:10 FAIL rsato\n08:18:27 OK tlopez\n08:19:45 FAIL mwebb\n08:20:15 FAIL rsato\n08:21:58 FAIL mwebb\n08:23:30 FAIL kadeyemi\n08:25:02 FAIL rsato\n08:26:40 FAIL mwebb\n08:27:15 FAIL kadeyemi",
+    "kind": "text",
+    "expect": "rsato 08:25:02"
+  },
+  {
+    "id": "general-x13",
+    "prompt": "Turn this extension list into JSON for the phone system. Produce one object whose keys are team names. Each value is an array of objects with exactly two keys: \"name\" (a string) and \"ext\" (a number). Sort each array by ext, smallest first. Leave out everyone whose status is anything other than active, and leave out any team that ends up with nobody. Output nothing but the JSON.\n\nname | team | ext | status\nIlse | Support | 4127 | active\nRahim | Billing | 3310 | active\nCoralie | Support | 4102 | on leave\nTomas | Dispatch | 5205 | active\nNadia | Billing | 3302 | active\nEwan | Support | 4119 | left\nPriscilla | Legal | 6001 | left\nJoon | Dispatch | 5201 | active\nAstrid | Billing | 3325 | on leave\nMateo | Support | 4108 | active\nZeynep | Dispatch | 5213 | inactive\nGregor | Legal | 6004 | on leave",
+    "kind": "json",
+    "expect": {
+      "Support": [
+        {
+          "name": "Mateo",
+          "ext": 4108
+        },
+        {
+          "name": "Ilse",
+          "ext": 4127
+        }
+      ],
+      "Billing": [
+        {
+          "name": "Nadia",
+          "ext": 3302
+        },
+        {
+          "name": "Rahim",
+          "ext": 3310
+        }
+      ],
+      "Dispatch": [
+        {
+          "name": "Joon",
+          "ext": 5201
+        },
+        {
+          "name": "Tomas",
+          "ext": 5205
+        }
+      ]
+    }
+  },
+  {
+    "id": "general-x14",
+    "prompt": "Each job below runs from its start date through its end date, both included. Count the working days in each job. A working day is any Monday to Friday that is not one of the two site holidays, 2027-05-31 and 2027-07-05. For reference, 2027-05-03 is a Monday. Reply with a JSON object mapping each job code to its number of working days.\n\njob,start,end\nP1,2027-05-03,2027-05-14\nP2,2027-05-20,2027-06-04\nP3,2027-05-29,2027-06-06\nP4,2027-06-25,2027-07-09\nP5,2027-07-03,2027-07-05\nP6,2027-06-14,2027-07-23",
+    "kind": "json",
+    "expect": {
+      "P1": 10,
+      "P2": 11,
+      "P3": 4,
+      "P4": 10,
+      "P5": 0,
+      "P6": 29
+    }
+  },
+  {
+    "id": "general-x15",
+    "prompt": "Rename these scanned files for the archive. For each file:\n1. The name starts with a date written DD-MM-YYYY. Rewrite it as YYYYMMDD.\n2. Remove any copy marker - a number in parentheses such as (2) - together with the space in front of it.\n3. Lowercase everything, including the extension.\n4. In the part between the date and the extension, turn every space or underscore into a hyphen.\n5. Join the date and the rest with a single underscore.\nExample: 01-02-2025 My_File (4).TXT becomes 20250201_my-file.txt\nReply with a JSON array of the new names, ordered from the oldest date to the newest.\n\n03-11-2026 Lease Agreement.PDF\n17-02-2027 Site_Plan rev B (2).Dwg\n09-01-2027 Invoice 0042 (1).pdf\n28-12-2026 Board_Minutes_Final.DOCX\n05-06-2026 Fire Safety Cert.JPEG\n12-10-2026 Q3 Budget_v2 (3).XLSX\n30-01-2027 Staff Rota.Xlsx",
+    "kind": "json",
+    "expect": [
+      "20260605_fire-safety-cert.jpeg",
+      "20261012_q3-budget-v2.xlsx",
+      "20261103_lease-agreement.pdf",
+      "20261228_board-minutes-final.docx",
+      "20270109_invoice-0042.pdf",
+      "20270130_staff-rota.xlsx",
+      "20270217_site-plan-rev-b.dwg"
+    ]
+  },
+  {
+    "id": "general-x16",
+    "prompt": "Draft the overdue notice for whichever borrower below has been overdue the longest as of 2027-10-19. Days overdue is 2027-10-19 minus the due date. Fill in this template and reply with the completed text only:\n\nHi {first name}, {title} was due on {due date} and is {days} days overdue. Fine so far: ${fine}\n\nWrite the due date as day, full month name, year, for example 3 March 2027. The fine is $0.35 per overdue day on the Standard plan and $0.20 per overdue day on the Plus plan, capped at $12.00, and always shown with two decimals.\n\nborrower | plan | title | due\nRosa Delgado | Standard | The Glass Orchard | 2027-09-28\nKofi Mensah | Plus | Salt Roads | 2027-09-09\nIngrid Solberg | Standard | A Field Guide to Fog | 2027-09-07\nTeodor Banu | Plus | Night Ferries | 2027-10-02\nMarguerite Oyelaran | Standard | Paper Lanterns | 2027-10-20",
+    "kind": "text",
+    "expect": "Hi Ingrid, A Field Guide to Fog was due on 7 September 2027 and is 42 days overdue. Fine so far: $12.00"
+  },
+  {
+    "id": "general-x17",
+    "prompt": "Eight darts players are seeded 1 to 8 for a knockout. Quarter-finals: seed 1 v seed 8, seed 4 v seed 5, seed 2 v seed 7, seed 3 v seed 6. Semi-final A is the winner of 1 v 8 against the winner of 4 v 5. Semi-final B is the winner of 2 v 7 against the winner of 3 v 6. The two semi-final winners meet in the final. In every match each player posts the score listed for that round and the higher score wins. If the two scores are equal, the player with the smaller seed number goes through. The table shows what each player scores in each round they reach. Who wins the tournament and who loses the final? Reply as Champion/Runner-up.\n\nseed | player | quarter | semi | final\n1 | Ottilie | 88 | 71 | 90\n2 | Bram | 79 | 85 | 77\n3 | Sunniva | 91 | 85 | 84\n4 | Lorcan | 83 | 76 | 95\n5 | Yusuf | 83 | 92 | 81\n6 | Petra | 94 | 60 | 99\n7 | Anselm | 80 | 97 | 70\n8 | Delphine | 86 | 99 | 99",
+    "kind": "text",
+    "expect": "Lorcan/Anselm"
+  },
+  {
+    "id": "general-x18",
+    "prompt": "Work out the final table of the five-a-side league from these results. A win earns 3 points, a draw 1, a loss 0. On top of that, any team that scores four or more goals in a match gets 1 bonus point, whatever the result. Order the teams by points, then by goal difference (goals scored minus goals conceded), then by goals scored, then by name A to Z. Each line reads home team, home goals-away goals, away team. Reply with a JSON array of [team, points] pairs from first place to last, for example [[\"A\",9],[\"B\",4]].\n\nHerons 3-1 Otters\nKestrels 2-2 Badgers\nLynx 4-3 Herons\nOtters 2-1 Kestrels\nBadgers 0-1 Lynx\nHerons 2-2 Kestrels\nOtters 3-3 Badgers\nLynx 1-2 Kestrels\nHerons 5-0 Badgers\nOtters 2-1 Lynx",
+    "kind": "json",
+    "expect": [
+      [
+        "Herons",
+        8
+      ],
+      [
+        "Otters",
+        7
+      ],
+      [
+        "Lynx",
+        7
+      ],
+      [
+        "Kestrels",
+        5
+      ],
+      [
+        "Badgers",
+        2
+      ]
+    ]
+  },
+  {
+    "id": "general-x19",
+    "prompt": "Five friends shared a cabin weekend: Mirela, Jonas, Tavi, Priya and Celeste. Each line shows who paid, the amount in dollars, and the people the cost is divided between in equal parts. The payer takes a share only if listed among them; \"everyone\" means all five. For each person work out the net position: the total they paid minus the total of their shares. Reply with a JSON object mapping each of the five names to that net amount as a number (positive means the group owes them, negative means they owe).\n\npaid by | amount | split between\nMirela | 450 | everyone\nJonas | 84 | Jonas, Tavi, Priya\nTavi | 60 | Mirela, Celeste\nPriya | 125 | everyone\nCeleste | 96 | Celeste, Jonas, Mirela, Tavi\nJonas | 150 | everyone\nMirela | 36 | Priya, Tavi\nTavi | 70 | Tavi, Jonas\nPriya | 48 | Celeste, Priya, Mirela",
+    "kind": "json",
+    "expect": {
+      "Mirela": 271,
+      "Jonas": 2,
+      "Tavi": -120,
+      "Priya": -34,
+      "Celeste": -119
+    }
+  },
+  {
+    "id": "general-x20",
+    "prompt": "Calculate this week's gross pay for the bakery crew. For each shift, hours worked is clock-out minus clock-in. If a shift is longer than 6 hours, take off an unpaid 30-minute break; a shift of exactly 6 hours or less has no deduction. On Monday to Saturday the first 8 paid hours of a shift earn the normal hourly rate and any paid hours beyond 8 in that shift earn 1.5 times the rate. On Sunday every paid hour earns twice the normal rate and the 1.5 rule does not apply. Hourly rates: Halima $18.00, Stefan $21.00, Wren $17.00. Reply with only a JSON object mapping each worker to their gross pay for the week in dollars, as numbers.\n\nworker,day,in,out\nHalima,Mon,05:00,13:30\nHalima,Wed,05:00,15:00\nHalima,Fri,06:00,12:00\nHalima,Sun,07:00,12:30\nStefan,Tue,04:30,14:30\nStefan,Thu,04:30,11:00\nStefan,Sat,05:00,14:00\nStefan,Sun,06:00,10:00\nWren,Mon,08:00,17:30\nWren,Tue,08:00,14:00\nWren,Thu,07:00,18:00\nWren,Sun,06:00,16:00",
+    "kind": "json",
+    "expect": {
+      "Halima": 634.5,
+      "Stefan": 693,
+      "Wren": 786.25
+    }
+  }
+]

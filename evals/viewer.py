@@ -110,7 +110,7 @@ def render(rows, suite, *, initial=None):
         attribution = (f'<footer><p>CRUXEval by Meta · {len(cases)} Python output problems, with a custom '
                        'prompt and literal checker. This is not an official leaderboard score.</p>'
                        f'<pre>{escape(license_text)}</pre></footer>')
-    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks"}.get(suite, suite.title())
+    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks", "crucible": "Harder multi-step tasks"}.get(suite, suite.title())
     return (HEAD + f'<main><header>{icon}<b>SwitchBlade</b> / Local evaluation</header>'
             f'<h1>{len(cases)} tasks · {escape(name)}</h1>'
             f'<section class="cols">{"".join(summaries)}</section>{versions}'
@@ -171,7 +171,7 @@ filterTasks();
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crux", "crux-full"), required=True)
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "crux", "crux-full"), required=True)
     parser.add_argument("--initial", type=Path, help="First complete run, for crux-full only")
     parser.add_argument("--output", type=Path, required=True, help="New HTML file including all answers")
     args = parser.parse_args()

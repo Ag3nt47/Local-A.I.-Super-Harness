@@ -1,0 +1,376 @@
+[
+ {
+  "id": "code-x01",
+  "prompt": "A paving crew lays slabs of length 1, 2 or 3 in a row and never puts two slabs of the same length side by side. How many layouts does this Python 3 script report for a 30-unit path? Reply with digits only.\nfrom functools import lru_cache\n\n@lru_cache(maxsize=None)\ndef ways(n, last):\n    if n == 0:\n        return 1\n    return sum(ways(n - k, k) for k in (1, 2, 3) if k != last and k <= n)\n\nprint(ways(30, 0))",
+  "kind": "text",
+  "expect": "32103"
+ },
+ {
+  "id": "code-x02",
+  "prompt": "This toy number generator eventually falls into a loop. What three integers does the Python 3 code print? Answer with them separated by single spaces, nothing else.\nx, seen, steps = 7, {}, 0\nwhile x not in seen:\n    seen[x] = steps\n    x = (x * x + 3 * x + 11) % 1009\n    steps += 1\nprint(steps, steps - seen[x], x)",
+  "kind": "text",
+  "expect": "25 8 298"
+ },
+ {
+  "id": "code-x03",
+  "prompt": "Children numbered 1 to 500 stand in a ring and are counted out with a step that keeps changing. What line does this Python 3 simulation print? Reply with the three integers separated by spaces.\nfrom collections import deque\nring = deque(range(1, 501))\nk, out = 1, []\nwhile len(ring) > 1:\n    ring.rotate(-k)\n    out.append(ring.popleft())\n    k = (k * 3 + 1) % 17\nprint(ring[0], out[-1], sum(out[:10]))",
+  "kind": "text",
+  "expect": "276 373 404"
+ },
+ {
+  "id": "code-x04",
+  "prompt": "Four supermarket tills take shoppers in arrival order; each shopper walks to whichever till frees up first. After this Python 3 code runs, what is result? Give just a JSON array.\nimport heapq\nshoppers = [(i * 7) % 13 + 1 for i in range(200)]\ntills = [(0, t) for t in range(4)]\nserved = [0] * 4\nfor minutes in shoppers:\n    free_at, t = heapq.heappop(tills)\n    served[t] += 1\n    heapq.heappush(tills, (free_at + minutes, t))\nresult = [max(f for f, _ in tills), min(tills)[1]] + served",
+  "kind": "json",
+  "expect": [
+   351,
+   2,
+   53,
+   49,
+   50,
+   48
+  ]
+ },
+ {
+  "id": "code-x05",
+  "prompt": "I pack an endless digit stream into parcels, closing a parcel as soon as its total reaches 12. What does out hold when this Python 3 snippet finishes? Answer with a JSON array only.\nfrom itertools import islice\n\ndef digits():\n    a, b = 1, 2\n    while True:\n        yield a\n        a, b = b, (a + b) % 10\n\ndef parcels(stream, limit):\n    box = []\n    for d in stream:\n        box.append(d)\n        if sum(box) >= limit:\n            yield box\n            box = []\n\nout = [len(p) * p[-1] for p in islice(parcels(digits(), 12), 3, 10)]",
+  "kind": "json",
+  "expect": [
+   28,
+   3,
+   3,
+   16,
+   24,
+   36,
+   16
+  ]
+ },
+ {
+  "id": "code-x06",
+  "prompt": "Two tally functions were meant to keep separate histories. Under Python 3, what list is r at the end? Respond with a JSON array and nothing more.\ndef make(step, log=[]):\n    total = 0\n    def tally(x):\n        nonlocal total\n        total += x * step\n        log.append(total)\n        return len(log) + total\n    return tally\n\na, b = make(2), make(3)\nr = [a(1), b(1), a(b(2)), b(a(0))]\nc = make(1, [])\nr.append(c(5))\nr.append(a(-1))",
+  "kind": "json",
+  "expect": [
+   3,
+   5,
+   30,
+   108,
+   6,
+   31
+  ]
+ },
+ {
+  "id": "code-x07",
+  "prompt": "Three sorts are applied one after another to a list of fruit names. Which string does this Python 3 program print? Reply with that string alone.\nwords = \"pear fig plum kiwi date lime apple grape melon peach mango lemon\".split()\nwords.sort()\nwords.sort(key=lambda w: w[-1], reverse=True)\nwords.sort(key=len)\nprint(''.join(w[0] + w[-1] for w in words[2:9]))",
+  "kind": "text",
+  "expect": "pmkidelemolnmn"
+ },
+ {
+  "id": "code-x08",
+  "prompt": "A regular expression pulls fields out of a line of web requests. What does this Python 3 code print? Reply with the printed line alone.\nimport re\nlog = \"GET /a/12?x=1 200; POST /b 404; GET /a/7 500; PUT /a/12/c 201; GET /b/3 200; GET /c 302\"\nhits = re.findall(r'(GET|PUT) (/\\w+)(?:/(\\d+))?\\S* (\\d)\\d\\d', log)\nout = sorted((int(n or 1) * int(c), m[0] + p) for m, p, n, c in hits)\nprint(out[-1][1], out[0][1], sum(v for v, _ in out))",
+  "kind": "text",
+  "expect": "G/a G/c 92"
+ },
+ {
+  "id": "code-x09",
+  "prompt": "I'm checking how Python 3 rounds when the signs of the operands differ. What single integer is printed? Reply with the integer only (keep the minus sign if there is one).\ntotal = 0\nfor a in range(-7, 8):\n    for b in (-3, 2, 5):\n        quo, rem = divmod(a, b)\n        total += quo * 10 + rem - int(a / b) + (a % -b)\nprint(total)",
+  "kind": "text",
+  "expect": "-150"
+ },
+ {
+  "id": "code-x10",
+  "prompt": "This Python 3 loop folds 5,000 values into a 16-bit checksum. What number does it print? Digits only.\nacc = 0\nfor n in range(1, 5001):\n    gray = n ^ (n >> 1)\n    low = n & -n\n    if bin(gray).count('1') % 3 == 0:\n        acc ^= (gray << 2) | (low & 3)\n    else:\n        acc += low\n    acc &= 0xFFFF\nprint(acc)",
+  "kind": "text",
+  "expect": "2886"
+ },
+ {
+  "id": "code-x11",
+  "prompt": "Words that are rearrangements of one another belong to one family. What dictionary is out after this Python 3 code? Return a JSON object only.\nfrom collections import defaultdict\ntext = \"the cat and the hat sat on the mat and that cat ate a tan ant tea act eat nat\"\nfamilies = defaultdict(list)\nfor w in text.split():\n    families[''.join(sorted(w))].append(w)\nout = {min(v): len(v) * 10 + len(set(v))\n       for k, v in families.items() if len(set(v)) > 1 or len(v) > 2}",
+  "kind": "json",
+  "expect": {
+   "the": 31,
+   "act": 32,
+   "ate": 33,
+   "ant": 33
+  }
+ },
+ {
+  "id": "code-x12",
+  "prompt": "Pair sums of a few sequence terms are bucketed by remainder and then accumulated. In Python 3, what does out equal at the end? Return only a JSON array.\nfrom itertools import combinations, accumulate, groupby\nnums = [3, 5, 8, 13, 21, 34, 55]\nsums = sorted(a + b for a, b in combinations(nums, 2))\nruns = [(k, len(list(g))) for k, g in groupby(s % 4 for s in sums)]\nout = list(accumulate(n * (k + 1) for k, n in runs))[-4:] + [len(runs)]",
+  "kind": "json",
+  "expect": [
+   43,
+   47,
+   49,
+   51,
+   19
+  ]
+ },
+ {
+  "id": "code-x13",
+  "prompt": "Each number in this nested settings blob is weighted according to how deeply it is nested. What does the Python 3 function print? Answer with the integer alone.\ntree = {'a': [1, {'b': [2, 3, {'c': [4]}]}, 5], 'd': {'e': [6, [7, [8]]]}, 'f': 9}\n\ndef walk(node, depth=1):\n    if isinstance(node, dict):\n        return sum(walk(v, depth + 1) for v in node.values())\n    if isinstance(node, list):\n        return sum(walk(v, depth * 2) for v in node) - len(node)\n    return node * depth\n\nprint(walk(tree))",
+  "kind": "text",
+  "expect": "480"
+ },
+ {
+  "id": "code-x14",
+  "prompt": "A string is cut, partly reversed and partly overwritten five times. What exactly does this Python 3 script print? Give only that string.\ns = \"abracadabra\"\nfor i in range(1, 6):\n    s = s[i:] + s[:i][::-1]\n    s = s.replace(s[0], str(i), i % 2 + 1)\nprint(s)",
+  "kind": "text",
+  "expect": "52r1a3a1ra4"
+ },
+ {
+  "id": "code-x15",
+  "prompt": "A post office sells stamps worth 7, 11, 13 and 29 cents. What does this Python 3 script print about making exactly 300 cents? Reply with the three printed integers separated by spaces.\nstamps = [7, 11, 13, 29]\nN = 300\nways = [1] + [0] * N\nfor s in stamps:\n    for v in range(s, N + 1):\n        ways[v] += ways[v - s]\nfewest = [0] + [None] * N\nfor v in range(1, N + 1):\n    opts = [fewest[v - s] for s in stamps if v >= s and fewest[v - s] is not None]\n    fewest[v] = min(opts) + 1 if opts else None\nprint(ways[N], fewest[N], fewest.count(None))",
+  "kind": "text",
+  "expect": "206 12 16"
+ },
+ {
+  "id": "code-x16",
+  "prompt": "A robot explores this floor plan moving up, down, left or right; '#' cells are walls. What two numbers does the Python 3 search print? Give them separated by one space.\nfrom collections import deque\ngrid = [\"S.#.....\",\n        \".##.###.\",\n        \"....#...\",\n        \".##.#.#.\",\n        \".#..#.#E\",\n        \".#.##.#.\",\n        \"...#....\"]\nR, C = len(grid), len(grid[0])\ndist = {(0, 0): 0}\ntodo = deque([(0, 0)])\nwhile todo:\n    r, c = todo.popleft()\n    if grid[r][c] == 'E':\n        break\n    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):\n        n = (r + dr, c + dc)\n        if 0 <= n[0] < R and 0 <= n[1] < C and grid[n[0]][n[1]] != '#' and n not in dist:\n            dist[n] = dist[(r, c)] + 1\n            todo.append(n)\nprint(dist[(r, c)], len(dist))",
+  "kind": "text",
+  "expect": "15 29"
+ },
+ {
+  "id": "code-x17",
+  "prompt": "Several consumers pull from one shared iterator here. What is out once this Python 3 code has run? Reply with only a JSON array of integers.\nfrom itertools import islice, takewhile\nit = iter(range(1, 40))\npairs = zip(it, it)\nfirst = next(pairs)\nskipped = list(islice(it, 3))\nkept = list(takewhile(lambda p: p[0] % 7, pairs))\nafter = next(it)\ntail = sum(a - b for a, b in pairs)\nout = [first[1], skipped[-1], len(kept), kept[-1][1], after, tail, next(it, -1)]",
+  "kind": "json",
+  "expect": [
+   2,
+   5,
+   4,
+   13,
+   16,
+   -11,
+   -1
+  ]
+ },
+ {
+  "id": "code-x18",
+  "prompt": "A 5x5 grid is turned and has rows swapped three times over. What is the final value of out in Python 3? Just the JSON array, please.\nm = [[r * 5 + c for c in range(5)] for r in range(5)]\nfor k in range(3):\n    m = [list(row) for row in zip(*m[::-1])]\n    m[k], m[-1 - k] = m[-1 - k], m[k][::-1]\nout = [m[2][1], sum(m[0])] + [row[row[0] % 5] for row in m]",
+  "kind": "json",
+  "expect": [
+   7,
+   64,
+   20,
+   8,
+   12,
+   18,
+   24
+  ]
+ },
+ {
+  "id": "code-x19",
+  "prompt": "I want to know which clean-up steps run when a generator is abandoned early. What does this Python 3 program print? Reply with the printed line only.\nlog = []\n\ndef reader(n):\n    try:\n        for i in range(n):\n            try:\n                yield 10 // (i - 2)\n            except ZeroDivisionError:\n                log.append('z')\n                yield -1\n            finally:\n                log.append(i)\n    finally:\n        log.append('end')\n\ng = reader(6)\nvals = [next(g) for _ in range(4)]\ng.close()\nprint(sum(vals), ''.join(map(str, log)))",
+  "kind": "text",
+  "expect": "-6 01z23end"
+ },
+ {
+  "id": "code-x20",
+  "prompt": "Below is an interpreter for a tiny register language together with one program. What does the Python 3 code print? Answer with the three integers separated by spaces.\nprog = [\"set a 1\", \"set b 0\", \"add b a\", \"mul a 3\", \"mod a 101\",\n        \"jlt b 2000 2\", \"sub b a\", \"jlt a 50 3\"]\nreg, pc, steps = {}, 0, 0\nwhile pc < len(prog):\n    op, x, *rest = prog[pc].split()\n    y = rest[0] if rest else '0'\n    v = reg[y] if y in reg else int(y)\n    steps += 1\n    pc += 1\n    if op == 'set':\n        reg[x] = v\n    elif op == 'add':\n        reg[x] += v\n    elif op == 'sub':\n        reg[x] -= v\n    elif op == 'mul':\n        reg[x] *= v\n    elif op == 'mod':\n        reg[x] %= v\n    elif op == 'jlt' and reg[x] < v:\n        pc = int(rest[1])\nprint(reg['a'], reg['b'], steps)",
+  "kind": "text",
+  "expect": "76 1931 172"
+ },
+ {
+  "id": "code-x21",
+  "prompt": "Some set arithmetic on square and triangular numbers. What four integers does this Python 3 code print? Reply with them on one line separated by spaces.\nsquares = {i * i for i in range(1, 45)}\ntwo = {a + b for a in squares for b in squares if a <= b and a + b < 2000}\ntri = {n * (n + 1) // 2 for n in range(1, 63)}\nboth = sorted(two & tri)\nonly = tri - two\nprint(len(two), len(both), max(only), both[5])",
+  "kind": "text",
+  "expect": "590 9 1953 666"
+ },
+ {
+  "id": "code-x22",
+  "prompt": "This helper writes integers in base minus two. What does the Python 3 script print? Reply with the printed line exactly, nothing else.\ndef neg2(n):\n    if n == 0:\n        return '0'\n    digits = ''\n    while n:\n        n, r = divmod(n, -2)\n        if r < 0:\n            n, r = n + 1, r + 2\n        digits = str(r) + digits\n    return digits\n\nprint(neg2(-37), neg2(100), sum(len(neg2(k)) for k in range(-50, 51)))",
+  "kind": "text",
+  "expect": "101111 110100100 589"
+ },
+ {
+  "id": "code-x23",
+  "prompt": "This Python 3 greedy must return the largest number of meetings that fit in one room. A meeting (s, e) occupies the half-open span from s to e, so (1, 3) and (3, 5) do not clash. For [(1, 10), (2, 3), (3, 5), (4, 9), (5, 6)] it must return 3, and it must be right for every list. Which key replaces ___? Reply with the letter only.\ndef most(meetings):\n    count, free = 0, float('-inf')\n    for s, e in sorted(meetings, key=___):\n        if s >= free:\n            count, free = count + 1, e\n    return count\nA) lambda m: m[0]\nB) lambda m: m[1]\nC) lambda m: m[1] - m[0]\nD) lambda m: (m[0], m[1])",
+  "kind": "text",
+  "expect": "B"
+ },
+ {
+  "id": "code-x24",
+  "prompt": "I need a Python 3 helper that drops repeated tags ignoring letter case, keeps the first spelling seen and preserves order: ['Red', 'blue', 'RED', 'Blue', 'green', 'red'] must become ['Red', 'blue', 'green']. Only one of these conditions for ___ does that. Answer A, B, C or D, nothing else.\ndef unique_tags(tags):\n    seen = set()\n    return [t for t in tags if ___]\nA) t.lower() not in seen and not seen.add(t.lower())\nB) t.lower() not in seen or seen.add(t.lower())\nC) not seen.add(t.lower()) and t.lower() not in seen\nD) t not in seen and not seen.add(t.lower())",
+  "kind": "text",
+  "expect": "A"
+ },
+ {
+  "id": "code-x25",
+  "prompt": "This Python 3 function should return the maximum of every length-k window of a, left to right, for any list of integers and any 1 <= k <= len(a); for example window_max([4, 2, 2, 5, 1, 3], 3) must be [4, 5, 5, 5]. Which condition belongs in the blank? Give the single letter.\nfrom collections import deque\n\ndef window_max(a, k):\n    q, out = deque(), []\n    for i, x in enumerate(a):\n        while q and ___:\n            q.pop()\n        q.append(i)\n        if q[0] <= i - k:\n            q.popleft()\n        if i >= k - 1:\n            out.append(a[q[0]])\n    return out\nA) a[q[-1]] <= x\nB) a[q[0]] <= x\nC) q[-1] <= x\nD) a[q[-1]] >= x",
+  "kind": "text",
+  "expect": "A"
+ },
+ {
+  "id": "code-x26",
+  "prompt": "I want exact ceiling division in Python 3 without floats: up(a, b) must equal the true quotient a / b rounded towards positive infinity for every integer a and every non-zero integer b, whatever their signs. For instance up(7, 2) is 4, up(-7, 2) is -3 and up(7, -2) is -3. Which body is right? Reply with one letter.\ndef up(a, b):\n    return ___\nA) (a + b - 1) // b\nB) -(-a // b)\nC) a // b + (a % b > 0)\nD) int(a / b) + (a % b != 0)",
+  "kind": "text",
+  "expect": "B"
+ },
+ {
+  "id": "code-x27",
+  "prompt": "JavaScript's loose comparisons keep surprising my team. What does the final expression evaluate to? Give a JSON array only.\nconst vals = [0, '0', '', null, undefined, [], [0], '1e2', ' 7 ', NaN, true, '0x10'];\nlet n = 0, s = '';\nfor (const v of vals) {\n  if (v == false) n += 1;\n  if (!v) n += 10;\n  if (Number(v) > 0) s += (typeof v)[0] + Number(v);\n}\n[n, s, vals.filter(v => v == +v).length, [] + [1, 2] + {}.x + null]",
+  "kind": "json",
+  "expect": [
+   55,
+   "s100s7b1s16",
+   9,
+   "1,2undefinednull"
+  ]
+ },
+ {
+  "id": "code-x28",
+  "prompt": "A JavaScript loop builds four adders that all share one running total. What array ends up in out? Answer with just the JSON array.\nfunction build() {\n  let n = 0;\n  const fns = [];\n  for (var i = 0; i < 4; i++) {\n    let j = i * 2;\n    fns.push(() => (n += i + j++));\n  }\n  return fns;\n}\nconst f = build();\nconst out = f.map(g => g()).concat(f[1](), f[1](), f[3]());",
+  "kind": "json",
+  "expect": [
+   4,
+   10,
+   18,
+   28,
+   35,
+   43,
+   54
+  ]
+ },
+ {
+  "id": "code-x29",
+  "prompt": "Numbers are sorted in two different ways in this JavaScript snippet. What is out? Return the JSON array alone.\nconst xs = [];\nfor (let i = 1; i <= 40; i++) xs.push((i * 37) % 101);\nconst a = xs.slice().sort().slice(0, 5);\nconst b = xs.filter(x => x % 2).sort((p, q) => q - p).slice(-3);\nconst out = [...a, ...b, xs.indexOf(Math.max(...xs)), xs.indexOf(a[2])];",
+  "kind": "json",
+  "expect": [
+   10,
+   100,
+   13,
+   16,
+   19,
+   13,
+   9,
+   3,
+   29,
+   13
+  ]
+ },
+ {
+  "id": "code-x30",
+  "prompt": "How do these JavaScript destructuring patterns resolve? Give the value of out as a JSON array, nothing else.\nconst data = {a: [1, [2, 3], {b: 4}], c: undefined, d: null, f: 8};\nconst {a: [x, [, y = 9, z = 7], {b, e = x + y} = {}], c = 5, d = 6, ...rest} = data;\nlet [p, q, ...r] = 'hello';\n[p, q] = [q, p + r.length];\nconst out = [x, y, z, b, e, c, d, Object.keys(rest).join(''), p, q];",
+  "kind": "json",
+  "expect": [
+   1,
+   3,
+   7,
+   4,
+   4,
+   5,
+   null,
+   "f",
+   "e",
+   "h3"
+  ]
+ },
+ {
+  "id": "code-x31",
+  "prompt": "A JavaScript Map is filled and trimmed over a thousand rounds. What does the last expression evaluate to? Reply with a JSON array only.\nconst m = new Map();\nfor (let i = 0; i < 1000; i++) {\n  const k = (i * i) % 37;\n  m.set(k, (m.get(k) ?? 0) + i % 3);\n  if (m.size > 12) m.delete([...m.keys()][i % 5]);\n}\nconst s = new Set([...m.values()].map(v => v % 10));\n[m.size, s.size, [...m.keys()][0], Math.max(...m.values())]",
+  "kind": "json",
+  "expect": [
+   12,
+   3,
+   27,
+   2
+  ]
+ },
+ {
+  "id": "code-x32",
+  "prompt": "I'm studying when a JavaScript generator's finally block fires. What is the value of out? Respond with only a JSON array.\nconst log = [];\nfunction* gen() {\n  try {\n    let i = 0;\n    while (true) {\n      const r = yield i++;\n      if (r) i += r;\n    }\n  } finally {\n    log.push('done' + log.length);\n  }\n}\nconst g = gen();\nconst [a, b] = g;\nconst h = gen();\nh.next();\nconst out = [a, b, g.next(5).done, h.next(10).value, h.next().value,\n             h.return(7).value, log.join()];",
+  "kind": "json",
+  "expect": [
+   0,
+   1,
+   true,
+   11,
+   12,
+   7,
+   "done0,done1"
+  ]
+ },
+ {
+  "id": "code-x33",
+  "prompt": "A small JavaScript string hash, plus a classic map pitfall. What does the final expression evaluate to? Just the JSON array.\nlet h = 7;\nfor (const ch of 'harder-questions') {\n  h = (h * 31 + ch.charCodeAt(0)) | 0;\n  h ^= h >>> 13;\n}\nconst nums = ['7', '11', '101', '9', '12'].map(parseInt);\n[h, h >>> 28, (h & 0xff).toString(2), nums.filter(Number.isNaN).length,\n nums.filter(n => n === n).reduce((p, c) => p + c, 0), -7 % 3, 2 ** 3 ** 2 % 7]",
+  "kind": "json",
+  "expect": [
+   -1910558665,
+   8,
+   "110111",
+   2,
+   18,
+   -1,
+   1
+  ]
+ },
+ {
+  "id": "code-x34",
+  "prompt": "This JavaScript function counts words into a plain object, but the input can contain words such as 'constructor' or 'toString'. tally(['a', 'constructor', 'a', 'toString', 'constructor']) must give {a: 2, constructor: 2, toString: 1} with numeric values. Which statement should replace ___? Reply with the letter only.\nfunction tally(words) {\n  return words.reduce((acc, w) => { ___; return acc; }, {});\n}\nA) acc[w] = (acc[w] || 0) + 1\nB) acc[w] = Object.hasOwn(acc, w) ? acc[w] + 1 : 1\nC) acc[w] = (acc[w] ?? 0) + 1\nD) acc[w] = w in acc ? acc[w] + 1 : 1",
+  "kind": "text",
+  "expect": "B"
+ },
+ {
+  "id": "code-x35",
+  "prompt": "An org chart is stored as a table of parent pointers. What rows does the final SQLite query return? Give a JSON array of strings in output order, nothing else.\nCREATE TABLE emp(id INTEGER PRIMARY KEY, boss INT, pay INT);\nINSERT INTO emp VALUES (1,NULL,90),(2,1,60),(3,1,70),(4,2,40),(5,2,45),\n  (6,3,50),(7,6,30),(8,6,35),(9,4,20);\nWITH RECURSIVE tree(root, id, depth) AS (\n  SELECT id, id, 0 FROM emp\n  UNION ALL\n  SELECT t.root, e.id, t.depth + 1 FROM tree t JOIN emp e ON e.boss = t.id)\nSELECT root || ':' || SUM(pay) || ':' || MAX(depth)\nFROM tree JOIN emp USING (id)\nGROUP BY root HAVING COUNT(*) > 2\nORDER BY SUM(pay) / COUNT(*) DESC, root;",
+  "kind": "json",
+  "expect": [
+   "1:440:3",
+   "3:185:2",
+   "2:165:2",
+   "6:115:1"
+  ]
+ },
+ {
+  "id": "code-x36",
+  "prompt": "I'm looking for each user's longest run of consecutive login days. What does this SQLite query return? Reply with a JSON array of strings in output order.\nWITH logins(u, d) AS (VALUES ('ann',1),('ann',2),('ann',3),('ann',5),('bob',2),\n  ('bob',4),('bob',5),('bob',6),('bob',7),('cy',9),('ann',6),('ann',7),('ann',8),\n  ('bob',10),('dee',3),('dee',4),('dee',8),('dee',9),('cy',11)),\ng AS (SELECT u, d, d - ROW_NUMBER() OVER (PARTITION BY u ORDER BY d) AS grp FROM logins),\nruns AS (SELECT u, COUNT(*) AS n, MIN(d) AS day1 FROM g GROUP BY u, grp)\nSELECT u || '@' || day1 || 'x' || n\nFROM (SELECT *, RANK() OVER (PARTITION BY u ORDER BY n DESC, day1 DESC) AS rk FROM runs)\nWHERE rk = 1 ORDER BY n DESC, u DESC;",
+  "kind": "json",
+  "expect": [
+   "bob@4x4",
+   "ann@5x4",
+   "dee@8x2",
+   "cy@11x1"
+  ]
+ },
+ {
+  "id": "code-x37",
+  "prompt": "NULLs behave oddly in this SQLite report. What six values come back, in order? Return only a JSON array of integers.\nWITH t(id, a, b) AS (VALUES (1,5,NULL),(2,NULL,3),(3,4,4),(4,NULL,NULL),(5,0,2),(6,7,0))\nSELECT x FROM (\n  SELECT 1 AS k, COUNT(*) AS x FROM t WHERE a NOT IN (SELECT b FROM t)\n  UNION ALL SELECT 2, COUNT(*) FROM t WHERE a NOT IN (SELECT b FROM t WHERE b IS NOT NULL)\n  UNION ALL SELECT 3, SUM(COALESCE(a, b, -9)) FROM t\n  UNION ALL SELECT 4, COUNT(NULLIF(a, b)) * 10 + COUNT(DISTINCT a + b) FROM t\n  UNION ALL SELECT 5, SUM(a > b OR b IS NULL) FROM t\n  UNION ALL SELECT 6, SUM(a) / COUNT(a) + COUNT(*) FROM t WHERE NOT (a = b)\n) ORDER BY k;",
+  "kind": "json",
+  "expect": [
+   0,
+   2,
+   10,
+   33,
+   3,
+   5
+  ]
+ },
+ {
+  "id": "code-x38",
+  "prompt": "A library tracks members, loans and the copies on each loan. Which names does the last SQLite statement return? Give a JSON array in output order only.\nCREATE TABLE member(id INT, name TEXT);\nCREATE TABLE loan(id INT, member INT, state TEXT);\nCREATE TABLE copy(loan INT, title TEXT, days INT, fee INT);\nINSERT INTO member VALUES (1,'Ada'),(2,'Ben'),(3,'Cleo'),(4,'Dov'),(5,'Eve');\nINSERT INTO loan VALUES (10,1,'open'),(11,1,'void'),(12,2,'open'),(13,2,'closed'),\n  (14,3,'void'),(15,4,'closed'),(16,4,'open'),(17,4,'open');\nINSERT INTO copy VALUES (10,'atlas',7,5),(10,'birds',3,10),(11,'coral',30,9),\n  (12,'atlas',2,5),(13,'atlas',9,5),(13,'dunes',4,20),(14,'birds',5,10),\n  (15,'coral',1,9),(16,'dunes',2,20),(16,'elms',2,1),(17,'coral',6,9);\nSELECT m.name FROM member m\nLEFT JOIN loan l ON l.member = m.id AND l.state <> 'void'\nLEFT JOIN copy c ON c.loan = l.id\nGROUP BY m.id\nHAVING COALESCE(SUM(c.days * c.fee), 0) < 100 OR COUNT(DISTINCT c.title) >= 3\nORDER BY COUNT(DISTINCT l.id) DESC, COUNT(c.title), m.name DESC;",
+  "kind": "json",
+  "expect": [
+   "Dov",
+   "Ada",
+   "Eve",
+   "Cleo"
+  ]
+ },
+ {
+  "id": "code-x39",
+  "prompt": "Stock movements for two warehouses are analysed with window functions. What values does this SQLite query return? Reply with the ordered JSON array only.\nWITH mv(id, wh, qty) AS (VALUES (1,'n',5),(2,'s',-3),(3,'n',-8),(4,'s',9),(5,'n',2),\n  (6,'s',-7),(7,'n',6),(8,'s',-1),(9,'n',-6),(10,'s',4)),\nr AS (SELECT *,\n    SUM(qty) OVER (PARTITION BY wh ORDER BY id) AS bal,\n    LAG(qty, 2, 0) OVER (ORDER BY id) AS back2,\n    DENSE_RANK() OVER (ORDER BY ABS(qty) DESC) AS rk\n  FROM mv)\nSELECT id * 100 + rk * 10 + (bal < 0) FROM r\nWHERE bal < 0 OR back2 > qty\nORDER BY bal, id DESC;",
+  "kind": "json",
+  "expect": [
+   321,
+   271,
+   891,
+   941,
+   631,
+   581
+  ]
+ },
+ {
+  "id": "code-x40",
+  "prompt": "For each relay team I need every runner whose lap time is that team's second-fastest distinct time, ties included. With the SQLite data below the query must return exactly bo, cy, gus, hal in that order. Which window function call replaces ___? Reply with the letter only.\nWITH lap(team, runner, secs) AS (VALUES ('red','al',52),('red','bo',54),('red','cy',54),\n  ('red','di',52),('red','ed',57),('blue','flo',61),('blue','gus',63),('blue','hal',63),\n  ('blue','ivy',66))\nSELECT runner FROM (\n  SELECT runner, ___ OVER (PARTITION BY team ORDER BY secs) AS pos FROM lap)\nWHERE pos = 2 ORDER BY runner;\nA) ROW_NUMBER()\nB) RANK()\nC) DENSE_RANK()\nD) NTILE(2)",
+  "kind": "text",
+  "expect": "C"
+ }
+]
