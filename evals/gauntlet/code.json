@@ -1,0 +1,242 @@
+[
+  {
+    "id": "code-h01",
+    "prompt": "I batch adjacent equal status codes. What value ends up in runs under Python 3? Give just a JSON array of pairs.\nfrom itertools import groupby\ncodes = [2,2,5,5,5,2,7,7,2,2,2]\nruns = [(k, len(list(g))) for k,g in groupby(codes)]\nruns = [pair for pair in runs if pair[1] > 2]",
+    "kind": "json",
+    "expect": [[5, 3], [2, 3]]
+  },
+  {
+    "id": "code-h02",
+    "prompt": "Trace this Python 3 retry loop. Give only the printed characters, in order.\nlog = []\nfor n in [0, 2, 1, 4]:\n    try:\n        if 4 // n > 2:\n            break\n    except ZeroDivisionError:\n        log.append('E')\n        continue\n    finally:\n        log.append(str(n))\n    log.append('S')\nelse:\n    log.append('D')\nprint(''.join(log))",
+    "kind": "text",
+    "expect": "E02S1"
+  },
+  {
+    "id": "code-h03",
+    "prompt": "Our scoring function keeps the best result for each player. In Python 3, what is the final value of leaders? Reply only with a JSON array.\nbest = {}\nfor name,score in [('Mo',7),('Li',4),('Jo',8),('Li',8),('Jo',1),('Mo',9)]:\n    best[name] = max(score, best.get(name,0))\nleaders = sorted(best, key=lambda k: (-best[k], k))",
+    "kind": "json",
+    "expect": ["Mo", "Jo", "Li"]
+  },
+  {
+    "id": "code-h04",
+    "prompt": "I need one list per bin in this Python 3 function. For n = 3, changing bins[0] must leave the other two empty. Which replacements for ___ work for all positive n? Return only a JSON array of the correct letters in alphabetical order.\ndef allocate(n):\n    return ___\nA) [[]] * n\nB) [list() for i in range(n)]\nC) list([[]] * n)\nD) [x.copy() for x in [[]] * n]",
+    "kind": "json",
+    "expect": ["B", "D"]
+  },
+  {
+    "id": "code-h05",
+    "prompt": "Two consumers share this Python 3 stream. Give only the printed integers, separated by a space.\nstream = iter([0, 2, 1, 4, 5, 3])\nready = (x for x in stream if x >= 2)\na = next(ready)\nb = next(stream)\nc = next(ready)\nprint(a + b + c, sum(stream))",
+    "kind": "text",
+    "expect": "7 8"
+  },
+  {
+    "id": "code-h06",
+    "prompt": "I need a regression test for this Python 3 credit calculation. What is the value of net? Return the JSON object alone.\nfrom collections import Counter\npaid = Counter({'x':8,'y':2})\npaid.subtract({'x':5,'y':4,'z':1})\nnet = dict(paid + Counter({'y':3,'z':1}))",
+    "kind": "json",
+    "expect": {"x": 3, "y": 1}
+  },
+  {
+    "id": "code-h07",
+    "prompt": "This Python 3 code should merge adjacent or overlapping closed integer ranges, including nested ones. Inputs are sorted by start. Pick the only valid pair of expressions for the blanks, in order. Answer A, B, C or D only.\nout = []\nfor a,b in spans:\n    if out and ___:\n        out[-1][1] = ___\n    else:\n        out.append([a,b])\nA) a <= out[-1][1], b\nB) a <= out[-1][1]+1, b\nC) a <= out[-1][1]+1, max(b,out[-1][1])\nD) b <= out[-1][1]+1, max(b,out[-1][1])",
+    "kind": "text",
+    "expect": "C"
+  },
+  {
+    "id": "code-h08",
+    "prompt": "I'm tracking distinct work inside a recursive Python 3 function. How many times does calls increase when this runs? Answer with the integer alone.\nfrom functools import lru_cache\ncalls = 0\n@lru_cache(None)\ndef cost(n):\n    global calls\n    calls += 1\n    if n < 2:\n        return 1\n    return cost(n//2) + cost(n-3)\ncost(12)\ncost(7)",
+    "kind": "text",
+    "expect": "10"
+  },
+  {
+    "id": "code-h09",
+    "prompt": "In Python 3, what does this small inventory allocator print? Return only the comma-separated output.\nstock = dict(a=2,b=1,c=2)\npicked = []\nfor order in ['ab','ba','ca','aa','cc']:\n    if all(stock[k] >= order.count(k) for k in order):\n        for k in order:\n            stock[k] -= 1\n        picked.append(order)\nprint(','.join(picked))",
+    "kind": "text",
+    "expect": "ab, ca"
+  },
+  {
+    "id": "code-h10",
+    "prompt": "I want a rolling total for each account. What is the final value of out in Python 3? Just give a JSON array of numbers.\ndef make():\n    total = 10\n    def post(delta):\n        nonlocal total\n        total = max(0, total + delta)\n        return total\n    return post\na,b = make(),make()\nout = [a(-7), b(4), a(-6), b(a(5)), a(1)]",
+    "kind": "json",
+    "expect": [3, 14, 0, 19, 6]
+  },
+  {
+    "id": "code-h11",
+    "prompt": "This Python 3 parser must skip # comments, missing '=' and blank keys, but preserve '=' inside values. For [' # x=y', 'abc', '=7', 'a=b=c', 'limit='] I want {'a':'b=c','limit':''}. Pick the patch that works for all such lines. Answer only with its letter.\nconfig = {}\nfor s in lines:\n    k,sep,v = s.partition('=')\n    k = k.strip()\n    if ___:\n        config[k] = v\nA) sep and v and k\nB) k and not k.startswith('#')\nC) sep and not k.startswith('#')\nD) sep and k and not k.startswith('#')",
+    "kind": "text",
+    "expect": "D"
+  },
+  {
+    "id": "code-h12",
+    "prompt": "We charge a fee for each bid that gets displaced. What integers does this Python 3 code print? Give only the two integers separated by a space.\nfrom heapq import heappushpop\nbids = [0,0,0]\nfees = 0\nfor x in [5,9,1,5,7,3,9]:\n    y = heappushpop(bids,x)\n    if y and y != x:\n        fees += y\nprint(fees, sum(bids))",
+    "kind": "text",
+    "expect": "11 25"
+  },
+  {
+    "id": "code-h13",
+    "prompt": "What exact line does this Python 3 log cleaner print? Reply with that line alone.\nimport re\ns = 'node4/v2/08/node12'\ndef bump(m):\n    return str(int(m[1]) + 3).zfill(2)\nprint(re.sub(r'(?<=[a-z])(\\d+)', bump, s))",
+    "kind": "text",
+    "expect": "node07/v05/08/node15"
+  },
+  {
+    "id": "code-h14",
+    "prompt": "Which of these Python 3 patches makes each callback double the argument and add its own index? For example, f[2](5) must return 12 and f[0](5) must return 10. Give only A, B, C or D.\nf = []\nfor i in range(4):\n    f.append(___)\nA) lambda x: 2*x+i\nB) lambda x, j=i: 2*x+j\nC) lambda i, x=i: 2*x+i\nD) lambda x, j=i: 2*(x+j)",
+    "kind": "text",
+    "expect": "B"
+  },
+  {
+    "id": "code-h15",
+    "prompt": "What value is left in result after this Python 3 batch update? Reply with just a JSON array.\nrows = [[2,4],[6,8]]\nbackup = rows.copy()\nrows[0] += [5]\nrows[1] = rows[1] + [7]\nbackup[1][0] = 1\nresult = [sum(r) for r in rows + backup]",
+    "kind": "json",
+    "expect": [11, 21, 11, 9]
+  },
+  {
+    "id": "code-h16",
+    "prompt": "We process a Python 3 file in overlapping chunks. Each chunk must have exactly 4 bytes, with starts 0, 3, 6, ... . Fill in k so all valid chunks are included and no short chunks ever appear, for any length of data. Reply only with the signed integer k.\nchunks = [data[i:i+4] for i in range(0, len(data) + k, 3)]",
+    "kind": "text",
+    "expect": "-3"
+  },
+  {
+    "id": "code-h17",
+    "prompt": "I need the order of these JavaScript logs in a modern browser. List the letters together, with no spaces or quotes.\nconst log = x => console.log(x);\nasync function work() {\n  log('A');\n  await 0;\n  log('B');\n  await 0;\n  log('C');\n}\nPromise.resolve().then(() => log('P')).then(() => log('Q'));\nwork();\nqueueMicrotask(() => log('M'));\nlog('Z');",
+    "kind": "text",
+    "expect": "AZPBMQC"
+  },
+  {
+    "id": "code-h18",
+    "prompt": "My JavaScript cache tracks access order. What array does the last line produce? Return only the JSON array.\nconst cache = new Map();\nfor (const key of 'abaccdb') {\n  const n = cache.get(key) || 0;\n  cache.delete(key);\n  cache.set(key,n+1);\n  if (cache.size > 3) cache.delete(cache.keys().next().value);\n}\nArray.from(cache, ([k,v]) => k + v)",
+    "kind": "json",
+    "expect": ["c2", "d1", "b1"]
+  },
+  {
+    "id": "code-h19",
+    "prompt": "This JavaScript update is changing an old snapshot. For plain data objects, which replacement for ___ copies both the outer object and its stats object while preserving all existing fields? Answer A, B, C or D only.\nconst old = {id: 8, stats: {wins: 1, ties: 2}};\nconst next = ___;\nnext.stats.wins++;\nA) {...old}\nB) {...old, stats: {...old.stats}}\nC) {stats: {...old.stats}, ...old}\nD) {...old, stats: {wins: old.stats.wins}}",
+    "kind": "text",
+    "expect": "B"
+  },
+  {
+    "id": "code-h20",
+    "prompt": "Which numbers survive this JavaScript cleanup? Give the final value of out as a JSON array alone.\nconst rows = [{n:0},{},{n:null},null,{n:4},{n:-2}];\nconst out = rows.map((r,i) => r?.n ?? i)\n  .filter(x => x % 2 === 0)\n  .map((x,i) => x + i);",
+    "kind": "json",
+    "expect": [0, 3, 6, 1]
+  },
+  {
+    "id": "code-h21",
+    "prompt": "I wrote a JavaScript generator to compute a running balance. What does the last expression evaluate to? Give just a JSON array.\nfunction* balance() {\n  let n = 5;\n  while (n > 0) n += yield n;\n  return -n;\n}\nconst it = balance();\n[undefined, 4, -2, -10].map(x => it.next(x).value)",
+    "kind": "json",
+    "expect": [5, 9, 7, 3]
+  },
+  {
+    "id": "code-h22",
+    "prompt": "This async JavaScript function sometimes returns before save finishes. I need saves to run in parallel, with the returned promise fulfilling with the saved IDs in input order after all succeed. save returns a Promise<number>. Which return expression works? Reply with one letter only.\nasync function batch(rows) {\n  return ___;\n}\nA) await rows.map(r => save(r))\nB) Promise.race(rows.map(r => save(r)))\nC) Promise.all(rows.map(r => save(r)))\nD) rows.forEach(async r => await save(r))",
+    "kind": "text",
+    "expect": "C"
+  },
+  {
+    "id": "code-h23",
+    "prompt": "Help me test this JavaScript batch decoder. Give the value of output as a JSON array only.\nconst chunks = ['7,0', '', '2,5,1', '9'];\nconst output = chunks.flatMap((s,i) =>\n  s ? s.split(',').map(Number).map(n => n + i) : []\n).filter((n,i) => i % 2 === 0).reverse();",
+    "kind": "json",
+    "expect": [3, 4, 7]
+  },
+  {
+    "id": "code-h24",
+    "prompt": "What does this JavaScript promise chain log in a modern browser? Return only the number.\nPromise.resolve(6)\n  .then(n => { throw n + 2; })\n  .catch(n => n * 3)\n  .finally(() => 100)\n  .then(n => console.log(n - 4));",
+    "kind": "text",
+    "expect": "20"
+  },
+  {
+    "id": "code-h25",
+    "prompt": "Our JavaScript leaderboard needs higher points first, then shorter times first, preserving input order when both tie. Which comparator works for all finite numeric scores and times under ES2022? Reply only with the letter.\nrows.sort((a,b) => ___);\nA) (b.points-a.points) || (a.time-b.time)\nB) (b.points-a.points) + (a.time-b.time)\nC) (a.points-b.points) || (a.time-b.time)\nD) (b.points-a.points) || (b.time-a.time)",
+    "kind": "text",
+    "expect": "A"
+  },
+  {
+    "id": "code-h26",
+    "prompt": "I remove expired entries from a JavaScript queue. What array is left after this loop as written? Give only a JSON array of numbers.\nconst q = [2,0,0,5,0,0,0,4];\nfor (let i = 0; i < q.length; i++) {\n  if (q[i] === 0) q.splice(i,1);\n}",
+    "kind": "json",
+    "expect": [2, 0, 5, 0, 4]
+  },
+  {
+    "id": "code-h27",
+    "prompt": "What values appear in the result column for this SQLite query? Return only a JSON array in output order.\nWITH pay(id,acct,amt) AS (VALUES (1,'a',4),(2,'b',8),(3,'a',6),(4,'a',-2),(5,'b',3))\nSELECT SUM(amt) OVER (PARTITION BY acct ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS result\nFROM pay ORDER BY id;",
+    "kind": "json",
+    "expect": [4, 8, 10, 4, 11]
+  },
+  {
+    "id": "code-h28",
+    "prompt": "My SQL report inflates revenue. What single number does this SQLite query actually return? Answer only with that integer.\nWITH sales(id,total) AS (VALUES (1,20),(2,15),(3,30)),\ntags(id,tag) AS (VALUES (1,'a'),(1,'b'),(2,'a'),(3,'c'),(3,'b'))\nSELECT SUM(s.total) FROM sales s LEFT JOIN tags t ON t.id=s.id\nWHERE t.tag <> 'a';",
+    "kind": "text",
+    "expect": "80"
+  },
+  {
+    "id": "code-h29",
+    "prompt": "In SQLite, I need every customer with no paid order, including those with only unpaid orders. Both id columns are non-null and paid is 1 for paid or 0 for unpaid. Which replacement finishes this anti-join correctly for any orders table? Answer just A, B, C or D.\nSELECT c.id FROM customers c LEFT JOIN orders o ON o.customer_id=c.id ___\nA) WHERE o.paid=0 OR o.id IS NULL\nB) AND o.paid=1 WHERE o.id IS NULL\nC) WHERE o.paid=1 AND o.id IS NULL\nD) AND o.paid=0 WHERE o.id IS NULL",
+    "kind": "text",
+    "expect": "B"
+  },
+  {
+    "id": "code-h30",
+    "prompt": "I want a test fixture for this SQLite query. Give the returned product ids in order as a JSON array only.\nWITH views(product,visitor) AS (VALUES (1,7),(2,8),(1,7),(2,9),(3,7),(3,NULL),(4,9),(4,8),(4,9))\nSELECT product FROM views GROUP BY product\nHAVING COUNT(DISTINCT visitor) >= 2\nORDER BY COUNT(*) DESC, product;",
+    "kind": "json",
+    "expect": [4, 2]
+  },
+  {
+    "id": "code-h31",
+    "prompt": "Which ids does this SQLite query return? Reply with the ordered JSON array only.\nWITH readings(id,v) AS (VALUES (1,3),(2,6),(3,4),(4,4),(5,7),(6,2)),\nchanges AS (SELECT id, v - LAG(v,1,0) OVER (ORDER BY id) AS diff FROM readings)\nSELECT id FROM changes WHERE diff > 0 ORDER BY id DESC;",
+    "kind": "json",
+    "expect": [5, 2, 1]
+  },
+  {
+    "id": "code-h32",
+    "prompt": "For a routing test, what is the minimum total cost from A to F? Give only the integer. Each tuple is a directed edge (to, cost). Missing edges are unavailable.\nnext = {\n  'A': [('B',7), ('C',2), ('F',13)],\n  'B': [('D',2), ('F',6)],\n  'C': [('B',2), ('D',6), ('E',5)],\n  'D': [('E',2), ('F',4)],\n  'E': [('F',2)], 'F': []\n}",
+    "kind": "text",
+    "expect": "9"
+  },
+  {
+    "id": "code-h33",
+    "prompt": "Simulate a build system where deps[job] lists all prerequisites. Give only the letters of the execution order joined together, without spaces.\ndeps = {A:[D], B:[F], C:[], D:[C], E:[A,B], F:[]}\nwhile unfinished jobs remain:\n    ready = all unfinished jobs whose prerequisites are finished\n    job = alphabetically first member of ready\n    run job and mark it finished",
+    "kind": "text",
+    "expect": "CDAFBE"
+  },
+  {
+    "id": "code-h34",
+    "prompt": "In this disjoint-set forest, what is parent after find(5)? Follow the pseudocode literally. Use zero-based indices. Return only a JSON array.\nparent = [0,0,1,2,2,3,4]\nfind(i):\n    while parent[i] != i:\n        parent[i] = parent[parent[i]]\n        i = parent[i]\n    return i\nfind(5)",
+    "kind": "json",
+    "expect": [0, 0, 0, 2, 2, 2, 4]
+  },
+  {
+    "id": "code-h35",
+    "prompt": "This dynamic program chooses jobs with no consecutive indices. What value does it return? Answer with just the integer.\nprofit = [4,8,5,1,9,3,6]\nprev = 0\nbest = 0\nfor x in profit:\n    candidate = prev + x\n    prev = best\n    best = max(best,candidate)\nreturn best",
+    "kind": "text",
+    "expect": "24"
+  },
+  {
+    "id": "code-h36",
+    "prompt": "An inclusive range update on a zero-based array uses a difference array. For a length-5 array starting at zero, which line fills the blank before the prefix sum step? Reply only A, B, C or D.\nd = [0,0,0,0,0,0]\nfor l,r,x in [(1,3,5),(0,1,-2),(3,4,4)]:\n    d[l] += x\n    ___\nreturn first 5 elements of cumulative_sum(d)\nA) d[r] -= x\nB) d[r+1] += x\nC) d[r+1] -= x\nD) d[r-1] -= x",
+    "kind": "text",
+    "expect": "C"
+  },
+  {
+    "id": "code-h37",
+    "prompt": "I'm checking a next-higher-price algorithm. Trace this pseudocode and return only wait as a JSON array. Indexing starts at zero.\np = [6,2,2,5,4,7,3]\nwait = [0,0,0,0,0,0,0]\ns = empty stack\nfor i from 0 through 6:\n    while s is not empty and p[s.top()] < p[i]:\n        j = s.pop()\n        wait[j] = i-j\n    s.push(i)",
+    "kind": "json",
+    "expect": [5, 2, 1, 2, 1, 0, 0]
+  },
+  {
+    "id": "code-h38",
+    "prompt": "My capacity estimate depends on this C loop. What decimal value is in writes when both loops finish? Just give the integer.\nint writes = 0;\nfor (int step = 1; step < 19; step *= 3) {\n    for (int i = step; i < 19; i += 2 * step) {\n        writes += step;\n    }\n}",
+    "kind": "text",
+    "expect": "27"
+  },
+  {
+    "id": "code-h39",
+    "prompt": "A binary search tree starts empty. What keys does this test print, in order? Use a JSON array only. Insert smaller keys to the left and larger keys to the right. For a deletion with two children, replace the key with its in-order successor and remove that successor from its old position.\nfor k in [8,4,11,2,6,9,13]: insert(k)\ndelete(8)\ndelete(4)\nprint_preorder(root)",
+    "kind": "json",
+    "expect": [9, 6, 2, 11, 13]
+  },
+  {
+    "id": "code-h40",
+    "prompt": "I need the length of the longest substring without repeated characters. Using zero-based indices, which update works for every string, including 'abba'? Reply only with its letter.\nleft = best = 0\nlast = {}\nfor i,c in enumerate(s):\n    if c in last:\n        ___\n    last[c] = i\n    best = max(best,i-left+1)\nA) left = last[c]+1\nB) left = max(left,last[c]+1)\nC) left = min(left,last[c]+1)\nD) left = max(left,last[c])",
+    "kind": "text",
+    "expect": "B"
+  }
+]

@@ -1,0 +1,242 @@
+[
+  {
+    "id": "reason-h01",
+    "prompt": "A benefit concert admits 128 people. Eight ushers get in free. Everyone else buys either a $14 adult ticket or an $8 youth ticket. Ticket sales total $1500. How many youth tickets were sold? Reply with digits only.",
+    "kind": "text",
+    "expect": "30"
+  },
+  {
+    "id": "reason-h02",
+    "prompt": "One scanner processes 180 pages in 12 minutes and another processes 180 in 18 minutes. The first runs alone for 4 minutes, then both run together on different pages. At these constant rates, how many minutes in total will it take to scan 385 pages? Give just the number.",
+    "kind": "text",
+    "expect": "17"
+  },
+  {
+    "id": "reason-h03",
+    "prompt": "Trains leave at 06:08 and every 17 minutes thereafter. I need 12 minutes to walk from home to the platform, 26 minutes on the train and a 9-minute walk to work. I can board as soon as I reach the platform. To arrive at work by 08:00, when is the latest I can leave home? Use HH:MM only.",
+    "kind": "text",
+    "expect": "07:04"
+  },
+  {
+    "id": "reason-h04",
+    "prompt": "Exactly three of Ada, Bo, Cal, Dee and Eve will serve on a panel. Ada and Dee either both serve or both sit out. Bo will serve only if Eve does. Eve cannot serve with Dee. Cal cannot serve with Bo. Who serves? Give just the three names in alphabetical order separated by spaces.",
+    "kind": "text",
+    "expect": "Ada Cal Dee"
+  },
+  {
+    "id": "reason-h05",
+    "prompt": "The only hiking paths are two-way, with these walking times in minutes: AB 5, AC 9, BC 2, BD 8, CD 3, CE 10, DE 4. Add one minute for checking signs at each intermediate marker. How many minutes does the quickest trip from A to E take? Give digits only.",
+    "kind": "text",
+    "expect": "17"
+  },
+  {
+    "id": "reason-h06",
+    "prompt": "We need a 35 mm layer of gravel over a 6 m by 4 m rectangle. Each sack supplies 18 liters. We already have 65 liters of loose gravel. Ignoring compaction, how many more whole sacks must we buy at minimum? Reply with digits only.",
+    "kind": "text",
+    "expect": "44"
+  },
+  {
+    "id": "reason-h07",
+    "prompt": "Five acts perform once each. Nia performs immediately before Poe. Exactly two acts perform between Nia and Rae, with Nia earlier. Teo performs after Poe but before Sol. What is the running order? Give only the five names, first to last, separated by spaces.",
+    "kind": "text",
+    "expect": "Nia Poe Teo Rae Sol"
+  },
+  {
+    "id": "reason-h08",
+    "prompt": "If the red light is on, the hatch is open or the cable is loose, possibly both. An open hatch always stops the fan. A loose cable always sounds the alarm. The red light is on and the fan is running. Must the alarm be sounding? Answer only yes or no.",
+    "kind": "text",
+    "expect": "yes"
+  },
+  {
+    "id": "reason-h09",
+    "prompt": "An archive contains maps and photos in a ratio of 3 to 5. After 18 maps are added and 6 photos removed, there are equally many of each. How many items were in the archive originally? Give only digits.",
+    "kind": "text",
+    "expect": "96"
+  },
+  {
+    "id": "reason-h10",
+    "prompt": "I select two distinct files uniformly at random from five PDFs and three images. Given that at least one selected file is an image, what is the probability both are images? Reply only with a reduced fraction in the form a/b.",
+    "kind": "text",
+    "expect": "1/6"
+  },
+  {
+    "id": "reason-h11",
+    "prompt": "A sample needs 4 hours of prep followed immediately by 6 hours of testing. Both stages run only during lab hours, 09:00 to 16:00 Monday through Friday, pausing whenever the lab closes. Work starts Friday at 14:30. The lab will be closed all Monday. When does testing finish? Give just the full weekday and 24-hour time, e.g. Thursday 14:30.",
+    "kind": "text",
+    "expect": "Wednesday 10:30"
+  },
+  {
+    "id": "reason-h12",
+    "prompt": "Nine delivery times averaged 24 minutes. One was recorded as 41 minutes when it should have been 14. A tenth delivery took 31 minutes. What is the corrected mean time in minutes across all ten deliveries? Reply with the number only.",
+    "kind": "text",
+    "expect": "22"
+  },
+  {
+    "id": "reason-h13",
+    "prompt": "Rooms are linked by these two-way cables only: AB, BC, AC, CD, DE, EF, DF and EG. Signals can pass through any number of rooms. Which single cable failure would split the network into two connected groups of three and four rooms? Give the two cable letters in alphabetical order with no spaces.",
+    "kind": "text",
+    "expect": "CD"
+  },
+  {
+    "id": "reason-h14",
+    "prompt": "A catering bill includes a 15% service charge on the food subtotal plus a flat $48 delivery fee. The final bill is $600 with no other charges. For 24 guests sharing equally, what is the food subtotal per person in dollars? Reply with digits only.",
+    "kind": "text",
+    "expect": "20"
+  },
+  {
+    "id": "reason-h15",
+    "prompt": "Late orders are flagged. Flagged orders need review unless prepaid. No order needing review can ship the same day. A late order shipped the same day. Must it have been prepaid? Reply only yes or no.",
+    "kind": "text",
+    "expect": "yes"
+  },
+  {
+    "id": "reason-h16",
+    "prompt": "Two cyclists follow the same road from the same starting point. The first rides at 18 km/h. The second sets off 32 minutes later at 30 km/h. Both keep their speeds constant. How many kilometers from the start does the second catch the first? Give just the number.",
+    "kind": "text",
+    "expect": "24"
+  },
+  {
+    "id": "reason-h17",
+    "prompt": "A rectangular garden measures 12 m by 9 m. A path 1.5 m wide runs along all four sides inside the garden, leaving a rectangular lawn in the center. Paving costs $8 per square meter. How much will paving the entire path cost in dollars? Reply with digits only.",
+    "kind": "text",
+    "expect": "432"
+  },
+  {
+    "id": "reason-h18",
+    "prompt": "An office extension uses the digits 2, 4, 6 and 9 exactly once each. Its first digit is twice its last digit. The 9 comes immediately before the 2. What is the extension? Give just the four digits.",
+    "kind": "text",
+    "expect": "4692"
+  },
+  {
+    "id": "reason-h19",
+    "prompt": "At a festival, 54 people attended at least one of three workshops. Attendance at the workshops was 25, 26 and 24 respectively. Five people attended all three. How many attended exactly one workshop? Give only the number.",
+    "kind": "text",
+    "expect": "38"
+  },
+  {
+    "id": "reason-h20",
+    "prompt": "A parcel goes from P to Q or R. From Q it can go to R or S, from R to S or T, from S to T or U, and from T only to U. How many different routes from P to U avoid visiting both Q and T on the same trip? Visiting just one or neither is fine. Give only digits.",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "reason-h21",
+    "prompt": "A wall clock is set correctly at 07:40. It gains 4 minutes every real hour at a steady rate. When it first reads 14:20, what is the actual time? Reply in HH:MM only.",
+    "kind": "text",
+    "expect": "13:55"
+  },
+  {
+    "id": "reason-h22",
+    "prompt": "A cafe blends beans costing $9 per kg and $15 per kg to make 24 kg at an average cost of $11.50 per kg. It already has 6 kg of the pricier beans and plenty of cheaper beans. How many more kilograms of the pricier beans does it need? Reply with digits only.",
+    "kind": "text",
+    "expect": "4"
+  },
+  {
+    "id": "reason-h23",
+    "prompt": "Six crew members sit at equal intervals around a circular table. Val sits opposite Rio. Jo sits immediately clockwise from Lee. Paz sits next to both Kai and Rio. Kai is immediately clockwise from Paz. Who sits opposite Jo? Give just one name.",
+    "kind": "text",
+    "expect": "Kai"
+  },
+  {
+    "id": "reason-h24",
+    "prompt": "Sets start every 45 minutes at the east stage starting at 10:10 and every 30 minutes at the west stage starting at 10:25. Both schedules run all afternoon. At what time after noon do sets first start simultaneously? Reply in 24-hour HH:MM only.",
+    "kind": "text",
+    "expect": "12:25"
+  },
+  {
+    "id": "reason-h25",
+    "prompt": "My car uses 6.4 liters per 100 km on highways and 8 liters per 100 km in town. A 275 km trip includes 75 km in town and the rest on highways. How many liters must I start with to arrive with exactly 5 liters left without refueling? Give one decimal place and no units.",
+    "kind": "text",
+    "expect": "23.8"
+  },
+  {
+    "id": "reason-h26",
+    "prompt": "We need a three-person committee from four librarians and three archivists. It must include at least one of each profession. Two particular librarians cannot serve together. How many different committees are possible? Give digits only.",
+    "kind": "text",
+    "expect": "27"
+  },
+  {
+    "id": "reason-h27",
+    "prompt": "Each workshop needs its own room during the session and for 10 minutes of cleanup afterward. The five sessions run 09:00-09:50, 09:25-10:20, 09:55-10:30, 10:15-10:50 and 10:35-11:00. What is the fewest rooms needed? Reply with digits only.",
+    "kind": "text",
+    "expect": "3"
+  },
+  {
+    "id": "reason-h28",
+    "prompt": "A courier cycles 30 km to a depot at 20 km/h, waits 90 minutes, then cycles back by the same route at 30 km/h. What is the average speed in km/h for the whole round trip including the wait? Give only the number.",
+    "kind": "text",
+    "expect": "15"
+  },
+  {
+    "id": "reason-h29",
+    "prompt": "Bea, Kai and Una each used a different medium from ink, clay and oil. Each won a different prize from $40, $60 and $80. The clay artist won $20 more than Kai. Bea used ink and won less than Una. What medium did the $60 winner use? Reply with just the medium.",
+    "kind": "text",
+    "expect": "oil"
+  },
+  {
+    "id": "reason-h30",
+    "prompt": "I have 395 sheets of paper. Each 17-page report is printed double-sided, plus a separate cover sheet. We also need a checklist on its own sheet for each group of six reports, including any final partial group. What is the maximum number of complete reports I can print? Give only digits.",
+    "kind": "text",
+    "expect": "38"
+  },
+  {
+    "id": "reason-h31",
+    "prompt": "Bike hire costs $12 plus $3 per hour under plan A and $26 plus $1 per hour under plan B. What is the smallest whole number of hours for which B saves at least $9 compared with A? Reply with just the number.",
+    "kind": "text",
+    "expect": "12"
+  },
+  {
+    "id": "reason-h32",
+    "prompt": "On a map at a scale of 1:25,000, a loop trail measures 18 cm. I walk the first third of the distance at 3 km/h and the remainder at 4 km/h. With no stops, how many minutes does the full loop take? Give only digits.",
+    "kind": "text",
+    "expect": "75"
+  },
+  {
+    "id": "reason-h33",
+    "prompt": "Setting up exhibit stands takes 25 minutes. Once they are up, separate crews can install lights in 40 minutes and apply labels in 30 minutes, working in parallel. The labels then need 15 minutes to dry. How many minutes from starting the stands until both the lights are installed and the labels dry, at the earliest? Give only digits.",
+    "kind": "text",
+    "expect": "70"
+  },
+  {
+    "id": "reason-h34",
+    "prompt": "A boat travels 7 km due east, 11 km due north, 13 km due west and 3 km due south across a lake. Using a flat map, how many kilometers would it have to travel in a straight line to return to its starting point? Give only the number.",
+    "kind": "text",
+    "expect": "10"
+  },
+  {
+    "id": "reason-h35",
+    "prompt": "A potter sold 15 bowls at $24 each. Clay and glaze cost $6 per bowl. The market charged 8% of gross sales plus a flat stall fee. She kept $210 after these expenses. What was the stall fee in dollars? Use two decimal places and no currency symbol.",
+    "kind": "text",
+    "expect": "31.20"
+  },
+  {
+    "id": "reason-h36",
+    "prompt": "A stall may sell tea only if it sells buns. Every stall selling buns must sell fruit or coffee or both. This stall sells fruit and no coffee. Under these rules alone, is selling tea required, optional or impossible for this stall? Reply with one of those three words.",
+    "kind": "text",
+    "expect": "optional"
+  },
+  {
+    "id": "reason-h37",
+    "prompt": "Between 70 and 110 students signed up. Making as many groups of eight as possible leaves three students over. Making as many groups of five as possible instead leaves one over. How many students signed up? Give digits only.",
+    "kind": "text",
+    "expect": "91"
+  },
+  {
+    "id": "reason-h38",
+    "prompt": "My flight leaves at 23:40 on Tuesday and lasts 7 hours 35 minutes. The destination is 3 hours ahead of the departure city throughout. My connecting flight leaves 1 hour 50 minutes after landing. When does it leave in local time at the destination? Give just the full weekday and 24-hour time, e.g. Monday 16:45.",
+    "kind": "text",
+    "expect": "Wednesday 12:05"
+  },
+  {
+    "id": "reason-h39",
+    "prompt": "Ray, Tess, Omar and Jin each guide one tour, with starts at 09:00, 10:00, 11:00 and 12:00. Ray cannot take the first or last tour. Omar starts exactly two hours after Ray. Tess starts before Omar. Jin cannot start at 09:00. Who guides the 11:00 tour? Give just the name.",
+    "kind": "text",
+    "expect": "Jin"
+  },
+  {
+    "id": "reason-h40",
+    "prompt": "Each parcel passes through exactly one of two hubs. East handles 60% of parcels and delays 5% of the parcels it handles. West handles the rest and delays 15% of its own parcels. What fraction of all delayed parcels went through East? Reply only with a reduced fraction in the form a/b.",
+    "kind": "text",
+    "expect": "1/3"
+  }
+]

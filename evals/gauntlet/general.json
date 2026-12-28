@@ -1,0 +1,122 @@
+[
+  {
+    "id": "general-h01",
+    "prompt": "How many mugs do we still need to pack for the Bay Street pickup? For each open order there, subtract packed from ordered and add up the remaining mugs. Give just the total.\n\norder,site,status,ordered,packed\n41,\"Bay Street, Dock A\",open,18,7\n42,Hill Road,open,20,8\n43,\"Bay Street, Dock B\",void,9,0\n44,\"Bay Street, Dock B\",open,12,4\n45,\"Bay Street, Dock A\",open,6,6",
+    "kind": "text",
+    "expect": "19"
+  },
+  {
+    "id": "general-h02",
+    "prompt": "Find our earliest 45-minute recording slot today. The studio is free from 09:00 to 12:00 except for a booking from 10:00 to 10:40. Ana can attend from 09:25 to 11:50. Ben is free 09:00 to 10:15 and 10:30 to noon. Allow 10 minutes of empty studio time after the existing booking. Return just the start and end as HH:MM-HH:MM.",
+    "kind": "text",
+    "expect": "10:50-11:35"
+  },
+  {
+    "id": "general-h03",
+    "prompt": "Prepare the final headline from the copy desk notes. Remove the bracketed section tag, replace the word after 'wins' with 'regional', and change the verb to past tense. Keep all other words in order. Return just the headline without quotation marks.\n\n[Sports] Lake View wins state swimming title",
+    "kind": "text",
+    "expect": "Lake View won regional swimming title"
+  },
+  {
+    "id": "general-h04",
+    "prompt": "From this stock export, return just a JSON object mapping each item code to the number of usable units at A. Each lot is [site, units, held]. Exclude held lots and include items with zero usable units.\n\n{\"BX\":[[\"A\",5,false],[\"A\",7,true],[\"B\",9,false]],\"CY\":[[\"B\",3,false],[\"A\",2,true]],\"DZ\":[[\"A\",4,false],[\"A\",6,false]]}",
+    "kind": "json",
+    "expect": {"BX": 5, "CY": 0, "DZ": 10}
+  },
+  {
+    "id": "general-h05",
+    "prompt": "I submitted my permit at 16:20 on Thursday, April 29, 2027. Submissions after 16:00 are logged on the next business day. A decision is due on the fourth business day after the log date. Business days are Monday through Friday, except the office is closed May 3. Give only the due date in YYYY-MM-DD format.",
+    "kind": "text",
+    "expect": "2027-05-07"
+  },
+  {
+    "id": "general-h06",
+    "prompt": "I'm chasing late payments on June 18. Include only invoices due before today with money still owed. List their IDs from largest to smallest unpaid balance, as a JSON array of strings.\n\nID | June due date | billed | paid\nM2 | 13 | 240 | 185\nM3 | 18 | 300 | 0\nM4 | 11 | 125 | 125\nM5 | 17 | 190 | 80\nM6 | 15 | 75 | 10",
+    "kind": "json",
+    "expect": ["M5", "M6", "M2"]
+  },
+  {
+    "id": "general-h07",
+    "prompt": "Update the venue sign from these messages in time order. Give only the final sign in the format Event / Room / HH:MM, using the room name alone.\n\n08:02 The poetry reading is in Elm at 17:30. Call it Open Verse on the sign.\n08:20 Move Open Verse to Ash and push it back 30 minutes.\n08:36 Ash is needed for a rehearsal. Move the reading back to Elm, keeping the later time.",
+    "kind": "text",
+    "expect": "Open Verse / Elm / 18:00"
+  },
+  {
+    "id": "general-h08",
+    "prompt": "These incident reports use local time. Put the report codes in order from earliest to latest by actual instant. UTC+2 means two hours ahead of UTC. Reply with just the codes separated by commas, no spaces.\n\nL  4 Sep 23:50 UTC-3\nM  5 Sep 03:30 UTC+2\nN  5 Sep 00:40 UTC\nP  4 Sep 21:55 UTC-4",
+    "kind": "text",
+    "expect": "N,M,P,L"
+  },
+  {
+    "id": "general-h09",
+    "prompt": "Please rebuild the workshop roster. Each person's latest dated message replaces their earlier response. Return just the confirmed attendees' first names in alphabetical order as a JSON array.\n\nMay 9: Ivo confirmed.\nMay 6: Bea confirmed.\nMay 8: Sol declined.\nMay 12: Bea declined.\nMay 7: Ivo declined.\nMay 10: Sol confirmed.\nMay 5: Rae confirmed.",
+    "kind": "json",
+    "expect": ["Ivo", "Rae", "Sol"]
+  },
+  {
+    "id": "general-h10",
+    "prompt": "For each participant, print pages 4 through 13 and 19 through 24 of the manual, skipping pages 8 and 21. Print double-sided, starting each of the two sections on a fresh sheet. Page ranges include both ends. How many sheets of paper will 14 complete packets use? Return just the integer.",
+    "kind": "text",
+    "expect": "112"
+  },
+  {
+    "id": "general-h11",
+    "prompt": "Our ferry docks at 14:08. Allow 12 minutes to reach the bus stop, then 6 minutes to walk from the bus to the museum. We can board at the exact minute we reach the stop. Which bus gets us to the museum earliest? Return only its code and the museum arrival time as CODE HH:MM.\n\nBus | departs | ride in minutes\nR2 | 14:18 | 16\nS4 | 14:20 | 34\nT1 | 14:27 | 21\nV6 | 14:35 | 18",
+    "kind": "text",
+    "expect": "T1 14:54"
+  },
+  {
+    "id": "general-h12",
+    "prompt": "Anonymize this caption for the newsletter. Replace each full name with the initials of the first and last names, each followed by a period, with no space between them. Omit middle names. Leave the venue and all other text unchanged. Give only the revised caption.\n\nMia Rose Bell and Dan Wu at Rose Hall",
+    "kind": "text",
+    "expect": "M.B. and D.W. at Rose Hall"
+  },
+  {
+    "id": "general-h13",
+    "prompt": "For the help desk report, what was the median response time in minutes for resolved tickets? Omit rows with missing times (NA). If there are two middle times, average them. Give just the number.\n\nstatus,minutes\nresolved,22\nopen,4\nresolved,7\nresolved,NA\nresolved,15\nclosed,6\nresolved,30\nresolved,9\nresolved,12",
+    "kind": "text",
+    "expect": "13.5"
+  },
+  {
+    "id": "general-h14",
+    "prompt": "The shop couldn't accept card payments whenever either terminal service was down. Count only the time during opening hours, 09:00 to 17:00. How many minutes today were card payments unavailable in total? Give just the number.\n\nNetwork outages: 08:52-09:14 and 12:20-12:43\nProcessor outages: 09:10-09:22, 12:34-12:48 and 16:55-17:08",
+    "kind": "text",
+    "expect": "55"
+  },
+  {
+    "id": "general-h15",
+    "prompt": "Choose the cheapest quote that can deliver 26 chairs by Friday. Each quote charges one delivery fee plus a rate per chair. Return just the supplier and total in the format Name $123.\n\nSupplier | earliest delivery | per chair | fee\nArbor | Thu | $7 | $35\nTide | Fri | $8 | $4\nPine | Sat | $6 | $10\nVale | Wed | $9 | $0",
+    "kind": "text",
+    "expect": "Tide $212"
+  },
+  {
+    "id": "general-h16",
+    "prompt": "What settings will this user see? Start with the app defaults, apply team settings, then user settings. Each supplied value replaces the earlier one, except null means inherit. Return only the final JSON object.\n\nDefaults: {\"mail\":true,\"days\":7,\"lang\":\"en\"}\nTeam: {\"days\":3,\"lang\":\"es\"}\nUser: {\"mail\":false,\"days\":null,\"lang\":\"fr\"}",
+    "kind": "json",
+    "expect": {"mail": false, "days": 3, "lang": "fr"}
+  },
+  {
+    "id": "general-h17",
+    "prompt": "Clean up this packing list for the label printer. Combine entries with the same size, remove sizes whose combined quantity is zero, and list the rest in size order XS, S, M, L, XL. Use one space between entries, each written as quantity followed immediately by size. Return just the line.\n\nL 6\nS 4\nXL 2\nM 5\nL -1\nXS 3\nS -4\nM 2",
+    "kind": "text",
+    "expect": "3XS 7M 5L 2XL"
+  },
+  {
+    "id": "general-h18",
+    "prompt": "My hotel stay begins on 2028-02-27 and lasts five nights. The first two nights cost $120 each. Each later night costs $95. What checkout date and room charge should I put on the travel form? Ignore tax and fees. 2028 is a leap year. Reply only in the format YYYY-MM-DD $123.",
+    "kind": "text",
+    "expect": "2028-03-03 $525"
+  },
+  {
+    "id": "general-h19",
+    "prompt": "Our reading club dropped Dune from the ballot because the library ran out of copies. Each row shows how many members submitted that ranking, favorite first. Give each member's vote to the first book still available in their row. Return just the winner and its vote count, separated by one space.\n\n4 | Dune > Ember > Drift\n5 | Drift > Ember > Dune\n2 | Ember > Dune > Drift\n3 | Dune > Drift > Ember",
+    "kind": "text",
+    "expect": "Drift 8"
+  },
+  {
+    "id": "general-h20",
+    "prompt": "I'm assigning parcel lockers. Match each waiting parcel to the smallest free locker large enough for it, processing parcels in the order listed. Use each locker once. Size order is S, M, L. Return only a JSON object mapping parcel IDs to locker IDs.\n\nParcels: A (M), B (S), C (M)\nLockers: K1 (L, free), K2 (S, taken), K3 (M, free), K4 (S, free), K5 (M, taken)",
+    "kind": "json",
+    "expect": {"A": "K3", "B": "K4", "C": "K1"}
+  }
+]
