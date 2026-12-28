@@ -169,7 +169,7 @@ def report(rows, folder=HERE):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("original", "replication"), default="original")
+    parser.add_argument("--suite", choices=("original", "replication", "independent"), default="original")
     parser.add_argument("--replay", type=Path, help="Score an existing JSONL run offline")
     parser.add_argument("--model", help="Model ID accepted by all endpoints")
     parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")
@@ -179,7 +179,7 @@ def main():
     parser.add_argument("--current-log", type=Path, help="Proxy metrics for route-level attribution")
     parser.add_argument("--output", type=Path, help="New JSONL file including synthetic answers")
     args = parser.parse_args()
-    folder = HERE if args.suite == "original" else HERE / "replication"
+    folder = HERE if args.suite == "original" else HERE / args.suite
     cases = read_suite(folder)
     if args.replay:
         rows = [json.loads(s) for s in args.replay.read_text(encoding="utf-8").splitlines()]

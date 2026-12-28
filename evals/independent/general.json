@@ -1,0 +1,139 @@
+[
+  {
+    "id": "general-c01",
+    "prompt": "I need to look up this repair. From the voicemail below, give me just the correct job number.\n\n“Hi Priya, it’s Jo at the shop. I gave you 4517 in my first message by mistake. The job number is actually 4527. We close at 6.”",
+    "kind": "text",
+    "expect": "4527"
+  },
+  {
+    "id": "general-c02",
+    "prompt": "Put these last names in alphabetical order for the seating chart. Separate the names with commas and leave out the seat numbers.\n\n14 Patel\n28 Ruiz\n06 Bell\n17 Park",
+    "kind": "regex",
+    "expect": "Bell\\s*,\\s*Park\\s*,\\s*Patel\\s*,\\s*Ruiz"
+  },
+  {
+    "id": "general-c03",
+    "prompt": "What’s the plural of shelf? Just the word, please.",
+    "kind": "text",
+    "expect": "shelves"
+  },
+  {
+    "id": "general-c04",
+    "prompt": "I’m making a list of who’s bringing what. Turn this message into a JSON object with the keys \"drinks\" and \"cups\". Use just the person's first name as each value.\n\nOmar: I can bring the cups if Leah is still bringing the drinks.\nLeah: Yes, I’ve got the drinks!",
+    "kind": "json",
+    "expect": {
+      "drinks": "Leah",
+      "cups": "Omar"
+    }
+  },
+  {
+    "id": "general-c05",
+    "prompt": "Which bus should I take if I want the latest departure that still gets me to work by 9:00 am? Give only the route letter.\n\nRoute A leaves at 8:05 and arrives at 8:40.\nRoute B leaves at 8:30 and arrives at 9:05.\nRoute C leaves at 8:20 and arrives at 8:55.",
+    "kind": "text",
+    "expect": "C"
+  },
+  {
+    "id": "general-c06",
+    "prompt": "Make a folder name from “Spring Plant Sale”. Use lowercase letters, replacing each space with a hyphen. Return the folder name only.",
+    "kind": "text",
+    "expect": "spring-plant-sale"
+  },
+  {
+    "id": "general-c07",
+    "prompt": "I’m reading a Spanish calendar. Which day of the week is “jueves” in English? Answer with one word.",
+    "kind": "text",
+    "expect": "Thursday"
+  },
+  {
+    "id": "general-c08",
+    "prompt": "Here’s the count of spare keys at each branch. Which branches have fewer than 3 spare keys? Return a JSON array of branch names in the order shown.\n\nNorth, 3\nWest, 1\nCentral, 5\nEast, 0",
+    "kind": "json",
+    "expect": [
+      "West",
+      "East"
+    ]
+  },
+  {
+    "id": "general-c09",
+    "prompt": "Please route this support ticket. Reply with one label from Billing, Delivery, or Returns.\n\n“My parcel arrived this morning and everything looks good. Why did you charge my card twice for it?”",
+    "kind": "text",
+    "expect": "Billing"
+  },
+  {
+    "id": "general-c10",
+    "prompt": "A recipe calls for 3 eggs per batch. I’m making 4 batches and have 5 eggs left in the fridge. How many more eggs do I need? Reply with just the number.",
+    "kind": "text",
+    "expect": "7"
+  },
+  {
+    "id": "general-c11",
+    "prompt": "My mailing labels need the family name first. Rewrite “Nora Ellis” as “Family name, Given name”. Output just the label.",
+    "kind": "regex",
+    "expect": "Ellis\\s*,\\s*Nora"
+  },
+  {
+    "id": "general-c12",
+    "prompt": "Which word completes this sentence in standard English? Answer with only their, there, or they're.\n\nThe neighbors left ___ bikes outside the gate.",
+    "kind": "text",
+    "expect": "their"
+  },
+  {
+    "id": "general-c13",
+    "prompt": "Please take the duplicates out of this scan log. Keep each code the first time it appears. Return just a JSON array of strings, in that same order.\n\nK2 K4 K2 K1 K4 K3",
+    "kind": "json",
+    "expect": [
+      "K2",
+      "K4",
+      "K1",
+      "K3"
+    ]
+  },
+  {
+    "id": "general-c14",
+    "prompt": "Our sign says “Closed Mondays. Open 10 am to 6 pm Tuesday through Friday. Open noon to 4 pm on weekends.” Would I be able to go in at 11 am on Sunday? Just say yes or no.",
+    "kind": "text",
+    "expect": "no"
+  },
+  {
+    "id": "general-c15",
+    "prompt": "I copied this line from an address book. Please give me only the part of the email address after the @ sign.\n\nMel Santos <mel.santos+club@river.example.org>",
+    "kind": "text",
+    "expect": "river.example.org"
+  },
+  {
+    "id": "general-c16",
+    "prompt": "For the new guest list, replace every instance of Kim with Robin. Keep everything else exactly as written and return only the updated line.\n\nKim + Lee / Dana + Kim",
+    "kind": "text",
+    "expect": "Robin + Lee / Dana + Robin"
+  },
+  {
+    "id": "general-c17",
+    "prompt": "Convert Tuesday’s sign-up totals to a JSON object with exactly two keys, \"adults\" and \"children\". Use numbers for both values.\n\nMonday: 8 adults, 5 children\nTuesday: 12 adults, 4 children\nWednesday: 9 adults, 2 children",
+    "kind": "json",
+    "expect": {
+      "adults": 12,
+      "children": 4
+    }
+  },
+  {
+    "id": "general-c18",
+    "prompt": "I’m labeling photos by date. Write 7 February 2025 in YYYY-MM-DD format, including leading zeros. Give only the date.",
+    "kind": "text",
+    "expect": "2025-02-07"
+  },
+  {
+    "id": "general-c19",
+    "prompt": "We need to put the three errands in the right order. Stop at the bank before the bakery. Go to the post office after the bakery. List the three places in order, separated by commas. Use the names bank, bakery, and post office without articles.",
+    "kind": "regex",
+    "expect": "bank\\s*,\\s*bakery\\s*,\\s*post office"
+  },
+  {
+    "id": "general-c20",
+    "prompt": "A customer wrote “The soup was delicious, but the bread was dry and the coffee was cold.” Copy just the two words from the review that describe the bread and the coffee, in that order. Return a JSON array of strings.",
+    "kind": "json",
+    "expect": [
+      "dry",
+      "cold"
+    ]
+  }
+]

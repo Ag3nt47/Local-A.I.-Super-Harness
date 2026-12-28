@@ -1,0 +1,242 @@
+[
+  {
+    "id": "code-c01",
+    "prompt": "I'm saving a copy of my queue in Python. After these lines, what is in saved? Reply with just a JSON array.\nqueue = ['art', 'music']\nsaved = queue[:]\nqueue.pop(0)\nqueue.append('math')",
+    "kind": "json",
+    "expect": ["art", "music"]
+  },
+  {
+    "id": "code-c02",
+    "prompt": "In Python 3, what does print('strawberry'[1:8:2]) print? Give only the output, without quotes.",
+    "kind": "text",
+    "expect": "tabr"
+  },
+  {
+    "id": "code-c03",
+    "prompt": "My Python script counts how many complete weeks have passed. What integer does -9 // 7 evaluate to in Python 3? Answer with only the integer.",
+    "kind": "text",
+    "expect": "-2"
+  },
+  {
+    "id": "code-c04",
+    "prompt": "I wrote this Python function to look for a negative number. It returns False for [1, -2]. Which single line should I move one indentation level to the left? Return only its line number.\n1  def has_negative(nums):\n2      for n in nums:\n3          if n < 0:\n4              return True\n5          return False",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "code-c05",
+    "prompt": "My Python work queue is a collections.deque. I add jobs on the right with append. Which method removes and returns the oldest job from the left? Just the method name, no parentheses.",
+    "kind": "text",
+    "expect": "popleft"
+  },
+  {
+    "id": "code-c06",
+    "prompt": "What dictionary does this Python code build? Give only the final dictionary as a JSON object.\nrows = [('blue', 7), ('red', 5), ('blue', 8)]\nprices = {color: n for color, n in rows if n > 4}",
+    "kind": "json",
+    "expect": {"red": 5, "blue": 8}
+  },
+  {
+    "id": "code-c07",
+    "prompt": "My Python total looks smaller than expected. Tell me just the number this code prints.\nvalues = (n * n for n in range(1, 5))\nfirst = next(values)\nprint(sum(values))",
+    "kind": "text",
+    "expect": "29"
+  },
+  {
+    "id": "code-c08",
+    "prompt": "In Python, def log(msg, entries=[]): reuses one list across calls. I want a fresh list when the argument is omitted. Which Python singleton typically replaces [] in the signature if I check for that singleton inside the function? Reply with its name only.",
+    "kind": "text",
+    "expect": "None"
+  },
+  {
+    "id": "code-c09",
+    "prompt": "Fill the blank so my Python loop visits 12, 9, 6, 3 and then stops. Reply with the missing integer only.\nfor i in range(12, 0, ___):\n    print(i)",
+    "kind": "text",
+    "expect": "-3"
+  },
+  {
+    "id": "code-c10",
+    "prompt": "I'm sorting short labels by length. In Python 3, what is sorted(['sun', 'ox', 'bee', 'a'], key=len)? Answer with just a JSON array.",
+    "kind": "json",
+    "expect": ["a", "ox", "sun", "bee"]
+  },
+  {
+    "id": "code-c11",
+    "prompt": "In JavaScript, what is the value of result after this runs? Return just a JSON array.\nconst tags = ['a', 'b', 'c', 'd'];\nconst result = tags.splice(1, 2, 'x');",
+    "kind": "json",
+    "expect": ["b", "c"]
+  },
+  {
+    "id": "code-c12",
+    "prompt": "Our JavaScript settings allow volume to be 0. I used volume || 50 and that turns 0 into 50. Which two-character operator should replace || to use 50 only for null or undefined? Reply with the operator alone.",
+    "kind": "text",
+    "expect": "??"
+  },
+  {
+    "id": "code-c13",
+    "prompt": "In a browser, what order do these messages appear in the console? Answer with only the letters joined together, like XYZ.\nconsole.log('A');\nsetTimeout(() => console.log('B'), 0);\nPromise.resolve().then(() => console.log('C'));\nconsole.log('D');",
+    "kind": "text",
+    "expect": "ADCB"
+  },
+  {
+    "id": "code-c14",
+    "prompt": "I forgot the comparator in JavaScript. What does [8, 21, 3, 100].sort() return? Reply only with a JSON array of numbers.",
+    "kind": "json",
+    "expect": [100, 21, 3, 8]
+  },
+  {
+    "id": "code-c15",
+    "prompt": "My JavaScript callback uses braces and the mapped values are all undefined. Fill the blank with one keyword. Answer with that keyword only.\nconst doubled = nums.map(n => { ___ n * 2; });",
+    "kind": "text",
+    "expect": "return"
+  },
+  {
+    "id": "code-c16",
+    "prompt": "What is the value of count in this JavaScript snippet? Give only the number.\nconst a = {id: 7};\nconst b = {id: 7};\nconst count = new Set([a, b, a]).size;",
+    "kind": "text",
+    "expect": "2"
+  },
+  {
+    "id": "code-c17",
+    "prompt": "I want to test whether at least one item in a JavaScript array matches a predicate. Which built-in Array method takes that predicate and returns a boolean, stopping on the first match? Give the method name only.",
+    "kind": "text",
+    "expect": "some"
+  },
+  {
+    "id": "code-c18",
+    "prompt": "Each call to make() creates a counter. What does the last line evaluate to in JavaScript? Reply with the JSON array only.\nfunction make() { let n = 0; return () => ++n; }\nconst a = make(), b = make();\n[a(), a(), b(), a()]",
+    "kind": "json",
+    "expect": [1, 2, 1, 3]
+  },
+  {
+    "id": "code-c19",
+    "prompt": "In SQL, the discount column has five rows with values 0, NULL, 10, 10, NULL. What number does SELECT COUNT(discount) FROM sales return? Reply with the number only.",
+    "kind": "text",
+    "expect": "3"
+  },
+  {
+    "id": "code-c20",
+    "prompt": "I'm writing SQL to find customers with three or more orders. Supply only the missing keyword.\nSELECT customer_id FROM orders GROUP BY customer_id ___ COUNT(*) >= 3",
+    "kind": "text",
+    "expect": "HAVING"
+  },
+  {
+    "id": "code-c21",
+    "prompt": "A SQL table authors contains exactly three authors with distinct ids. The first has two books, the second has one and the third has none. How many rows does this query return? Give just the number.\nSELECT a.id, b.title FROM authors a LEFT JOIN books b ON b.author_id = a.id",
+    "kind": "text",
+    "expect": "4"
+  },
+  {
+    "id": "code-c22",
+    "prompt": "WHERE closed_at = NULL isn't finding my open tickets in PostgreSQL. Replace the equals sign with one keyword to test for a null value. Reply with only the keyword.",
+    "kind": "text",
+    "expect": "IS"
+  },
+  {
+    "id": "code-c23",
+    "prompt": "My SQLite table files has columns id and bytes. Fill the blank with the SQL keyword that puts the largest files first. Return only that keyword.\nSELECT id FROM files ORDER BY bytes ___, id ASC LIMIT 5",
+    "kind": "text",
+    "expect": "DESC"
+  },
+  {
+    "id": "code-c24",
+    "prompt": "In PostgreSQL, scores contains four rows with points 90, 80, 80 and 60. Give the four values of r in query output order as a JSON array only.\nSELECT RANK() OVER (ORDER BY points DESC) AS r FROM scores ORDER BY points DESC",
+    "kind": "json",
+    "expect": [1, 2, 2, 4]
+  },
+  {
+    "id": "code-c25",
+    "prompt": "A graph of subway stations is unweighted and I want the fewest stops from one station to all the others. Between BFS and DFS, which guarantees shortest paths in a single standard traversal? Reply only BFS or DFS.",
+    "kind": "text",
+    "expect": "BFS"
+  },
+  {
+    "id": "code-c26",
+    "prompt": "I'm checking an insertion sort implementation. Starting with [7, 4, 6, 2], insert 4 into the sorted prefix, then insert 6 into that prefix, in ascending order. What is the entire array at that point? Return just a JSON array.",
+    "kind": "json",
+    "expect": [4, 6, 7, 2]
+  },
+  {
+    "id": "code-c27",
+    "prompt": "This loop starts with i = 1 and repeats while i < n, doubling i each time. Each iteration takes constant time. Give the tightest standard Big O running time in terms of n, in Big O notation only.",
+    "kind": "regex",
+    "expect": "O\\s*\\(\\s*log(?:_?2|₂)?\\s*(?:n|\\(\\s*n\\s*\\))\\s*\\)"
+  },
+  {
+    "id": "code-c28",
+    "prompt": "I have an empty stack. I push 4, push 9, pop once, push 2, then pop once more. What value does the second pop return? Give just the integer.",
+    "kind": "text",
+    "expect": "2"
+  },
+  {
+    "id": "code-c29",
+    "prompt": "During binary search on a sorted array I keep inclusive bounds low and high. If the middle element is smaller than the target, which update discards the tested element and everything before it? Answer with only A, B or C.\nA) high = mid - 1\nB) low = mid\nC) low = mid + 1",
+    "kind": "text",
+    "expect": "C"
+  },
+  {
+    "id": "code-c30",
+    "prompt": "My recursive function f(n) returns 1 when n <= 1. Otherwise it returns n + f(n - 2). What is f(6)? Answer with the number only.",
+    "kind": "text",
+    "expect": "13"
+  },
+  {
+    "id": "code-c31",
+    "prompt": "I'm writing a ring buffer with 8 slots numbered 0 through 7. The next write starts at index 6. After storing 5 items and advancing by one slot after each write, what is the next write index? Return only the integer.",
+    "kind": "text",
+    "expect": "3"
+  },
+  {
+    "id": "code-c32",
+    "prompt": "For a unit test of a moving sum, what are the sums of every consecutive window of size 3 in [2, -1, 5, 0, 4]? Slide by one each time, left to right, and skip incomplete windows. Reply with just the JSON array of sums.",
+    "kind": "json",
+    "expect": [6, 4, 9]
+  },
+  {
+    "id": "code-c33",
+    "prompt": "In C, how many bytes does sizeof(label) return for this local array? Answer with just the integer.\nchar label[] = \"lamp\";",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "code-c34",
+    "prompt": "In Java I wrote city == \"Oslo\" to compare a non-null String with a literal. Which String instance method checks exact, case-sensitive character equality instead? Give only the method name.",
+    "kind": "text",
+    "expect": "equals"
+  },
+  {
+    "id": "code-c35",
+    "prompt": "What does this Go snippet print? Reply with just the number.\nx := []int{4, 8, 12, 16}\ny := x[1:3]\ny[0] = 20\nfmt.Println(x[1])",
+    "kind": "text",
+    "expect": "20"
+  },
+  {
+    "id": "code-c36",
+    "prompt": "Rust complains that I can't assign twice to this immutable variable. Fill the blank with the one keyword that makes the binding mutable. Return only the keyword.\nlet ___ retries = 0;\nretries += 1;",
+    "kind": "text",
+    "expect": "mut"
+  },
+  {
+    "id": "code-c37",
+    "prompt": "In C++, what is the value of avg after this assignment? Give the numerical value only, using one digit after the decimal point.\ndouble avg = 7 / 2;",
+    "kind": "text",
+    "expect": "3.0"
+  },
+  {
+    "id": "code-c38",
+    "prompt": "In Ruby, what does [1, 2, 3, 4, 5].select(&:odd?).map { |n| n * 2 } return? Answer with only a JSON array.",
+    "kind": "json",
+    "expect": [2, 6, 10]
+  },
+  {
+    "id": "code-c39",
+    "prompt": "Which one-character TypeScript modifier goes immediately after nickname to let callers omit that property? Reply with the character alone.\ntype Profile = { id: number; nickname___: string };",
+    "kind": "text",
+    "expect": "?"
+  },
+  {
+    "id": "code-c40",
+    "prompt": "My CSS has these two rules in this order. Both match <p id=\"note\" class=\"muted\">Hi</p>. With no other styles, what color is the text? Answer with just the color name.\n#note { color: green; }\n.muted { color: gray; }",
+    "kind": "text",
+    "expect": "green"
+  }
+]

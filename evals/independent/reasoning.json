@@ -1,0 +1,242 @@
+[
+  {
+    "id": "reason-c01",
+    "prompt": "I had 18 clean towels. I put 7 in the guest rooms and brought another 4 clean ones up from the laundry. How many clean towels do I have left to put away? Give just the number.",
+    "kind": "text",
+    "expect": "15"
+  },
+  {
+    "id": "reason-c02",
+    "prompt": "The show starts at 7:05 pm. We want to be in our seats 25 minutes early. What time should we be seated? Reply in h:mm format, without am or pm.",
+    "kind": "text",
+    "expect": "6:40"
+  },
+  {
+    "id": "reason-c03",
+    "prompt": "Four friends crossed the finish line, with no ties. Omar finished after Mia. Lei finished before Mia but after Jo. Who finished second? Reply with one name.",
+    "kind": "text",
+    "expect": "Lei"
+  },
+  {
+    "id": "reason-c04",
+    "prompt": "A florist opens four bunches of six tulips each. Five of the flowers have broken stems. How many tulips have intact stems? Answer with digits only.",
+    "kind": "text",
+    "expect": "19"
+  },
+  {
+    "id": "reason-c05",
+    "prompt": "Everyone who works in the café kitchen wears a blue apron. I see someone in a blue apron by the door. Can I be certain from this information alone that the person works in the kitchen? Answer yes or no.",
+    "kind": "text",
+    "expect": "no"
+  },
+  {
+    "id": "reason-c06",
+    "prompt": "I paid with a $20 bill for three notebooks at $2.40 each and one pen at $5.35. Those prices include tax. How much change should I get in dollars? Write just the amount with two decimal places and no currency symbol.",
+    "kind": "text",
+    "expect": "7.45"
+  },
+  {
+    "id": "reason-c07",
+    "prompt": "My soup recipe calls for 3/4 cup of cream for six servings. I'm scaling it to ten servings. How many cups of cream do I need? Give only the decimal number.",
+    "kind": "text",
+    "expect": "1.25"
+  },
+  {
+    "id": "reason-c08",
+    "prompt": "We have 29 guests to take to the hotel in one trip. Each van can take six guests plus a driver. What's the fewest vans we can use? Reply with a single number.",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "reason-c09",
+    "prompt": "It's Tuesday today. My library books are due exactly 17 days from today. What day of the week is that? Write only the full weekday name.",
+    "kind": "text",
+    "expect": "Friday"
+  },
+  {
+    "id": "reason-c10",
+    "prompt": "The first shuttle leaves at 09:10. After that, a shuttle leaves every 15 minutes. I reach the stop at 09:52. When does the next shuttle leave? Use only HH:MM on a 24-hour clock.",
+    "kind": "text",
+    "expect": "09:55"
+  },
+  {
+    "id": "reason-c11",
+    "prompt": "Which box of identical tea bags is cheaper per bag? Box A has 12 for $5.40 and box B has 18 for $7.92. Respond with A or B only.",
+    "kind": "text",
+    "expect": "B"
+  },
+  {
+    "id": "reason-c12",
+    "prompt": "The top drawer holds keys, the middle drawer holds stamps, and the bottom one holds coins. I swap the contents of the top and bottom drawers, then swap the contents of the middle and bottom drawers. Where are the keys now? Say only top, middle, or bottom.",
+    "kind": "text",
+    "expect": "middle"
+  },
+  {
+    "id": "reason-c13",
+    "prompt": "My sock drawer has plenty of socks in each of four colors and no other colors. In the dark I pull socks out one at a time and keep them out. What's the fewest I must pull out to guarantee that two of them match in color? Answer in digits only.",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "reason-c14",
+    "prompt": "A $50 jacket is marked down by 20%. A coupon then takes 10% off the reduced price. What is the final price in whole dollars before tax? Give the number only.",
+    "kind": "text",
+    "expect": "36"
+  },
+  {
+    "id": "reason-c15",
+    "prompt": "The teacher assigned pages 28 through 41, including both end pages. How many pages is that? Give the number only.",
+    "kind": "text",
+    "expect": "14"
+  },
+  {
+    "id": "reason-c16",
+    "prompt": "Our group can meet only on Monday, Tuesday, or Wednesday. Pat can do Tuesday or Wednesday only. Sol can do Monday or Wednesday only. Robin is free all three days. Which day works for everyone? Reply with the full day name alone.",
+    "kind": "text",
+    "expect": "Wednesday"
+  },
+  {
+    "id": "reason-c17",
+    "prompt": "I'm cutting a single straight ribbon into eight equal pieces. I won't fold or stack it, and each cut goes straight across one piece. How many cuts will it take? Reply with digits only.",
+    "kind": "text",
+    "expect": "7"
+  },
+  {
+    "id": "reason-c18",
+    "prompt": "The trail to the lake is 2.4 km long. At a steady 4 km per hour, how many minutes will it take to walk the whole trail? Just give the number of minutes.",
+    "kind": "text",
+    "expect": "36"
+  },
+  {
+    "id": "reason-c19",
+    "prompt": "After giving away a quarter of my tomato seedlings, I have 18 left. How many seedlings did I start with? Respond with the number only.",
+    "kind": "text",
+    "expect": "24"
+  },
+  {
+    "id": "reason-c20",
+    "prompt": "The last five callers waited 16, 7, 10, 6, and 9 minutes. What was the median wait in minutes? Give only the number.",
+    "kind": "text",
+    "expect": "9"
+  },
+  {
+    "id": "reason-c21",
+    "prompt": "At this store, every online order comes with a printed slip. No order with a printed slip can go into the express locker. Can an online order go into the express locker under these rules? Answer only yes or no.",
+    "kind": "text",
+    "expect": "no"
+  },
+  {
+    "id": "reason-c22",
+    "prompt": "My train left at 22:48 and arrived at 00:13 the next day. Both stations use the same local time and the clocks didn't change. How many minutes was the journey? Give the number only.",
+    "kind": "text",
+    "expect": "85"
+  },
+  {
+    "id": "reason-c23",
+    "prompt": "Of the 27 people at brunch, 14 had coffee, 11 had tea, and 5 had both. How many people had neither coffee nor tea? Reply with one number.",
+    "kind": "text",
+    "expect": "7"
+  },
+  {
+    "id": "reason-c24",
+    "prompt": "Each bag of potting mix fills exactly four small pots. I have two full bags and a third that is half full. Can I fill ten empty pots completely? Reply yes or no.",
+    "kind": "text",
+    "expect": "yes"
+  },
+  {
+    "id": "reason-c25",
+    "prompt": "My sister is four years older than me. Our ages add up to 36 years today. How old will I be three years from today? Answer in whole years, digits only.",
+    "kind": "text",
+    "expect": "19"
+  },
+  {
+    "id": "reason-c26",
+    "prompt": "The repair shop counts the first open day after drop-off as day one. It opens Monday through Friday and is closed on weekends. I drop off my bike on Thursday. If it's ready on day three and there are no holidays, which day can I pick it up? Give only the full weekday name.",
+    "kind": "text",
+    "expect": "Tuesday"
+  },
+  {
+    "id": "reason-c27",
+    "prompt": "We push four square tables together in one straight row, with neighboring tables sharing a full side. We put one chair along each exposed side of each table, including the two ends of the row. How many chairs do we need? Give a number only.",
+    "kind": "text",
+    "expect": "10"
+  },
+  {
+    "id": "reason-c28",
+    "prompt": "Five seats are numbered 1 to 5 from left to right. Ana sits in seat 2. There are exactly two seats between Ana and Ben. Which seat is Ben in? Reply with just the seat number.",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "reason-c29",
+    "prompt": "I start out facing east, turn left a quarter turn, then turn halfway around to face the opposite direction. I take one more quarter turn to my right. Which direction am I facing? Give only north, south, east, or west.",
+    "kind": "text",
+    "expect": "west"
+  },
+  {
+    "id": "reason-c30",
+    "prompt": "I've read 40% of a 180-page novel. Tonight I plan to read one third of the pages I still have left. How many pages will remain unread after tonight? Answer with the number only.",
+    "kind": "text",
+    "expect": "72"
+  },
+  {
+    "id": "reason-c31",
+    "prompt": "My parents' clocks are three hours ahead of mine. My brother's clock is two hours behind mine. When it's 14:30 at my parents' home, what time is it at my brother's home? Use HH:MM in 24-hour time and nothing else.",
+    "kind": "text",
+    "expect": "09:30"
+  },
+  {
+    "id": "reason-c32",
+    "prompt": "One of three boxes holds a gift. The red box says 'The gift is in the blue box.' The blue box says 'The gift is not in the green box.' The green box says 'The gift is not in the blue box.' Exactly one of the three statements is true. Which box holds the gift? Answer with the color only.",
+    "kind": "text",
+    "expect": "green"
+  },
+  {
+    "id": "reason-c33",
+    "prompt": "I'm seventh from the front of a line and fourth from the back. How many people are in line, counting me? Give just the number.",
+    "kind": "text",
+    "expect": "10"
+  },
+  {
+    "id": "reason-c34",
+    "prompt": "I'm painting a wall 5 meters wide and 3 meters high. It has one window measuring 2 meters by 1 meter that I won't paint. How many square meters will I paint? Use digits only.",
+    "kind": "text",
+    "expect": "13"
+  },
+  {
+    "id": "reason-c35",
+    "prompt": "A tank holds 48 liters and is one quarter full. A hose adds 5 liters per minute while a leak drains 2 liters per minute. Both rates stay constant. How many minutes until the tank is full? Give just the number.",
+    "kind": "text",
+    "expect": "12"
+  },
+  {
+    "id": "reason-c36",
+    "prompt": "A bakery sells rolls in bags of 4 or 7. I need exactly 22 rolls and can't buy loose ones. What's the smallest total number of bags I can buy to get exactly that many? Write just the number.",
+    "kind": "text",
+    "expect": "4"
+  },
+  {
+    "id": "reason-c37",
+    "prompt": "A lunch deal lets me choose one of three sandwiches and one of four drinks. Any pairing is allowed except the tuna sandwich with the milkshake. How many different lunches can I order? Answer with a single number.",
+    "kind": "text",
+    "expect": "11"
+  },
+  {
+    "id": "reason-c38",
+    "prompt": "Kim can use the shared studio from 1:15 pm until 3:10 pm. Max can use it from 2:40 pm until 4 pm that same day. How many minutes could they spend there together? Give the maximum as a number only.",
+    "kind": "text",
+    "expect": "30"
+  },
+  {
+    "id": "reason-c39",
+    "prompt": "The pool offers a monthly pass for $35 or single visits at $6 each. I'll swim six times this month. Which option costs less? Reply with just pass or single.",
+    "kind": "text",
+    "expect": "pass"
+  },
+  {
+    "id": "reason-c40",
+    "prompt": "A raffle drum contains 8 yellow tickets, 7 white tickets, and 5 pink tickets. Every ticket has the same chance of being drawn. What's the probability that the first ticket drawn is pink, expressed as a percentage? Type just the number without the percent sign.",
+    "kind": "text",
+    "expect": "25"
+  }
+]

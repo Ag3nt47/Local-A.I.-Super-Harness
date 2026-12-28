@@ -38,9 +38,9 @@ class ViewerTest(unittest.TestCase):
             viewer.render(rows, 'original')
 
     def test_independent_suites(self):
-        cases = compare.read_suite() + compare.read_suite(compare.HERE / 'replication')
-        self.assertEqual(len({c["prompt"].casefold() for c in cases}), 200)
-        self.assertEqual(len({c["id"] for c in cases}), 200)
+        cases = compare.read_suite() + compare.read_suite(compare.HERE / "replication") + compare.read_suite(compare.HERE / "independent")
+        self.assertEqual(len({c["prompt"].casefold() for c in cases}), 300)
+        self.assertEqual(len({c["id"] for c in cases}), 300)
 
 
 if __name__ == "__main__":
