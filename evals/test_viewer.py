@@ -1,0 +1,47 @@
+"""Check that the offline report displays all scored questions safely."""
+import json
+import unittest
+from html.parser import HTMLParser
+
+import compare
+import viewer
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+
+class ViewerTest(unittest.TestCase):
+    def test_portable_report(self):
+        path = compare.HERE / 'original-run.jsonl'
+        rows = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        first = next(row for row in rows if not row['passed'])
+        first['answer'] = '</pre><script>unexpected()</script>'
+        html = viewer.render(rows, 'original')
+        page = Page()
+        page.feed(html)
+        self.assertEqual(page.tags.count('details'), 100)
+        self.assertEqual(page.tags.count('script'), 1)
+        self.assertIn(first['answer'], ''.join(page.text))
+        self.assertIn("default-src 'none'", html)
+        first['passed'] = True
+        with self.assertRaises(ValueError):
+            viewer.render(rows, 'original')
+
+    def test_independent_suites(self):
+        cases = compare.read_suite() + compare.read_suite(compare.HERE / 'replication')
+        self.assertEqual(len({c["prompt"].casefold() for c in cases}), 200)
+        self.assertEqual(len({c["id"] for c in cases}), 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

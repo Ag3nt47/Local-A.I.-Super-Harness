@@ -37,3 +37,9 @@ Against Previous, SwitchBlade gained 1 answers and lost 1.
 The first candidate passed all twelve old questions, yet none of the first 100 new requests triggered a direct answer. Much of the code required iteration, indexed assignment or data transformations outside its grammar. Natural wording varied, and many questions mixed units, schedules or conditions. For 24 questions the model hit the 64-token cap, often after starting an explanation. The previous release added 3,525 characters and the candidate added 1,102. Cutting those hints saved time against the previous version. It did not improve accuracy on its own.
 
 We inspected the failures, expanded the bounded parsers and tried a final reminder for users who explicitly request a short answer. The [second set](replication/) was frozen before this additional development began. The first set is now a regression suite. In particular, code-12 asks for a value after a splice but the snippet also performs a later push. The original checker uses the end state. The new tracer declines ambiguous intermediate-state requests. We kept the original scoring rule and denominator.
+
+## Diagnostic replay with the release candidate
+
+After inspecting this set, we reran it on [the expanded router](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/5e30188f8c3cf5494d7d6737e261fd5753b70c08). It passed **44/100**. The 26 requests handled entirely by tools all passed. The model passed 18 of the remaining 74. Among the 44 passes, 16 were coding, 14 reasoning and 14 general questions. This result reflects targeted fixes to known weaknesses. Use the second, independent suite to assess transfer.
+
+The [100 diagnostic records](diagnostic-run.jsonl) include their individual times. These timings overlapped application checks and came from one path only, so we exclude them from speed comparisons.
