@@ -170,6 +170,8 @@ def report(rows, folder=HERE):
             med = statistics.median(r['routing_us'] for r in group)
             lines.append(f"| {route} | {'Local' if stage == 'direct' else 'Model'} "
                          f"| {count}/{len(group)} | {extra} | {med:g} |")
+    import scorecard
+    lines.extend(["", scorecard.report(rows, cases)])
     return '\n'.join(lines)
 
 
@@ -181,6 +183,7 @@ def main():
     parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")
     parser.add_argument("--previous", help="Optional prior release /v1 URL")
     parser.add_argument("--current", default="http://127.0.0.1:17982/v1")
+    parser.add_argument("--skip-raw", action="store_true", help="Compare only the two harness versions")
     parser.add_argument("--previous-log", type=Path)
     parser.add_argument("--current-log", type=Path, help="Proxy metrics for route-level attribution")
     parser.add_argument("--output", type=Path, help="New JSONL file including synthetic answers")
@@ -193,7 +196,9 @@ def main():
         return
     if not args.model or not args.output:
         parser.error("supply both --model and --output for a new run")
-    paths = {"Raw": args.direct}
+    if args.skip_raw and not args.previous:
+        parser.error("--skip-raw needs --previous")
+    paths = {} if args.skip_raw else {"Raw": args.direct}
     if args.previous:
         paths["Previous"] = args.previous
     paths["SwitchBlade"] = args.current

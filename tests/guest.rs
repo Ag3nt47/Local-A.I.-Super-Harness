@@ -2,6 +2,8 @@ use lash::harness::{plan, plan_with_guest};
 
 #[test]
 fn isolated_python_handles_calls_and_bounded_output() {
+    // Production permits one active interpreter, so exercise it sequentially.
+    python_compatibility_preserves_operands_and_checks_types();
     let task = "Python: What does totals([2, 5, 1]) return? Return only the Python literal.\n```python\ndef totals(nums):\n    out = []\n    for v in nums:\n        out.append(v + sum(out))\n    return out\n```";
     let reply = plan(task);
     assert_eq!(reply.route, "python");
@@ -19,6 +21,12 @@ fn isolated_python_handles_calls_and_bounded_output() {
             .as_deref(),
         Some("'0|1|4'")
     );
+    for (prompt, expected) in [
+        ("Python: What does price(2) return? Answer only.\ntax = 7\ndef price(n):\n    return n*tax", "14"),
+        ("Python: What does last('café') return? Return only the Python literal.\ndef last(s):\n    return s[-1]", "'é'"),
+    ] {
+        assert_eq!(plan(prompt).answer.as_deref(), Some(expected), "{prompt}");
+    }
     for query in [
         "What does the last line print? Answer only.\nprint(1)\nprint(2)",
         "Explain this Python code.\nprint(2**4)",
@@ -35,5 +43,23 @@ fn isolated_python_handles_calls_and_bounded_output() {
         } else {
             assert!(p.answer.is_none(), "{query}");
         }
+    }
+}
+
+fn python_compatibility_preserves_operands_and_checks_types() {
+    for (expr, expected) in [
+        ("items = [9, 8, 7]\ndel items[-2]\nitems", "[9, 7]"),
+        ("data={'OK': 1}\ndel data[str.upper('ok')]\ndata", "{}"),
+        ("str.isascii('øñabc'[2:])", "True"),
+        ("'str.upper(x)' # del a[b]", "'str.upper(x)'"),
+    ] {
+        let result = plan(&format!("/python literal\n{expr}"));
+        assert_eq!(result.answer.as_deref(), Some(expected), "{expr}");
+    }
+    for expr in ["del (1,2)[0]", "str.upper(b'abc')", "data={}\ndel data[0]"] {
+        assert_eq!(
+            plan(&format!("/python literal\n{expr}")).route,
+            "python-error"
+        );
     }
 }

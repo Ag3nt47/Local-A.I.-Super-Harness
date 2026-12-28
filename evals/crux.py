@@ -1,4 +1,4 @@
-"""CRUXEval-O sample. The original dataset stays outside the repository."""
+"""CRUXEval-O sample. The dataset is used only for evaluation."""
 import ast
 import hashlib
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 BLOB = "4d16f303dce8a83e9805b96f531acee38853c443"
 
 
-def load(path):
+def load(path, *, all_examples=False):
     # Tolerate a final newline added by text transport. Use a fixed dataset
     # and selection, even when some examples are outside of our grammar.
     raw = Path(path).read_bytes().replace(b"\r\n", b"\n").rstrip(b"\n")
@@ -17,7 +17,9 @@ def load(path):
         raise ValueError("Expected the documented 800-problem CRUXEval file")
     rows = [json.loads(line) for line in raw.splitlines()]
     cases = []
-    for i in random.Random(47).sample(range(800), 100):
+    sample = random.Random(47).sample(range(800), 100)
+    indices = sample + sorted(set(range(800)) - set(sample)) if all_examples else sample
+    for i in indices:
         row = rows[i]
         if row["id"] != f"sample_{i}":
             raise ValueError("Unexpected sample order")

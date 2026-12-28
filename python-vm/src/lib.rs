@@ -4,6 +4,8 @@ use monty::MontyRun;
 use monty_types::{CompileOptions, PrintWriter, ResourceTracker};
 use std::cell::RefCell;
 
+mod compat;
+
 thread_local! {
     static BUFFER: RefCell<[u8; 4352]> = const { RefCell::new([0; 4352]) };
 }
@@ -15,8 +17,13 @@ pub extern "C" fn buffer() -> *mut u8 {
 
 fn evaluate(code: &str, mode: u32) -> Option<String> {
     let mut printed = String::new();
-    let mut runner =
-        MontyRun::new(code.into(), "trace.py", vec![], CompileOptions::default()).ok()?;
+    let mut runner = MontyRun::new(
+        compat::lower(code)?,
+        "trace.py",
+        vec![],
+        CompileOptions::default(),
+    )
+    .ok()?;
     let result = runner
         .run(
             vec![],

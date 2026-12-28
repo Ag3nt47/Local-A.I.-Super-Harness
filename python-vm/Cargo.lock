@@ -1494,6 +1494,9 @@ version = "0.1.0"
 dependencies = [
  "monty",
  "monty-types",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
 ]
 
 [[package]]

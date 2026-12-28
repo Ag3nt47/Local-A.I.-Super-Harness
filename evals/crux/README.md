@@ -1,0 +1,49 @@
+# Python output prediction on CRUXEval
+
+The [CRUXEval authors](https://github.com/facebookresearch/cruxeval) supply 800 Python functions, arguments and reference outputs. We use their data with a custom chat prompt and a Python literal checker. This is **not an official leaderboard result**. It measures how often a complete system can predict a Python return value. It says little about developing a patch, maintaining a repository or reasoning in other domains.
+
+## First 100 · initial paired run
+
+We [fixed the sample and method](../gauntlet/README.md) before measuring. We compared raw Qwen, SwitchBlade 0.2.0 and the [first isolated interpreter candidate](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/679f7830418c70bd62a34ba35ca32d940dfdc935). The local interpreter answered 97 of 100 questions and all 97 matched. The three questions forwarded to the model all missed.
+
+These numbers come from the recorded summary of the first run. The original per-request file was lost when the workspace restarted. A new run uses its own record and may produce different results.
+
+| Path | Correct | Median | P95 | Total |
+|---|---:|---:|---:|---:|
+| Raw Qwen | 0/100 | 2.8625 s | 3.8619 s | 287.756 s |
+| SwitchBlade 0.2.0 | 1/100 | 2.8786 s | 3.7694 s | 283.144 s |
+| First interpreter candidate | 97/100 | 0.0047 s | 0.0235 s | 10.645 s |
+
+The interpreter spent 0.716 seconds on 97 local requests, including first-use initialization. The three model requests took 9.930 seconds. The 26.6× speedup over the prior version on this particular sample came from avoiding inference. It does not measure a change in the model's generation speed.
+
+The literal-only format is demanding for this model. Raw Qwen exhausted the 64-token limit on 86 questions and the previous harness hit it on 80. An explanation around a correct value fails this checker. All paths got the same question, output request and token budget.
+
+## What went wrong
+
+- One function had an accented character in an argument and used an unbound string method. The original question parser only allowed ASCII. The guest also had trouble with this calling convention.
+- A dictionary function used item deletion, which the guest did not support.
+- A function relied on a list defined above it. The router expected the definition on the first line.
+
+Once we diagnosed the misses, the sample became a development set. The full evaluator reports subsequent results on those examples separately from the other 700.
+
+## Method and reproduction
+
+The original server used Qwen2.5-Coder-0.5B-Instruct Q4_K_M with llama-cpp-python 0.3.38 on a shared Linux CPU, three threads, 4,096 tokens of context, temperature zero and a 64-token generation limit. All paths shared one model. The [paired schedule](../RESULTS.md) interleaves the three paths in blocks of twelve and sends one warm-up per path. It runs sequentially without streaming. Timings include the proxy and HTTP round trip. Background activity, caching and the generation cutoff affect results.
+
+We include a copy of [data/cruxeval.jsonl](https://github.com/facebookresearch/cruxeval/blob/main/data/cruxeval.jsonl) under [Meta’s MIT license](LICENSE) to make scoring reproducible offline. The benchmark data is excluded from the executable. The loader verifies the Git blob ID and selects `random.Random(47).sample(range(800), 100)`. The data is MIT licensed by Meta. See [LICENSE](LICENSE).
+
+Each task asks what a given Python call returns and requests only a Python literal. The function text appears in a fenced block. We parse the expected and actual literals without running the model's proposed answer. Quoting differences are harmless. Types, string contents, order in sequences, keys and nested values matter. SwitchBlade can evaluate the supplied function inside its resource-limited guest.
+
+For a paired sample run, follow [the setup instructions](../RESULTS.md#reproduce) using 0.2.0 as Previous, the desired candidate as SwitchBlade and `--suite crux`. To replay your paired results and create an offline viewer from the repository root, substitute your own JSONL file for `paired.jsonl`.
+
+~~~sh
+python3 evals/compare.py --suite crux --replay paired.jsonl
+python3 evals/viewer.py paired.jsonl --suite crux --output crux.html
+~~~
+
+For the single-endpoint full evaluation, start the current proxy with `--log current.jsonl` and substitute your actual model ID below. The evaluator sends the original 100 first, followed by the remaining 700 in index order. It verifies each request ID against the proxy log and removes the ID before writing the file. The report credits local and model answers separately.
+
+~~~sh
+python3 evals/crux_check.py --model MODEL --log current.jsonl --output full.jsonl
+python3 evals/crux_check.py --replay full.jsonl
+~~~
