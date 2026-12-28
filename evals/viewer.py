@@ -51,7 +51,7 @@ def render(rows, suite, *, initial=None):
         times = [r["seconds"] for r in data]
         summaries.append(f'<div class="tile"><b>{labels.get(path, path)}</b><h2>{total}<small> / {len(data)} passed</small></h2>'
                          f'<meter min="0" max="{len(data)}" value="{total}">{total}</meter>'
-                         f'<p>{seconds(statistics.median(times))} median · {sum(times):.1f} s total</p></div>')
+                         f'<p>{seconds(statistics.median(times))} median · {sum(times):.3f} s total</p></div>')
     details = []
     for c in cases:
         data = {path: index[c['id'], path] for path in paths}

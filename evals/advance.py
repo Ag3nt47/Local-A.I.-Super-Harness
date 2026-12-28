@@ -1,9 +1,10 @@
-"""Require a current, perfect candidate run on all three frozen workloads."""
+"""Require perfect current results and half the mixed workload elapsed time."""
 import argparse
 from contextlib import redirect_stdout
 import hashlib
 from io import StringIO
 import json
+import re
 from pathlib import Path
 import subprocess
 
@@ -71,8 +72,16 @@ def verify(suite, rows):
 def check(folder):
     data = json.loads((folder / "update.json").read_text(encoding="utf-8"),
                       object_pairs_hook=unique_fields)
-    if not data["previous"] or data["candidate"].removeprefix("v") == data["previous"].removeprefix("v"):
-        raise ValueError("The candidate and previous release must be distinct")
+    if not data["previous"]:
+        raise ValueError("The comparison requires a baseline")
+    # Two development builds can have the same Cargo version. Without
+    # distinct, full Git tree IDs that would be an unverified self-comparison.
+    if (data["candidate"].removeprefix("v") == data["previous"].removeprefix("v")
+            or "previous_src_tree" in data):
+        trees = [data.get(key, "") for key in ("previous_src_tree", "src_tree")]
+        if (not all(re.fullmatch(r"[0-9a-f]{40}", tree) and tree != "0" * 40 for tree in trees)
+                or trees[0] == trees[1]):
+            raise ValueError("The comparison requires distinct source trees")
     runs = {item["suite"]: item["file"] for item in data["runs"]}
     if set(runs) != {"gauntlet", "crux"} or len(data["runs"]) != 2:
         raise ValueError("Expected one gauntlet run and one paired crux run")
@@ -82,8 +91,16 @@ def check(folder):
     issues = scorecard.historical_reasons(data, compare.HERE.parent)
     for suite in FROZEN:
         root = folder / ("crux" if suite == "full_crux" else suite)
-        misses, total = verify(suite, load_rows(root, runs[suite]))
+        rows = load_rows(root, runs[suite])
+        misses, total = verify(suite, rows)
         print(f"- `{suite}` scored {total - len(misses)}/{total}.")
+        if suite == "gauntlet":
+            before, after = (scorecard.seconds([r for r in rows if r["path"] == path], "total")
+                             for path in ("Previous", "SwitchBlade"))
+            print(f"- Mixed elapsed time went from {before:.3f} s to {after:.3f} s "
+                  f"({after / before - 1:+.1%}).")
+            if scorecard.metric(before, after) != "met":
+                issues.append("Mixed processing time must fall by at least 50% on the paired run")
         if misses:
             sample = ", ".join(misses[:8])
             issues.append(f"{suite} missed {len(misses)} including {sample}")
@@ -105,11 +122,11 @@ def main(argv=None):
             AttributeError, OverflowError) as error:
         issues = [f"Could not verify evidence ({error})"]
     if issues:
-        print("\n**Holding release.** Every candidate answer must pass on the current build.\n")
+        print("\n**Holding release.** Require 100% correct and at least 50% less time on the mixed workload.\n")
         for issue in issues:
             print(f"- {issue}")
         return 0 if args.report_only else 1
-    print("\n**Ready.** All three workloads passed for the current build.")
+    print("\n**Ready.** All workloads and the mixed time target passed for this build.")
     return 0
 
 

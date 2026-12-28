@@ -130,7 +130,11 @@ def main():
     data = json.loads(evidence.read_text(encoding="utf-8"))
     if not data["runs"]:
         raise ValueError("No scored runs supplied")
-    print(f"## SwitchBlade {data['candidate']} compared with {data['previous']}\n")
+    candidate, previous = data["candidate"], data["previous"]
+    if data.get("previous_src_tree"):
+        candidate += f" (source {data['src_tree'][:8]})"
+        previous += f" (source {data['previous_src_tree'][:8]})"
+    print(f"## SwitchBlade {candidate} compared with {previous}\n")
     reasons = historical_reasons(data, compare.HERE.parent)
     if reasons:
         warn("Historical measurement (" + ", ".join(reasons) + "). Rerun before claiming a new result.")

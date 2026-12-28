@@ -2,6 +2,17 @@
 
 The [CRUXEval authors](https://github.com/facebookresearch/cruxeval) supply 800 Python functions, arguments and reference outputs. We use their data with a custom chat prompt and a Python literal checker. This is **not an official leaderboard result**. It measures how often a complete system can predict a Python return value. It says little about developing a patch, maintaining a repository or reasoning in other domains.
 
+## Current development retest
+
+Both 0.3.0 builds answered the [paired 100](revised.jsonl) locally and correctly. Total time increased from 0.299 s to 0.340 s (+14.0% using unrounded timings), missing the 50% reduction target. Both already avoided all generation on this sample. This single measurement does not isolate the cause of the difference.
+
+The [complete run](revised-full.jsonl) scored **800/800** locally in 2.317 s, with a median of 2.48 ms. The same 100 paired questions appear within those 800. All are development questions. Running the paired and full tests in sequence can reuse compiled modules. Each execution gets fresh guest memory.
+
+~~~sh
+python3 -B evals/compare.py --suite crux --replay evals/crux/revised.jsonl
+python3 -B evals/crux_check.py --replay evals/crux/revised-full.jsonl
+~~~
+
 ## First 100 · initial paired run
 
 We [fixed the sample and method](../gauntlet/README.md) before measuring. We compared raw Qwen, SwitchBlade 0.2.0 and the [first isolated interpreter candidate](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/679f7830418c70bd62a34ba35ca32d940dfdc935). The local interpreter answered 97 of 100 questions and all 97 matched. The three questions forwarded to the model all missed.
@@ -56,7 +67,7 @@ The sole wrong direct result came from a valid encoding missing in the guest. Th
 
 On the same candidate, a separate [paired development run](initial-run.jsonl) scored 1/100 in 228.510 s on 0.2.0 and 100/100 in 1.285 s with the interpreter. The interpreter answered all 100 questions locally. Times for these exploratory runs can include competing build activity on the shared host.
 
-## Current-level diagnostic retest
+## Earlier 800/800 diagnostic retest
 
 SwitchBlade answered **800/800** through the loopback chat endpoint, all locally, in 2.546 s total with a 2.36 ms median. The first complete evaluation had taken 54.772 s, with 23 model calls. The 95.4% reduction between these two development runs reflects avoided inference. Some local requests took longer. The tool executes the supplied function and returns a literal. It cannot infer a missing algorithm from an output question.
 
@@ -66,7 +77,7 @@ SwitchBlade answered **800/800** through the loopback chat endpoint, all locally
 python3 -B evals/crux_check.py --replay evals/crux/full.jsonl
 ~~~
 
-For the [paired sample on the revised build](run.jsonl), 0.2.0 passed 1 of 100 in 217.030 seconds. The current candidate passed 100 of 100 in 1.147 seconds, a 99.5% reduction. End-to-end median request times were 2.208 seconds and 5.9 milliseconds respectively. The paired schedule alternates versions through the same upstream server. The full diagnostic has different timing because it runs one version continuously. Both sample and full diagnostic include the same 100 functions.
+For the [paired sample on the revised build](run.jsonl), 0.2.0 passed 1 of 100 in 217.030 seconds. That candidate passed 100 of 100 in 1.147 seconds, a 99.5% reduction. End-to-end median request times were 2.208 seconds and 5.9 milliseconds respectively. The paired schedule alternates versions through the same upstream server. The full diagnostic has different timing because it runs one version continuously. Both sample and full diagnostic include the same 100 functions.
 
 To inspect the two 800-question runs side by side in a self-contained, searchable HTML file, run the following command. The labels **First run** and **Retest** refer to two builds from the same development cycle.
 

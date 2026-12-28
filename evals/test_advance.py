@@ -24,7 +24,7 @@ def fixture(suite):
                    seconds=1, stage="done", route="pass", routing_us=10, added_chars=0)
         rows.append(row)
         if not full:
-            rows.append(dict(row, path="Previous", passed=False, answer="invalid answer"))
+            rows.append(dict(row, path="Previous", seconds=2, passed=False, answer="invalid answer"))
     return rows
 
 
@@ -83,9 +83,23 @@ class ReadinessTest(unittest.TestCase):
             root.mkdir(exist_ok=True)
             path = root / ("full.jsonl" if full else "paired.jsonl")
             path.write_text("\n".join(map(json.dumps, fixture(suite))), encoding="utf-8")
-        # The synthetic candidate is perfect but no faster. Time remains informational.
+        # The exact boundary counts. One slower answer must put the hold back.
         self.assertEqual(self.evaluate(), [])
         self.assertEqual(self.evaluate(stale=True), ["src changed"])
+        self.data.update(previous="0.3.0", src_tree="a"*40)
+        for old in ("", "x"*40, "0"*40, "a"*40):
+            with self.subTest(tree=old), self.assertRaisesRegex(ValueError, "distinct source"):
+                self.data["previous_src_tree"] = old
+                self.evaluate()
+        self.data["previous_src_tree"] = "b"*40
+        self.assertEqual(self.evaluate(), [])
+        mixed = self.folder / "gauntlet" / "paired.jsonl"
+        original = mixed.read_text(encoding="utf-8")
+        rows = [json.loads(line) for line in original.splitlines()]
+        rows[0]["seconds"] += 0.001
+        mixed.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+        self.assertIn("50%", self.evaluate()[0])
+        mixed.write_text(original, encoding="utf-8")
         self.data["full_crux"] = "paired.jsonl"
         with self.assertRaises(ValueError):
             self.evaluate()

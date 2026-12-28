@@ -12,18 +12,16 @@ SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming cha
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
-### 0.3 candidate · on hold
+### 0.3 candidate · current level
 
-**SwitchBlade stays at this level until every current task passes.** The [release check](evals/UPDATES.md#release-readiness) covers 900 distinct questions and counts answers forwarded to the model. A new standalone tag with this workflow needs matching source revisions and complete, passing evidence. Every update also tracks 50% more correct answers and 50% less total time, with a separate target for near-perfect scores.
+The latest [paired retest](evals/gauntlet/README.md#current-result) used two builds of 0.3.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. All 100 mixed answers came from local tools. Avoiding model generation accounts for the speedup. These are **known development tasks**, and the figures do not predict which new prompts a tool will recognize.
 
-| Development workload | First measurement | Retest | Result |
-|---|---:|---:|---|
-| [Multi-step coding, reasoning and general tasks](evals/gauntlet/README.md) | 2/100 | 16/100 | 84 misses remain |
-| [Python return values on CRUXEval-O](evals/crux/README.md) | 777/800 | 800/800 | All 800 computed locally |
+| Development workload | Previous build | Revised build | Total time |
+|---|---:|---:|---:|
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 16/100 | 100/100 | 117.162 s → 0.727 s (−99.4%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.299 s → 0.340 s (+14.0%) |
 
-On the mixed retest, 0.2.0 took 160.840 seconds and the candidate took 110.412 seconds, down 31.4%. All 15 local answers passed. The model passed 1 of the other 85. We [corrected one reference](evals/gauntlet/README.md#answer-key-correction) after verifying the program's literal output. This retest includes that point.
-
-The Python interpreter finished the full set in 2.546 seconds. Its custom output-prediction score measures running supplied code. It does not establish general reasoning ability, coding-agent performance or leaderboard parity. These are development retests on one shared Linux CPU. See the [update scorecard](evals/UPDATES.md) for the paired comparisons.
+The [full Python retest](evals/crux/revised-full.jsonl) passed 800/800 in 2.317 seconds, including the 100 paired functions. The custom CRUXEval-O protocol measures executing supplied code. The Python sample missed its 50% timing goal. The [readiness check](evals/UPDATES.md#release-readiness) requires all 900 distinct answers to pass and at least 50% less time on the mixed workload. See [llms.txt](llms.txt) for the update rules.
 
 ## Start here
 
@@ -85,6 +83,15 @@ def squares(xs):
 ~~~
 
 For local-only evaluation, send a plain text string. Put `/python` on its own first line for printed output, or `/python literal` for the last expression. The proxy returns HTTP 422 on a failed explicit command. An ordinary unsupported question, an inline command or a non-text message can reach the upstream model.
+
+**Check short programs.** The [JavaScript and SQLite guests](code-vm/) handle selected output questions with fresh state and the same resource limits. For example, the prompt below returns `[4,6]`. JavaScript has no browser or Node environment. SQLite can read inline data and return one column. Selected repair questions use small generated examples to check the supplied options. Passing those examples is no guarantee of correctness.
+
+~~~text
+What does the last JavaScript expression evaluate to? Just a JSON array.
+[2,4,6].filter(z=>z>3)
+~~~
+
+**Work through constraints.** The tools recognize selected English forms for finite assignments, logic, clock drift, time zones, work rates, pricing, calendar arithmetic and record operations. They bind the inputs and compute a result. Unsupported forms can still go to the model.
 
 **Query data.** Paste CSV headers and rows or a JSON array of flat objects below a question. The following prompt groups two payments to Red, ignores a pending payment and returns the team totals in descending order.
 
