@@ -1,0 +1,84 @@
+name: Check and package LASH
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: macos-15, target: macos-arm64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+          - { os: windows-latest, target: windows-x86_64, ext: .exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo build --release --locked
+      - name: Test the per-user source installer
+        if: runner.os != 'Windows'
+        run: bash install.sh --source
+      - name: Test the per-user Windows source installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./install.ps1 -Source
+      - name: Check the version and name the download
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.target }}
+          EXT: ${{ matrix.ext }}
+        run: |
+          set -euo pipefail
+          version=$("target/release/lash$EXT" --version | tr -d '\r')
+          [[ "$version" =~ ^lash\ [0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${version#lash }
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          mkdir out
+          cp "target/release/lash$EXT" "out/lash-$version-$PLATFORM$EXT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lash-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lash-*
+          merge-multiple: true
+          path: out
+      - name: Publish the five binaries and checksums together
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(find . -type f | wc -l)" -eq 5
+          sha256sum lash-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --repo "$GITHUB_REPOSITORY" lash-* SHA256SUMS
