@@ -71,7 +71,7 @@ def squares(xs):
     return {x: x*x for x in xs}
 ~~~
 
-To keep a snippet local even when evaluation fails, put `/python` on its own first line for printed output, or `/python literal` for the last expression. The proxy returns HTTP 422 on a failed explicit command. An ordinary unsupported question can reach the upstream model.
+For local-only evaluation, send a plain text string. Put `/python` on its own first line for printed output, or `/python literal` for the last expression. The proxy returns HTTP 422 on a failed explicit command. An ordinary unsupported question, an inline command or a non-text message can reach the upstream model.
 
 **Query data.** Paste CSV headers and rows or a JSON array of flat objects below a question. The following prompt groups two payments to Red, ignores a pending payment and returns the team totals in descending order.
 

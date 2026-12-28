@@ -60,12 +60,26 @@ def render(rows, suite):
             <div class="cols">{''.join(replies)}</div>
           </div>
         </details>""")
+    selected = [r for r in rows if r["path"] == "SwitchBlade"]
+    direct = [r for r in selected if r.get("stage") == "direct"]
+    count = sum(r["passed"] for r in direct)
+    versions = ""
+    attribution = ""
+    if any("stage" in r for r in selected):
+        versions = (f'<p>SwitchBlade answered {len(direct)} locally, including {count} correct. '
+                    f'The remaining {len(selected)-len(direct)} went to the model.</p>')
+    if suite == "crux":
+        license_text = (folder / "LICENSE").read_text(encoding="utf-8")
+        attribution = ('<footer><p>CRUXEval by Meta · sample of 100 Python output problems, with a custom '
+                       'prompt and literal checker. This is not an official leaderboard score.</p>'
+                       f'<pre>{escape(license_text)}</pre></footer>')
+    name = {"crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks"}.get(suite, suite.title())
     return (HEAD + f'<main><header>{icon}<b>SwitchBlade</b> / Local evaluation</header>'
-            f'<h1>100 tasks · {suite.title()}</h1>'
-            f'<section class="cols">{"".join(summaries)}</section>'
+            f'<h1>100 tasks · {escape(name)}</h1>'
+            f'<section class="cols">{"".join(summaries)}</section>{versions}'
             '<p>End-to-end timing for one request per task. A pass uses the frozen short-answer checker. '
             f'Gains and losses compare SwitchBlade with {baseline}. Open a row for the question, reference and replies.</p>'
-            + FILTERS + ''.join(details) + '</main>' + SCRIPT)
+            + FILTERS + ''.join(details) + attribution + '</main>' + SCRIPT)
 
 
 HEAD = """<!doctype html>
