@@ -20,6 +20,15 @@ use wasmi::{
 };
 
 const QUANTUM: u64 = 25_000_000;
+/// The most slices of [`QUANTUM`] one program may receive. Elapsed time ends
+/// most long programs first. Wasmi meters a loop by the size of its body, so
+/// each step of the Python interpreter's dispatch loop is charged for every
+/// handler in it, tens of thousands of units for well under a microsecond of
+/// work. Fuel alone would therefore stop a loop of a few hundred steps.
+const SLICES: u32 = 4096;
+/// No new slice starts once a program has run this long. Debug builds
+/// interpret every operation without compiler optimizations.
+const ALLOWANCE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 2500 } else { 80 });
 
 fn compile(bytes: &[u8], small: bool) -> Option<Module> {
     let mut config = Config::default();
@@ -428,32 +437,42 @@ impl Ready {
     /// whatever it answered. A trap or an exhausted budget leaves it
     /// mid-call, and such an instance must not be used again.
     fn ask(&mut self, code: &str, mode: i32) -> (Option<String>, bool) {
-        match self.call(code, mode) {
+        self.ask_before(code, mode, None)
+    }
+
+    /// Like [`ask`](Self::ask). The allowance starts now, so preparing the
+    /// instance never counts against the program. `cap` ends it earlier for
+    /// a program that shares its time with others.
+    fn ask_before(
+        &mut self,
+        code: &str,
+        mode: i32,
+        cap: Option<Instant>,
+    ) -> (Option<String>, bool) {
+        let own = Instant::now() + ALLOWANCE;
+        let until = cap.map_or(own, |cap| cap.min(own));
+        match self.call(code, mode, until) {
             Some(n) => (self.answer(n), true),
             None => (None, false),
         }
     }
 
-    fn call(&mut self, code: &str, mode: i32) -> Option<usize> {
+    fn call(&mut self, code: &str, mode: i32, until: Instant) -> Option<usize> {
         let (store, ptr) = (&mut self.store, self.ptr);
         self.memory.write(&mut *store, ptr, code.as_bytes()).ok()?;
         // Fuel costs include copies and lazy translation, which can dwarf the
         // cost of short loops. Preserve work between slices, without admitting
         // any host trap. No new slice starts past the time or instruction cap.
-        let start = Instant::now();
         let mut call = self
             .solve
             .call_resumable(&mut *store, (code.len() as i32, mode))
             .ok()?;
-        // Debug builds interpret every operation without compiler optimizations.
-        // Both profiles use the same hard fuel limit.
-        let deadline = Duration::from_millis(if cfg!(debug_assertions) { 2500 } else { 80 });
-        let mut remaining = 5;
+        let mut remaining = SLICES - 1;
         loop {
             match call {
                 TypedResumableCall::Finished(n) => return Some(n as usize),
                 TypedResumableCall::OutOfFuel(paused)
-                    if remaining > 0 && start.elapsed() < deadline =>
+                    if remaining > 0 && Instant::now() < until =>
                 {
                     remaining -= 1;
                     store.set_fuel(QUANTUM).ok()?;
@@ -492,12 +511,12 @@ fn permit() -> Option<std::sync::MutexGuard<'static, ()>> {
     permit
 }
 
-fn run(guest: &'static Guest, code: &str, mode: i32) -> Option<String> {
+fn run(guest: &'static Guest, code: &str, mode: i32, cap: Option<Instant>) -> Option<String> {
     let mut ready = match guest.take() {
         Some(ready) => ready,
         None => guest.instance()?,
     };
-    let (answer, finished) = ready.ask(code, mode);
+    let (answer, finished) = ready.ask_before(code, mode, cap);
     guest.give_back(ready, finished);
     answer
 }
@@ -509,12 +528,14 @@ fn execute(guest: &'static Guest, code: &str, mode: i32) -> Option<String> {
         return None;
     }
     let _permit = permit()?;
-    run(guest, code, mode)
+    run(guest, code, mode, None)
 }
 
 /// Evaluate independent programs for one question at the same time. They
 /// share the single permit, so at most four instances run at once, or two
-/// for Python. Results keep the order of `jobs`.
+/// for Python. Results keep the order of `jobs`. The whole group gets twice
+/// the time of one program, so a question cannot multiply its allowance by
+/// the number of candidates.
 pub(super) fn together(jobs: &[(Language, String, i32)]) -> Option<Vec<Option<String>>> {
     if jobs.is_empty() || jobs.len() > 8 || !jobs.iter().all(|(_, code, _)| admissible(code)) {
         return None;
@@ -522,15 +543,16 @@ pub(super) fn together(jobs: &[(Language, String, i32)]) -> Option<Vec<Option<St
     let _permit = permit()?;
     let keep = jobs.iter().map(|(lang, ..)| lang.guest().keep).min()?;
     let width = std::thread::available_parallelism().map_or(1, |n| n.get().min(keep));
+    let cap = Some(Instant::now() + 2 * ALLOWANCE);
     let mut answers = Vec::with_capacity(jobs.len());
     for wave in jobs.chunks(width) {
         let (first, rest) = wave.split_first()?;
         std::thread::scope(|scope| {
             let others = rest
                 .iter()
-                .map(|(lang, code, mode)| scope.spawn(move || run(lang.guest(), code, *mode)))
+                .map(|(lang, code, mode)| scope.spawn(move || run(lang.guest(), code, *mode, cap)))
                 .collect::<Vec<_>>();
-            answers.push(run(first.0.guest(), &first.1, first.2));
+            answers.push(run(first.0.guest(), &first.1, first.2, cap));
             for other in others {
                 answers.push(other.join().ok().flatten());
             }
@@ -731,6 +753,15 @@ mod tests {
         assert_eq!(run("1/0", Output::Value), None);
         assert_eq!(run("open('Cargo.toml').read()", Output::Value), None);
         assert_eq!(run("while True: pass", Output::Printed), None);
+        // Far more steps than six slices of fuel pay for. Time decides.
+        assert_eq!(
+            run(
+                "t = 0\nfor i in range(2000):\n    t += i\nprint(t)",
+                Output::Printed
+            )
+            .as_deref(),
+            Some("1999000")
+        );
         assert_eq!(run("print('X'*4096)", Output::Printed), None);
         assert_eq!(run("6*7", Output::Value).as_deref(), Some("42"));
     }

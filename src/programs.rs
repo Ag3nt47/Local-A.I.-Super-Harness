@@ -29,9 +29,10 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
         .filter(|s| h.contains(s))
         .collect::<Vec<_>>();
     if lang.len() != 1
-        || ![" only", " just", " alone", "no spaces or quotes"]
+        || !([" only", " just", " alone", "no spaces or quotes"]
             .iter()
             .any(|v| h.contains(v))
+            || reply_form(&h))
         || [
             "explain",
             "pseudocode",
@@ -80,9 +81,53 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
     }
 }
 
+/// An explicit instruction on how to reply, without "only" or "just".
+fn reply_form(h: &str) -> bool {
+    re!(r"\b(?:reply|answer|respond)\s+(?:with|as)\b|\bgive\s+(?:them|it|the|that|those|a)\b|\bnothing\s+(?:else|more)\b|\bdigits\b")
+        .is_match(h)
+}
+
+/// The one variable a question asks for by name. `names` are the variables
+/// the program defines. Words that read as plain English are never taken
+/// as names, and two different matches leave the question undecided.
+fn asked<'a>(header: &str, names: &[&'a str]) -> Option<&'a str> {
+    const ENGLISH: [&str; 40] = [
+        "a", "i", "is", "in", "it", "as", "at", "be", "by", "do", "if", "of", "on", "or", "so",
+        "to", "up", "we", "no", "the", "and", "for", "end", "this", "that", "code", "what", "with",
+        "only", "just", "then", "when", "once", "after", "there", "here", "all", "any", "one",
+        "each",
+    ];
+    let target = re!(r"(?x)
+          \b(?i:value|contents?)\s+of\s+`?([A-Za-z_$][\w$]*)`?
+        | \b(?i:is|does|will)\s+`?([A-Za-z_$][\w$]*)`?
+          (?:\s*\?|\s+(?i:hold|contain|equal|be|look|end|at|after|once|when)\b)
+        | \b(?i:ends?\s+up|is\s+left|stored|remains?)\s+in\s+`?([A-Za-z_$][\w$]*)`?");
+    let mut found = None;
+    for c in target.captures_iter(header) {
+        let word = c.iter().skip(1).flatten().next()?.as_str();
+        let Some(name) = names.iter().find(|n| **n == word) else {
+            continue;
+        };
+        if ENGLISH.contains(name) || found.is_some_and(|f| f != *name) {
+            return None;
+        }
+        found = Some(*name);
+    }
+    found
+}
+
 fn sql(h: &str, query: &str) -> Option<String> {
     if !re!(r"(?i)^(?:with|select)\s").is_match(query)
-        || !h.contains("query")
+        || ![
+            "query",
+            "report",
+            "statement",
+            "come back",
+            "comes back",
+            "return",
+        ]
+        .iter()
+        .any(|v| h.contains(v))
         || h.contains(" if ")
         || h.contains("should")
         || h.contains("first row")
@@ -97,7 +142,10 @@ fn sql(h: &str, query: &str) -> Option<String> {
         if rows.len() > 1 && !re!(r"(?i)\border\s+by\b").is_match(query) {
             return None;
         }
-        if h.contains("numbers") && !rows.iter().all(Value::is_number) {
+        if h.contains("numbers") && !rows.iter().all(Value::is_number)
+            || h.contains("integers") && !rows.iter().all(|v| v.is_i64() || v.is_u64())
+            || h.contains("strings") && !rows.iter().all(Value::is_string)
+        {
             return None;
         }
         return Some(result.to_string());
@@ -134,8 +182,14 @@ fn javascript(header: &str, h: &str, code: &str) -> Option<String> {
     }
     let target = re!(r"(?i)\b(?:final\s+)?value of\s+`?([a-z_$][a-z0-9_$]*)`?\s+(?:as|in)\b");
     let mut src = code.to_owned();
+    let declared = re!(r"\b(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=")
+        .captures_iter(code)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
+        .collect::<Vec<_>>();
     if let Some(c) = target.captures(header) {
         src.push_str(&format!("\n;{}", &c[1]));
+    } else if let Some(name) = asked(header, &declared) {
+        src.push_str(&format!("\n;{name}"));
     } else if h.contains("left after") && h.contains("array") {
         // Implicit target is unambiguous only with one mutable array.
         let mut vars =
