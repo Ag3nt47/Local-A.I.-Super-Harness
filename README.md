@@ -6,7 +6,7 @@
 
 SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming chat proxy for local models. It handles exact work on the CPU, chooses one compact skill for open-ended tasks and can search your code or notes in memory. A standard chat request makes **zero or one** upstream calls. No planner model, vector database, paid API or GPU is required.
 
-[Capabilities, frameworks and tools (.txt)](CAPABILITIES.txt) · [Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
+[AI contributor requirements](llms.txt) · [Capabilities, frameworks and tools (.txt)](CAPABILITIES.txt) · [Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
 
 ## Measured on a half-billion-parameter model
 

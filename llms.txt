@@ -1,0 +1,31 @@
+# SwitchBlade
+
+> Stay on the current level until every question passes. For the current mixed workload, require 100/100 correct and at least 50% less end-to-end processing time than the preceding build. Count every model fallback.
+
+## Requirements for every update
+
+- Aim for 50% more correct answers and 50% less total elapsed time on identical tasks, hardware, model and inference settings. Report both metrics separately. Above two-thirds accuracy, aim to halve remaining errors. At 100%, preserve every pass. Report raw counts when relative gain is undefined.
+- Keep the frozen mixed set at 100/100, the paired Python sample at 100/100 and the full Python development set at 800/800 before attempting a harder level. The sample overlaps the 800. These workloads cover 900 distinct tasks.
+- Inspect failure logs and timings first. Distinguish routing misses, wrong calculations, incomplete generation, formatting errors and transport failures. Build reusable tools. Test changed inputs, alternative wording, edge cases and ambiguous requests.
+- Never key production behavior to benchmark IDs, reference answers, particular stories or test files. Keep prompts and graders fixed. Preserve previous evidence. Label seen-task retests as development results.
+- Compare actual replies from both binaries. Include gains, regressions, median, p95, local coverage and wrong direct answers. A successful HTTP response alone earns no credit.
+- Run the checks below. Hold advancement on missing, stale or failing evidence. Keep the built-in Consilium engine aligned with the standalone source. Passing tests does not authorize a release.
+
+## Where to start
+
+- [Evaluation procedure and targets](evals/UPDATES.md)
+- [Current mixed workload and diagnosis](evals/gauntlet/README.md)
+- [Python evaluation and limitations](evals/crux/README.md)
+- [Evidence manifest](evals/update.json)
+- [Capabilities and constraints](CAPABILITIES.txt)
+- [Setup and usage](README.md)
+
+## Local checks
+
+- `cargo test --locked`
+- `cargo clippy --locked --all-targets -- -D warnings`
+- `python3 -B -m unittest discover -s evals`
+- `python3 -B evals/scorecard.py` regrades saved comparisons.
+- `python3 -B evals/advance.py` checks readiness. A failed check keeps this level open.
+
+Keep local inference lightweight. Preserve the zero-or-one upstream call budget. Never run untrusted code on the host. Keep normal telemetry free of prompts and replies. Benchmark exports contain the test replies.
