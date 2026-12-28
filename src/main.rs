@@ -88,11 +88,13 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     if matches!(args.command, Command::Licenses) {
         println!(
-            "{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}\n{}",
             include_str!("../LICENSE"),
             include_str!("../python-vm/MONTY-LICENSE"),
             include_str!("../python-vm/PYTHON-NOTICE"),
-            include_str!("../python-vm/PYTHON-LICENSE")
+            include_str!("../python-vm/PYTHON-LICENSE"),
+            include_str!("../code-vm/QUICKJS-LICENSE"),
+            include_str!("../code-vm/SQLITE-NOTICE")
         );
         return Ok(());
     }
