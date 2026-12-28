@@ -126,8 +126,9 @@ print(sum(x*x for x in range(8)))
 
   The guest uses Monty's Python subset inside Wasmi. No host Python install,
   filesystem, network, shell, environment, real clock or package installation.
-  The guest has fresh memory per request and shares only its compiled module.
-  One active guest per process. Source prompts up to 4096 bytes, 24 MiB
+  Every request starts from the same guest memory and shares only the
+  compiled module. The server keeps instances prepared and restores that
+  memory in full after each request. One question uses the guests at a time. Source prompts up to 4096 bytes, 24 MiB
   linear memory, 1024 output bytes and up to six 25-million fuel slices.
   Release builds stop refilling after 80 ms. A running slice can finish later.
   Supported traces include JSON arrays and objects from named variables,
@@ -143,7 +144,7 @@ print(sum(x*x for x in range(8)))
   format on the first line, with the code below it. Additional routes cover
   JavaScript expressions and scalar console logs, Promise microtasks and
   single-column, read-only SQLite queries over inline data. Each uses a
-  fresh Wasmi instance with the same limits. No Node APIs, timers, external
+  new Wasmi instance with the same limits. No Node APIs, timers, external
   database connections, file opens or loadable extensions. The JavaScript
   guest drains up to 256 pending jobs. See code-vm/ and lash licenses.
 

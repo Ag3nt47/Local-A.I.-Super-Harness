@@ -16,6 +16,6 @@ ruff_python_parser = "=0.0.21"
 ruff_text_size = "=0.0.21"
 
 [profile.release]
-opt-level = "s"
+opt-level = 3
 strip = true
 panic = "abort"

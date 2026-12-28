@@ -5,7 +5,7 @@ SwitchBlade embeds two WebAssembly modules. Users and ordinary Cargo builds need
 - [QuickJS 2025-09-13-2](QUICKJS-LICENSE) evaluates short, self-contained expressions and scalar console output. The wrapper drains at most 256 pending jobs. There are no OS modules, timers, wall clock or JavaScript randomness.
 - [SQLite 3.51.2](SQLITE-NOTICE) uses a private in-memory database. The wrapper permits a single read-only query with one result column and selected functions. Its virtual filesystem denies opens. Loadable extensions are disabled.
 
-[The Rust host](../src/vm.rs) shares compiled modules and gives each evaluation a fresh instance, limited memory, output and fuel. No host WASI runtime is linked. These wrappers implement only the output conventions in [the router](../src/programs.rs). Candidate repairs can be tested on small generated examples. A unique match on those examples is still a heuristic.
+[The Rust host](../src/vm.rs) shares compiled modules and gives each evaluation a new instance, limited memory, output and fuel. The server builds the next instance ahead of time on a helper thread. No host WASI runtime is linked. These wrappers implement only the output conventions in [the router](../src/programs.rs). Candidate repairs can be tested on small generated examples. A unique match on those examples is still a heuristic.
 
 ## Rebuild
 

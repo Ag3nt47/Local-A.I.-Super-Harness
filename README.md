@@ -72,7 +72,7 @@ The calculator uses checked rational arithmetic with parentheses, percentages, d
 
 ## Local tools in 0.3
 
-**Trace more Python.** The fast Rust expression parser still handles simple traces. Harder output and return-value questions can now use [an isolated Python interpreter](python-vm/README.md). The first use loads a WebAssembly module. Later questions reuse the compiled module with fresh memory. The guest has no host filesystem, network, environment or shell access. It can run one snippet at a time, with 24 MiB of guest memory and a fixed work budget. The interpreter supports a subset of Python.
+**Trace more Python.** The fast Rust expression parser still handles simple traces. Harder output and return-value questions can now use [an isolated Python interpreter](python-vm/README.md). The server prepares the WebAssembly module at start-up. Every question starts from the same guest memory and sees nothing from earlier ones. The guest has no host filesystem, network, environment or shell access. It can run one snippet at a time, with 24 MiB of guest memory and a fixed work budget. The interpreter supports a subset of Python.
 
 Paste this prompt into a connected client. The answer is `{2: 4, 3: 9}`.
 

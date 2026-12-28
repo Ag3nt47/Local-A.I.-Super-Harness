@@ -580,6 +580,54 @@ mod tests {
         }
     }
 
+    /// Mutability flags from the global section of a module that defines
+    /// every global with a constant.
+    fn globals(module: &[u8]) -> Vec<bool> {
+        fn number(bytes: &[u8], at: &mut usize) -> usize {
+            let (mut value, mut shift) = (0, 0);
+            loop {
+                let byte = bytes[*at];
+                *at += 1;
+                value |= usize::from(byte & 0x7f) << shift;
+                shift += 7;
+                if byte < 0x80 {
+                    return value;
+                }
+            }
+        }
+        let mut at = 8;
+        while at < module.len() {
+            let id = module[at];
+            at += 1;
+            let size = number(module, &mut at);
+            if id != 6 {
+                at += size;
+                continue;
+            }
+            return (0..number(module, &mut at))
+                .map(|_| {
+                    let mutable = module[at + 1] == 1;
+                    // Value type, flag and an `i32.const` or `i64.const`.
+                    assert!(matches!(module[at + 2], 0x41 | 0x42));
+                    at += 3;
+                    number(module, &mut at);
+                    assert_eq!(module[at], 0x0b);
+                    at += 1;
+                    mutable
+                })
+                .collect();
+        }
+        Vec::new()
+    }
+
+    #[test]
+    fn memory_is_the_only_state_a_question_can_change() {
+        // Restoring the image is sound only while the stack pointer is the
+        // one mutable global. Rebuilding the guest must not change that.
+        let mutable = globals(include_bytes!("python.wasm"));
+        assert_eq!(mutable.iter().filter(|m| **m).count(), 1, "{mutable:?}");
+    }
+
     #[test]
     fn only_a_clean_instance_of_the_same_size_is_restored() {
         let guest = python();
