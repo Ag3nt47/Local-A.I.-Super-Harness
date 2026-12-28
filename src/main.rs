@@ -47,6 +47,9 @@ enum Command {
     Ask {
         #[arg(long, env = "LASH_MODEL", default_value = "local")]
         model: String,
+        /// Print the x-lash-id request ID to stderr for use with lash rate
+        #[arg(long)]
+        show_id: bool,
         task: String,
     },
     /// Print a candidate file after validating model edits. Never writes or runs code.
@@ -66,7 +69,13 @@ enum Command {
     },
     /// Show routing, retrieval, and added text without contacting a model
     Inspect { task: String },
-    /// Summarize local timings and failure stages
+    /// Rate a successful request in the local log. The latest rating wins.
+    Rate {
+        request_id: String,
+        #[arg(value_parser = metrics::OUTCOMES)]
+        outcome: String,
+    },
+    /// Summarize local timings, failure stages and optional quality ratings
     Stats,
     /// Measure the warm router without inference
     Bench,
@@ -84,6 +93,21 @@ async fn main() -> Result<()> {
             "{}",
             metrics::stats(&log.ok_or("Set --log to a metrics file")?)?
         );
+        return Ok(());
+    }
+    if let Command::Rate {
+        request_id,
+        outcome,
+    } = &args.command
+    {
+        if args.no_log {
+            return Err("Cannot record feedback with --no-log".into());
+        }
+        metrics::rate(
+            &log.ok_or("Set --log to a metrics file")?,
+            request_id,
+            outcome,
+        )?;
         return Ok(());
     }
     if matches!(args.command, Command::Bench) {
@@ -147,8 +171,12 @@ async fn main() -> Result<()> {
                 )?
             );
         }
-        Command::Ask { model, task } => {
-            println!("{}", ask(&state, &model, &task).await?);
+        Command::Ask {
+            model,
+            task,
+            show_id,
+        } => {
+            println!("{}", ask(&state, &model, &task, show_id).await?);
         }
         Command::Patch {
             file,
@@ -166,11 +194,11 @@ async fn main() -> Result<()> {
             // This has its own strict output shape. Never prepend a second skill.
             state.lean = true;
             let prompt = patch::prompt(&task, &source);
-            let mut candidate = patch::apply(&source, &ask(&state, &model, &prompt).await?);
+            let mut candidate = patch::apply(&source, &ask(&state, &model, &prompt, false).await?);
             if retry {
                 if let Err(error) = &candidate {
                     let next = format!("Previous edit rejected: {error}\n{prompt}");
-                    candidate = patch::apply(&source, &ask(&state, &model, &next).await?);
+                    candidate = patch::apply(&source, &ask(&state, &model, &next, false).await?);
                 }
             }
             print!("{}", candidate?);
@@ -195,11 +223,20 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn ask(state: &proxy::Server, model: &str, task: &str) -> Result<String> {
+async fn ask(state: &proxy::Server, model: &str, task: &str, show_id: bool) -> Result<String> {
     let body = json!({"model":model,"messages":[{"role":"user","content":task}],"stream":false});
-    let response = state.respond(Some(body)).await;
-    let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), 8 * 1024 * 1024).await?;
+    let (response, body) = state.respond(Some(body)).await.into_parts();
+    let status = response.status;
+    let bytes = axum::body::to_bytes(body, 8 * 1024 * 1024).await?;
+    if show_id {
+        if let Some(id) = response
+            .headers
+            .get("x-lash-id")
+            .and_then(|v| v.to_str().ok())
+        {
+            eprintln!("x-lash-id: {id}");
+        }
+    }
     let data: serde_json::Value = serde_json::from_slice(&bytes)?;
     if !status.is_success() {
         return Err(format!("{status}: {}", data["error"]["message"]).into());

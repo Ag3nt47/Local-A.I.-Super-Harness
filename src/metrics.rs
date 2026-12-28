@@ -14,6 +14,7 @@ static PREFIX: LazyLock<u64> = LazyLock::new(|| RandomState::new().hash_one(std:
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 static WRITER: Mutex<()> = Mutex::new(());
 const LIMIT: u64 = 1024 * 1024;
+pub const OUTCOMES: [&str; 4] = ["correct", "wrong", "format", "incomplete"];
 
 pub struct Trace {
     pub id: String,
@@ -124,10 +125,18 @@ fn size(path: &Path) -> io::Result<Option<u64>> {
 
 fn append(path: &Path, line: &str) -> io::Result<()> {
     let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    append_locked(path, line)
+}
+
+fn rotates(path: &Path, line: &str) -> io::Result<bool> {
+    Ok(size(path)?.is_some_and(|n| n > LIMIT - line.len() as u64))
+}
+
+fn append_locked(path: &Path, line: &str) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    if size(path)?.is_some_and(|n| n > LIMIT - line.len() as u64) {
+    if rotates(path, line)? {
         let old = previous(path);
         size(&old)?;
         fs::rename(path, old)?;
@@ -142,6 +151,84 @@ fn append(path: &Path, line: &str) -> io::Result<()> {
     open.open(path)?.write_all(line.as_bytes())
 }
 
+fn read_rows(path: &Path, mut visit: impl FnMut(&Value)) -> io::Result<()> {
+    if size(path)?.is_none() {
+        return Ok(());
+    }
+    let mut data = Vec::new();
+    fs::File::open(path)?.take(LIMIT).read_to_end(&mut data)?;
+    for line in data.split(|c| *c == b'\n') {
+        if line.len() <= 1024 {
+            if let Ok(row) = serde_json::from_slice(line) {
+                visit(&row);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn outcome(name: &str) -> Option<&'static str> {
+    OUTCOMES.into_iter().find(|&allowed| allowed == name)
+}
+
+struct Request<'a> {
+    route: &'a str,
+    elapsed: u64,
+    status: u64,
+    rateable_id: Option<&'a str>,
+}
+
+fn request(row: &Value) -> Option<Request<'_>> {
+    if row.get("outcome").is_some() {
+        return None;
+    }
+    let route = row["route"].as_str()?;
+    let elapsed = row["total_ms"].as_u64()?;
+    let status = row["status"].as_u64()?;
+    let rateable_id = row["id"]
+        .as_str()
+        .filter(|id| valid_id(id) && (200..300).contains(&status) && label(route) == route);
+    Some(Request {
+        route: label(route),
+        elapsed,
+        status,
+        rateable_id,
+    })
+}
+
+pub fn rate(path: &Path, id: &str, name: &str) -> io::Result<()> {
+    if !valid_id(id) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Expected a 32-digit lowercase hexadecimal request ID",
+        ));
+    }
+    let name = outcome(name)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Unknown outcome"))?;
+    let line = format!("{}\n", json!({"id": id, "outcome": name}));
+    let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    let mut found = false;
+    let mut check = |row: &Value| {
+        found |= request(row).and_then(|r| r.rateable_id) == Some(id);
+    };
+    // A rotation would evict the previous file, leaving its ratings orphaned.
+    if !rotates(path, &line)? {
+        read_rows(&previous(path), &mut check)?;
+    }
+    read_rows(path, check)?;
+    if !found {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "No retained successful request with that ID",
+        ));
+    }
+    append_locked(path, &line)
+}
+
 #[derive(Default)]
 struct Summary {
     total: Vec<u64>,
@@ -149,6 +236,7 @@ struct Summary {
     first: Vec<u64>,
     failures: usize,
     added: u64,
+    outcomes: BTreeMap<&'static str, usize>,
 }
 
 impl Summary {
@@ -167,9 +255,18 @@ impl Summary {
     }
 
     fn report(&mut self, name: &str) -> String {
-        format!("{name}  requests={}  failed={}  added_chars={}  routing_us={}  first_byte_ms={}  total_ms={}\n",
+        let mut text = format!("{name}  requests={}  failed={}  added_chars={}  routing_us={}  first_byte_ms={}  total_ms={}  rated={}",
             self.total.len(), self.failures, self.added,
-            percentiles(&mut self.routing), percentiles(&mut self.first), percentiles(&mut self.total))
+            percentiles(&mut self.routing), percentiles(&mut self.first), percentiles(&mut self.total),
+            self.outcomes.values().sum::<usize>());
+        for name in OUTCOMES {
+            text.push_str(&format!(
+                "  {name}={}",
+                self.outcomes.get(name).unwrap_or(&0)
+            ));
+        }
+        text.push('\n');
+        text
     }
 }
 
@@ -183,37 +280,56 @@ fn percentiles(values: &mut [u64]) -> String {
     format!("{}/{}", at(50), at(95))
 }
 
+struct SuccessfulRequest {
+    route: String,
+    latest: Option<(usize, &'static str)>,
+}
+
+fn rating(row: &Value) -> Option<(&str, &'static str)> {
+    if row.as_object()?.len() != 2 {
+        return None;
+    }
+    Some((row["id"].as_str()?, outcome(row["outcome"].as_str()?)?))
+}
+
 pub fn stats(path: &Path) -> io::Result<String> {
     let mut total = Summary::default();
     let mut by_route = BTreeMap::<String, Summary>::new();
     let mut recent = VecDeque::new();
+    let mut successful = BTreeMap::<String, SuccessfulRequest>::new();
+    let mut position = 0;
     for name in [previous(path), path.to_owned()] {
-        if size(&name)?.is_none() {
-            continue;
-        }
-        let mut data = Vec::new();
-        fs::File::open(&name)?.take(LIMIT).read_to_end(&mut data)?;
-        for line in data.split(|c| *c == b'\n') {
-            if line.len() > 1024 {
-                continue;
-            }
-            let Ok(row) = serde_json::from_slice::<Value>(line) else {
-                continue;
+        read_rows(&name, |row| {
+            let Some(Request {
+                route,
+                elapsed,
+                status,
+                rateable_id,
+            }) = request(row)
+            else {
+                if let Some((id, name)) = rating(row) {
+                    if let Some(entry) = successful.get_mut(id) {
+                        position += 1;
+                        entry.latest = Some((position, name));
+                    }
+                }
+                return;
             };
-            let (Some(route), Some(elapsed), Some(status)) = (
-                row["route"].as_str(),
-                row["total_ms"].as_u64(),
-                row["status"].as_u64(),
-            ) else {
-                continue;
-            };
-            let route = label(route);
             let failed = !(200..300).contains(&status);
-            total.push(&row, elapsed, failed);
+            total.push(row, elapsed, failed);
             by_route
                 .entry(route.to_owned())
                 .or_default()
-                .push(&row, elapsed, failed);
+                .push(row, elapsed, failed);
+            if let Some(id) = rateable_id {
+                successful.insert(
+                    id.to_owned(),
+                    SuccessfulRequest {
+                        route: route.to_owned(),
+                        latest: None,
+                    },
+                );
+            }
             if failed {
                 let id = label(row["id"].as_str().unwrap_or_default());
                 let stage = label(row["stage"].as_str().unwrap_or_default());
@@ -229,10 +345,26 @@ pub fn stats(path: &Path) -> io::Result<String> {
                     "{id}  {route}  status={status}  stage={stage}{loc}\n"
                 ));
             }
-        }
+        })?;
     }
     if total.total.is_empty() {
         return Ok("No completed or dropped requests recorded.\n".into());
+    }
+    let mut misses = Vec::new();
+    for (id, SuccessfulRequest { route, latest }) in successful {
+        let Some((position, name)) = latest else {
+            continue;
+        };
+        *total.outcomes.entry(name).or_default() += 1;
+        *by_route
+            .get_mut(&route)
+            .unwrap()
+            .outcomes
+            .entry(name)
+            .or_default() += 1;
+        if name != "correct" {
+            misses.push((position, id, route, name));
+        }
     }
     let mut text = String::from("Timings show p50/p95. Missing observations are excluded.\n");
     text.push_str(&total.report("All"));
@@ -245,6 +377,13 @@ pub fn stats(path: &Path) -> io::Result<String> {
             text.push_str(&row);
         }
     }
+    if !misses.is_empty() {
+        text.push_str("Recent quality misses (newest first)\n");
+        misses.sort_unstable_by_key(|m| std::cmp::Reverse(m.0));
+        for (_, id, route, name) in misses.into_iter().take(5) {
+            text.push_str(&format!("{id}  {route}  outcome={name}\n"));
+        }
+    }
     Ok(text)
 }
 
@@ -254,6 +393,126 @@ mod tests {
 
     fn test_path() -> PathBuf {
         std::env::temp_dir().join(format!("lash-{}.jsonl", Trace::new(None).id))
+    }
+
+    fn record(path: &Path, route: &'static str, status: u16) -> String {
+        let mut trace = Trace::new(Some(path.to_owned()));
+        trace.routed(route, None, 0);
+        trace.finish(status, if status == 200 { "done" } else { "upstream" });
+        trace.id.clone()
+    }
+
+    #[test]
+    fn rating_requires_a_successful_request_and_fixed_labels() {
+        let path = test_path();
+        let unknown = Trace::new(None).id.clone();
+        assert!(rate(&path, &unknown, "correct").is_err());
+        assert!(!path.exists());
+        let ok = record(&path, "math", 200);
+        let failed = record(&path, "math", 502);
+        let dropped = Trace::new(Some(path.clone())).id.clone();
+        let before = fs::read(&path).unwrap();
+        for id in [
+            &unknown,
+            &failed,
+            &dropped,
+            &"A".repeat(32),
+            &"z".repeat(32),
+            &"a".repeat(33),
+        ] {
+            assert!(rate(&path, id, "wrong").is_err());
+        }
+        assert!(rate(&path, &ok[..31], "wrong").is_err());
+        assert!(rate(&path, &ok, "wrong\nprivate text").is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        rate(&path, &ok, "correct").unwrap();
+        let after = fs::read(&path).unwrap();
+        assert!(after.starts_with(&before));
+        let row: Value = serde_json::from_slice(&after[before.len()..]).unwrap();
+        assert_eq!(row, json!({"id": ok, "outcome": "correct"}));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn latest_ratings_are_distinct_from_request_failures_and_timings() {
+        let path = test_path();
+        let a = record(&path, "math", 200);
+        let b = record(&path, "math", 200);
+        let c = record(&path, "code", 200);
+        let d = record(&path, "code", 200);
+        let failed = record(&path, "code", 502);
+        let before = stats(&path).unwrap();
+        rate(&path, &a, "wrong").unwrap();
+        rate(&path, &b, "format").unwrap();
+        rate(&path, &c, "incomplete").unwrap();
+        rate(&path, &d, "wrong").unwrap();
+        rate(&path, &a, "correct").unwrap();
+        rate(&path, &b, "format").unwrap();
+        for row in [
+            json!({"id":failed,"outcome":"wrong"}),
+            json!({"id":Trace::new(None).id.clone(),"outcome":"wrong"}),
+            json!({"id":a,"outcome":"private text"}),
+            json!({"id":a,"outcome":"wrong","route":"code","total_ms":999,"status":200}),
+        ] {
+            append(&path, &format!("{row}\n")).unwrap();
+        }
+        let report = stats(&path).unwrap();
+        for line in before.lines().filter(|s| s.contains("requests=")) {
+            assert!(report.contains(line.split_once("  rated=").unwrap().0));
+        }
+        for (route, counts) in [
+            ("All", "rated=4  correct=1  wrong=1  format=1  incomplete=1"),
+            (
+                "math",
+                "rated=2  correct=1  wrong=0  format=1  incomplete=0",
+            ),
+            (
+                "code",
+                "rated=2  correct=0  wrong=1  format=0  incomplete=1",
+            ),
+        ] {
+            assert!(report
+                .lines()
+                .any(|line| line.starts_with(route) && line.ends_with(counts)));
+        }
+        assert!(report.contains(&format!("{failed}  code  status=502  stage=upstream\n")));
+        assert!(report.ends_with(&format!(
+            "Recent quality misses (newest first)\n{b}  math  outcome=format\n{d}  code  outcome=wrong\n{c}  code  outcome=incomplete\n"
+        )));
+        assert!(!report.contains("private text"));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rating_survives_rotation_only_while_the_request_is_retained() {
+        let path = test_path();
+        let id = record(&path, "code", 200);
+        rate(&path, &id, "wrong").unwrap();
+        let fill = || {
+            OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_len(LIMIT)
+                .unwrap()
+        };
+        fill();
+        rate(&path, &id, "correct").unwrap();
+        assert!(stats(&path).unwrap().contains("rated=1  correct=1"));
+        fill();
+        assert!(rate(&path, &id, "wrong").is_err());
+        record(&path, "math", 200);
+        assert!(rate(&path, &id, "wrong").is_err());
+        let report = stats(&path).unwrap();
+        assert!(report.contains("rated=0  correct=0"));
+        assert!(!report.contains("Recent quality misses"));
+        fs::remove_file(previous(&path)).unwrap();
+        fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -314,12 +573,18 @@ mod tests {
     fn skips_redirected_logs() {
         let path = test_path();
         let linked = test_path();
-        fs::write(&path, "untouched").unwrap();
+        let id = record(&path, "code", 200);
+        let before = fs::read(&path).unwrap();
         std::os::unix::fs::symlink(&path, &linked).unwrap();
         drop(Trace::new(Some(linked.clone())));
-        assert_eq!(fs::read_to_string(&path).unwrap(), "untouched");
+        assert!(rate(&linked, &id, "correct").is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
         assert!(stats(&linked).is_err());
         fs::remove_file(linked).unwrap();
+        std::os::unix::fs::symlink(&path, previous(&path)).unwrap();
+        assert!(rate(&path, &id, "correct").is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        fs::remove_file(previous(&path)).unwrap();
         fs::remove_file(path).unwrap();
     }
 }
