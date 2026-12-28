@@ -1,0 +1,19 @@
+[package]
+name = "lash"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Local A.I. Super Harness for small chat models"
+license = "MIT"
+repository = "https://github.com/Ag3nt47/Local-A.I.-Super-Harness"
+
+[dependencies]
+axum = "0.8"
+futures-util = "0.3"
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+
+[profile.release]
+strip = true

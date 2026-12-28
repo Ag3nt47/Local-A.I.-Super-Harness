@@ -1,0 +1,214 @@
+mod metrics;
+mod patch;
+mod proxy;
+
+use clap::{Parser, Subcommand};
+use lash::{harness, retrieval::Index};
+use serde_json::json;
+use std::{env, path::PathBuf, sync::Arc, time::Instant};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Local A.I. Super Harness • offline routing for small models"
+)]
+struct Args {
+    #[command(subcommand)]
+    command: Command,
+    /// Local OpenAI-compatible server including /v1
+    #[arg(
+        long,
+        global = true,
+        env = "LASH_BASE",
+        default_value = "http://127.0.0.1:11434/v1"
+    )]
+    base: String,
+    /// Index a trusted project or knowledge directory in memory
+    #[arg(long, global = true)]
+    project: Option<PathBuf>,
+    /// Limit retrieved text per turn. Zero disables retrieval
+    #[arg(long, global = true, default_value_t = 720)]
+    context_chars: usize,
+    /// Optional trusted JSON object mapping a route to a short custom skill
+    #[arg(long, global = true)]
+    skills: Option<PathBuf>,
+    /// Privacy-preserving timing log
+    #[arg(long, global = true, env = "LASH_LOG")]
+    log: Option<PathBuf>,
+    #[arg(long, global = true)]
+    no_log: bool,
+    /// Disable skill hints and retrieval, keep exact shortcuts
+    #[arg(long, global = true)]
+    lean: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Ask a local model or solve a supported task without a model
+    Ask {
+        #[arg(long, env = "LASH_MODEL", default_value = "local")]
+        model: String,
+        task: String,
+    },
+    /// Print a candidate file after validating model edits. Never writes or runs code.
+    Patch {
+        #[arg(long, env = "LASH_MODEL", default_value = "local")]
+        model: String,
+        /// Allow one correction on an invalid edit
+        #[arg(long)]
+        retry: bool,
+        file: PathBuf,
+        task: String,
+    },
+    /// Serve the OpenAI chat API on 127.0.0.1
+    Serve {
+        #[arg(long, default_value_t = 17982)]
+        port: u16,
+    },
+    /// Show routing, retrieval, and added text without contacting a model
+    Inspect { task: String },
+    /// Summarize local timings and failure stages
+    Stats,
+    /// Measure the warm router without inference
+    Bench,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+    let log = args.log.or_else(|| {
+        env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(|home| PathBuf::from(home).join(".lash").join("metrics.jsonl"))
+    });
+    if matches!(args.command, Command::Stats) {
+        println!(
+            "{}",
+            metrics::stats(&log.ok_or("Set --log to a metrics file")?)?
+        );
+        return Ok(());
+    }
+    if matches!(args.command, Command::Bench) {
+        for task in [
+            "Hello",
+            "What is 17 * 123?",
+            "Fix src/cache.rs:43:11",
+            "Summarize this brief",
+        ] {
+            let mut times = Vec::new();
+            for _ in 0..10000 {
+                let start = Instant::now();
+                std::hint::black_box(harness::plan(std::hint::black_box(task)));
+                times.push(start.elapsed().as_nanos());
+            }
+            times.sort_unstable();
+            println!(
+                "{}  p50 {} ns  p95 {} ns",
+                harness::plan(task).route,
+                times[5000],
+                times[9500]
+            );
+        }
+        return Ok(());
+    }
+    let token = env::var("LASH_TOKEN").ok().filter(|s| !s.trim().is_empty());
+    let personal = args.project.is_some() || args.skills.is_some();
+    if personal && matches!(args.command, Command::Serve { .. }) && token.is_none() {
+        return Err("Set LASH_TOKEN before serving private project data or custom skills".into());
+    }
+    let index = args
+        .project
+        .as_deref()
+        .filter(|_| !args.lean && args.context_chars > 0)
+        .map(Index::build)
+        .transpose()?;
+    if let Some(i) = &index {
+        eprintln!("Indexed {} files in memory.", i.len());
+    }
+    let mut state = proxy::Server::new(&args.base, token, log.filter(|_| !args.no_log))?;
+    state.index = index;
+    state.budget = args.context_chars.min(8192);
+    state.lean = args.lean;
+    if let Some(path) = args.skills {
+        if path.metadata()?.len() > 65536 {
+            return Err("Skills file exceeds 64 KiB".into());
+        }
+        state.skills = serde_json::from_reader(std::fs::File::open(path)?)?;
+        if state.skills.values().any(|s| s.chars().count() > 320) {
+            return Err("Each skill must fit 320 characters".into());
+        }
+    }
+    match args.command {
+        Command::Inspect { task } => {
+            let mut body = json!({"messages":[{"role":"user","content":task}]});
+            let p = state.prepare(&mut body);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &json!({"route":p.route,"direct":p.answer,"added":p.hint,"location":p.location})
+                )?
+            );
+        }
+        Command::Ask { model, task } => {
+            println!("{}", ask(&state, &model, &task).await?);
+        }
+        Command::Patch {
+            file,
+            task,
+            retry,
+            model,
+        } => {
+            if !file.is_file() || file.metadata()?.len() > 65536 {
+                return Err("Choose a source file of at most 64 KiB".into());
+            }
+            let source = std::fs::read_to_string(&file)?;
+            if source.contains('\0') {
+                return Err("Expected UTF-8 source text".into());
+            }
+            // This has its own strict output shape. Never prepend a second skill.
+            state.lean = true;
+            let prompt = patch::prompt(&task, &source);
+            let mut candidate = patch::apply(&source, &ask(&state, &model, &prompt).await?);
+            if retry {
+                if let Err(error) = &candidate {
+                    let next = format!("Previous edit rejected: {error}\n{prompt}");
+                    candidate = patch::apply(&source, &ask(&state, &model, &next).await?);
+                }
+            }
+            print!("{}", candidate?);
+        }
+        Command::Serve { port } => {
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+            if listener.local_addr()?.port() == state.port {
+                return Err("Choose a port different from the upstream server".into());
+            }
+            eprintln!(
+                "Super Harness listening on http://{}/v1",
+                listener.local_addr()?
+            );
+            axum::serve(listener, proxy::router(Arc::new(state)))
+                .with_graceful_shutdown(async {
+                    let _ = tokio::signal::ctrl_c().await;
+                })
+                .await?;
+        }
+        _ => unreachable!(),
+    }
+    Ok(())
+}
+
+async fn ask(state: &proxy::Server, model: &str, task: &str) -> Result<String> {
+    let body = json!({"model":model,"messages":[{"role":"user","content":task}],"stream":false});
+    let response = state.respond(Some(body)).await;
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 8 * 1024 * 1024).await?;
+    let data: serde_json::Value = serde_json::from_slice(&bytes)?;
+    if !status.is_success() {
+        return Err(format!("{status}: {}", data["error"]["message"]).into());
+    }
+    Ok(data["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or("Expected a text completion")?
+        .to_owned())
+}
