@@ -32,6 +32,21 @@ class EvaluationTest(unittest.TestCase):
             for slot in zip(*ranks.values()):
                 self.assertLessEqual(max(slot.count(p) for p in paths) - min(slot.count(p) for p in paths), 2)
 
+    def test_inventory_reference_matches_printed_separator(self):
+        # Independent multiset calculation. Never execute the benchmark source.
+        cases = compare.read_suite(compare.HERE / "gauntlet")
+        task = next(c for c in cases if c["id"] == "code-h09")
+        remaining = collections.Counter("aabcc")
+        accepted = []
+        for order in ("ab", "ba", "ca", "aa", "cc"):
+            demand = collections.Counter(order)
+            if not demand - remaining:
+                remaining -= demand
+                accepted.append(order)
+        self.assertIn("print(','.join(picked))", task["prompt"])
+        self.assertEqual(task["expect"], ",".join(accepted))
+        self.assertFalse(compare.score(task, ", ".join(accepted)))
+
     def test_expected_formats(self):
         for kind, expected, good, bad in [
             ("text", "MiXeD spaces", "\n mixed    spaces.", "Here are mixed spaces"),

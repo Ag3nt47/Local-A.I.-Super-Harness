@@ -12,6 +12,19 @@ SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming cha
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
+### 0.3 candidate · on hold
+
+**SwitchBlade stays at this level until every current task passes.** The [release check](evals/UPDATES.md#release-readiness) covers 900 distinct questions and counts answers forwarded to the model. A new standalone tag with this workflow needs matching source revisions and complete, passing evidence. Every update also tracks 50% more correct answers and 50% less total time, with a separate target for near-perfect scores.
+
+| Development workload | First measurement | Retest | Result |
+|---|---:|---:|---|
+| [Multi-step coding, reasoning and general tasks](evals/gauntlet/README.md) | 2/100 | 16/100 | 84 misses remain |
+| [Python return values on CRUXEval-O](evals/crux/README.md) | 777/800 | 800/800 | All 800 computed locally |
+
+On the mixed retest, 0.2.0 took 160.840 seconds and the candidate took 110.412 seconds, down 31.4%. All 15 local answers passed. The model passed 1 of the other 85. We [corrected one reference](evals/gauntlet/README.md#answer-key-correction) after verifying the program's literal output. This retest includes that point.
+
+The Python interpreter finished the full set in 2.546 seconds. Its custom output-prediction score measures running supplied code. It does not establish general reasoning ability, coding-agent performance or leaderboard parity. These are development retests on one shared Linux CPU. See the [update scorecard](evals/UPDATES.md) for the paired comparisons.
+
 ## Start here
 
 If your copy of Consilium has **SwitchBlade** in the Council, the shared routing engine is already installed. It updates with the desktop app. For another client, use the [standalone installer](INSTALL.md) for Windows x64, Intel or Apple Silicon Mac, or x64/ARM64 Linux. Use the Intel build for pre-Apple Silicon Macs.

@@ -25,3 +25,28 @@ python3 evals/viewer.py evals/gauntlet/initial-run.jsonl --suite gauntlet --outp
 ### Answer-key correction
 
 The original reference for `code-h09` included an extra space after the comma. The program literally calls `','.join(picked)`. With the supplied inventory it accepts `ab` and `ca` and prints `ab,ca`. We verified the result independently with a Python multiset calculation. We corrected that one reference before the diagnostic retest and updated the suite fingerprint. All 100 prompts, the checker, and the original run file are unchanged. Replaying both paths of the original run still gives 2/100 each. [The original key](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/blob/e867c529d04923f932562527968b399756752848/evals/gauntlet/code.json) remains available. Under that key the diagnostic candidate loses one point for printing the literal output.
+
+## Current-level diagnostic retest
+
+**16/100** in 110.412 seconds with the [revised engine](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/2c0db379f55784261a79ccfd6777fdaee78d7666). This rerun used the same model settings, prompts, grading rules and paired schedule. The corrected reference above affects one of those sixteen points. The old reference would give 15/100. Both versions used the corrected reference on this run.
+
+| Work | 0.2.0 | 0.3 candidate | Total time change |
+|---|---:|---:|---:|
+| Coding | 1/40 | 8/40 | −29.2% |
+| Reasoning | 1/40 | 6/40 | −44.0% |
+| General | 0/20 | 2/20 | −8.0% |
+| All | 2/100 | 16/100 | −31.4% |
+
+Across 100 requests, elapsed time fell from 160.840 s to 110.412 s. Median latency fell from 1.405 s to 1.023 s and p95 from 2.969 s to 2.673 s. The previous version passed two questions. A relative gain of 700% from such a low baseline still leaves **84 wrong answers**. Correctness exceeded the 50% improvement target. Time missed the 50% reduction target. Median latency on general tasks rose 3.1%. The candidate gained 14 answers and lost none.
+
+- The interpreter handled seven Python questions. Quantity tools handled six reasoning questions. Table tools handled two requests involving CSV and JSON. All 15 matched.
+- Of the 85 questions left to the model, one passed, ten hit the token limit and 74 failed despite reaching a normal stop. The programming, logic and general-purpose gaps extend beyond response length. Exact-output evaluation can also reject an explanation around a correct answer.
+- Both paths passed just one of those same 85 questions. Across the whole run, generated tokens fell from 2,622 to 1,189. Shorter output and bypassing inference help explain the lower elapsed time. The measured tools added routing work. The underlying model did not learn new skills.
+- These are single measurements on a shared Linux machine with competing work, including desktop verification. The tasks have been inspected. Retesting them shows progress on known cases and cannot establish transfer to unseen questions or performance on older laptops.
+
+[All saved responses](run.jsonl) · [Advancement check and goals](../UPDATES.md)
+
+~~~sh
+python3 -B evals/compare.py --suite gauntlet --replay evals/gauntlet/run.jsonl
+python3 -B evals/viewer.py evals/gauntlet/run.jsonl --suite gauntlet --output mixed.html
+~~~

@@ -65,3 +65,11 @@ SwitchBlade answered **800/800** through the loopback chat endpoint, all locally
 ~~~sh
 python3 -B evals/crux_check.py --replay evals/crux/full.jsonl
 ~~~
+
+For the [paired sample on the revised build](run.jsonl), 0.2.0 passed 1 of 100 in 217.030 seconds. The current candidate passed 100 of 100 in 1.147 seconds, a 99.5% reduction. End-to-end median request times were 2.208 seconds and 5.9 milliseconds respectively. The paired schedule alternates versions through the same upstream server. The full diagnostic has different timing because it runs one version continuously. Both sample and full diagnostic include the same 100 functions.
+
+To inspect the two 800-question runs side by side in a self-contained, searchable HTML file, run the following command. The labels **First run** and **Retest** refer to two builds from the same development cycle.
+
+~~~sh
+python3 -B evals/viewer.py evals/crux/full.jsonl --suite crux-full --initial evals/crux/initial-full.jsonl --output full.html
+~~~

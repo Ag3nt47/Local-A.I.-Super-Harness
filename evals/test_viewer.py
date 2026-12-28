@@ -45,6 +45,19 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('with Previous', page)
         self.assertEqual(page.count('<details '), 100)
 
+    def test_full_diagnostic_comparison(self):
+        folder = compare.HERE / 'crux'
+        def load(name):
+            return [json.loads(line) for line in (folder / name).read_text(encoding='utf-8').splitlines()]
+        first, current = load('initial-full.jsonl'), load('full.jsonl')
+        page = viewer.render(current, 'crux-full', initial=first)
+        self.assertEqual(page.count('<details '), 800)
+        self.assertIn("First run", page)
+        self.assertIn("Retest", page)
+        self.assertIn("50% time goal", page)
+        with self.assertRaises(ValueError):
+            viewer.render(current, 'crux-full', initial=first[:-1])
+
     def test_independent_suites(self):
         cases = compare.read_suite() + compare.read_suite(compare.HERE / "replication") + compare.read_suite(compare.HERE / "independent")
         cases += compare.read_suite(compare.HERE / "gauntlet")

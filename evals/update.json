@@ -1,0 +1,20 @@
+{
+  "candidate": "0.3.0",
+  "previous": "0.2.0",
+  "src_tree": "1cfaaeb76e988f143ad01ddb457962961301f44c",
+  "cargo_toml": "fd15ef71ed12d52d304767d39f81f07e6b1bdd2d",
+  "cargo_lock": "2241002aaf524787d99f26962e6f523506256493",
+  "full_crux": "full.jsonl",
+  "runs": [
+    {
+      "suite": "gauntlet",
+      "file": "run.jsonl",
+      "label": "100 multi-step development tasks"
+    },
+    {
+      "suite": "crux",
+      "file": "run.jsonl",
+      "label": "100 Python development tasks"
+    }
+  ]
+}

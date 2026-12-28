@@ -6,16 +6,38 @@ from html import escape
 from pathlib import Path
 
 import compare
+import scorecard
 
 
 def seconds(s):
     return f"{s * 1000:.1f} ms" if s < 0.1 else f"{s:.3f} s"
 
 
-def render(rows, suite):
-    folder = compare.HERE if suite == "original" else compare.HERE / suite
-    compare.report(rows, folder)  # Require complete pairs and check saved grades.
-    cases = compare.read_suite(folder)
+def render(rows, suite, *, initial=None):
+    full = suite == "crux-full"
+    if full:
+        import crux
+        import crux_check
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        folder = compare.HERE / "crux"
+        cases = crux.load(folder / "cruxeval.jsonl", all_examples=True)
+        if initial is None:
+            raise ValueError("Provide --initial for the first full development run")
+        for record in (initial, rows):
+            if any(row["path"] != "SwitchBlade" for row in record):
+                raise ValueError("Use two single-endpoint CRUXEval records")
+            with redirect_stdout(StringIO()):
+                crux_check.report(record, cases)
+        rows = [dict(r, path="Previous") for r in initial] + rows
+    else:
+        if initial is not None:
+            raise ValueError("--initial applies only to crux-full")
+        folder = compare.HERE if suite == "original" else compare.HERE / suite
+        compare.report(rows, folder)  # Require complete pairs and check saved grades.
+        cases = compare.read_suite(folder)
+    labels = {"Previous": "First run", "SwitchBlade": "Retest"} if full else {}
     paths = [p for p in ("Raw", "Previous", "SwitchBlade") if any(r["path"] == p for r in rows)]
     if len(paths) < 2 or "SwitchBlade" not in paths:
         raise ValueError("Use the viewer with a paired comparison")
@@ -27,7 +49,7 @@ def render(rows, suite):
         data = [r for r in rows if r["path"] == path]
         total = sum(r["passed"] for r in data)
         times = [r["seconds"] for r in data]
-        summaries.append(f'<div class="tile"><b>{path}</b><h2>{total}<small> / {len(data)} passed</small></h2>'
+        summaries.append(f'<div class="tile"><b>{labels.get(path, path)}</b><h2>{total}<small> / {len(data)} passed</small></h2>'
                          f'<meter min="0" max="{len(data)}" value="{total}">{total}</meter>'
                          f'<p>{seconds(statistics.median(times))} median · {sum(times):.1f} s total</p></div>')
     details = []
@@ -47,7 +69,7 @@ def render(rows, suite):
         for name, row in data.items():
             result = "Pass" if row["passed"] else "Miss"
             stopped = " · Token cap" if row["finish"] == "length" else ""
-            replies.append(f'<div><b>{name}</b><p class="{result}">{result} · {seconds(row["seconds"])}{stopped}</p>'
+            replies.append(f'<div><b>{labels.get(name, name)}</b><p class="{result}">{result} · {seconds(row["seconds"])}{stopped}</p>'
                            f'<pre>{escape(row["answer"])}</pre></div>')
         details.append(f"""
         <details data-group="{c['group']}" data-grade="{'pass' if ok else 'miss'} {flag}" data-path="{status}">
@@ -68,17 +90,32 @@ def render(rows, suite):
     if any("stage" in r for r in selected):
         versions = (f'<p>SwitchBlade answered {len(direct)} locally, including {count} correct. '
                     f'The remaining {len(selected)-len(direct)} went to the model.</p>')
-    if suite == "crux":
+    if "Previous" in paths:
+        old = [r for r in rows if r["path"] == "Previous"]
+        n = sum(r["passed"] for r in old)
+        m = sum(r["passed"] for r in selected)
+        elapsed = scorecard.seconds(selected, "total")
+        previous = scorecard.seconds(old, "total")
+        quality = scorecard.metric(n, m, ceiling=len(cases))
+        speed = scorecard.metric(previous, elapsed)
+        gains = sum(r["passed"] and not index[r["id"], "Previous"]["passed"] for r in selected)
+        versions += (f'<p><b>50% quality goal</b> {quality} · <b>50% time goal</b> {speed} '
+                     f'({elapsed/previous-1:+.1%}) · {gains} gained · {gains+n-m} lost</p>')
+    if full:
+        versions += ("<p>Both runs used development builds of 0.3. The first run included 100 development "
+                     "questions and 700 remaining functions. All questions were visible before the retest. "
+                     "These timings come from separate runs.</p>")
+    if suite in ("crux", "crux-full"):
         license_text = (folder / "LICENSE").read_text(encoding="utf-8")
-        attribution = ('<footer><p>CRUXEval by Meta · sample of 100 Python output problems, with a custom '
+        attribution = (f'<footer><p>CRUXEval by Meta · {len(cases)} Python output problems, with a custom '
                        'prompt and literal checker. This is not an official leaderboard score.</p>'
                        f'<pre>{escape(license_text)}</pre></footer>')
-    name = {"crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks"}.get(suite, suite.title())
+    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks"}.get(suite, suite.title())
     return (HEAD + f'<main><header>{icon}<b>SwitchBlade</b> / Local evaluation</header>'
-            f'<h1>100 tasks · {escape(name)}</h1>'
+            f'<h1>{len(cases)} tasks · {escape(name)}</h1>'
             f'<section class="cols">{"".join(summaries)}</section>{versions}'
             '<p>End-to-end timing for one request per task. A pass uses the frozen short-answer checker. '
-            f'Gains and losses compare SwitchBlade with {baseline}. Open a row for the question, reference and replies.</p>'
+            f'Gains and losses compare {labels.get("SwitchBlade", "SwitchBlade")} with {labels.get(baseline, baseline)}. Open a row for the question, reference and replies.</p>'
             + FILTERS + ''.join(details) + attribution + '</main>' + SCRIPT)
 
 
@@ -134,10 +171,14 @@ filterTasks();
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crux"), required=True)
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crux", "crux-full"), required=True)
+    parser.add_argument("--initial", type=Path, help="First complete run, for crux-full only")
     parser.add_argument("--output", type=Path, required=True, help="New HTML file including all answers")
     args = parser.parse_args()
     data = [json.loads(s) for s in args.run.read_text(encoding='utf8').splitlines()]
-    html = render(data, args.suite)
+    first = None
+    if args.initial:
+        first = [json.loads(s) for s in args.initial.read_text(encoding="utf8").splitlines()]
+    html = render(data, args.suite, initial=first)
     with args.output.open("x", encoding="utf8") as output:
         output.write(html)

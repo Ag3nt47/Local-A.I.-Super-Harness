@@ -2,6 +2,17 @@
 
 Each SwitchBlade update aims to solve **50% more tasks correctly** while taking **50% less total time** than its predecessor on the same work and hardware. The scorecard checks these goals independently. One can pass while the other misses.
 
+## Current candidate
+
+**Hold at this level.** The [engine under test](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/2c0db379f55784261a79ccfd6777fdaee78d7666) missed 84 of the mixed tasks. The [evidence manifest](update.json) identifies the exact build and records used by the release check.
+
+| Paired development run | Correct 0.2 → 0.3 | Quality goal | Total seconds 0.2 → 0.3 | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Mixed tasks](gauntlet/README.md) | 2 → 16 | Met | 160.840 → 110.412 | −31.4% | Missed |
+| [Python sample](crux/README.md) | 1 → 100 | Met | 217.030 → 1.147 | −99.5% | Met |
+
+Both comparisons used Qwen2.5-Coder-0.5B-Instruct Q4_K_M on the same shared Linux CPU with three model threads. The high relative gains start from very low baselines. The full Python diagnostic was 800/800, with the interpreter answering every case itself. The [original 12 questions](REPLAY.md) still passed. In a direct-tool audit of the three earlier 100-question suites, 30 were answered directly and all 30 passed. The other 270 were deferred. That audit did not run the model.
+
 ## Reading the two goals
 
 - Relative gain divides the change in correct answers by the previous number correct. Going from 20 correct to 30 on 100 fixed tasks meets the quality goal at +50%. At 67 or more correct, a 50% increase would exceed 100. In that range the scorecard checks whether the remaining errors fell by at least half. At 100 correct, the next goal is to keep all 100 correct.
