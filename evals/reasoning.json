@@ -1,0 +1,242 @@
+[
+  {
+    "id": "reason-01",
+    "prompt": "A jug contains 5/6 of a liter of tea. I pour out 1/4 of a liter. How many liters are left? Give only a fraction in lowest terms, written as a/b.",
+    "expect": "7\\s*/\\s*12",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-02",
+    "prompt": "The last train leaves at 23:47 and arrives at 00:26 the next day. Both stations use the same time zone. How many minutes is the trip? Reply with the integer only.",
+    "expect": "39",
+    "kind": "text"
+  },
+  {
+    "id": "reason-03",
+    "prompt": "The studio admits anyone who has a pass or is accompanied by a member. Sam has no pass but arrives with a member. Does Sam qualify for entry? Answer only yes or no.",
+    "expect": "yes",
+    "kind": "text"
+  },
+  {
+    "id": "reason-04",
+    "prompt": "Four runners finished without ties. Kai was immediately behind Bea. Sol beat Bea, and Uma finished behind Kai. Who came third? Answer with the name alone.",
+    "expect": "Kai",
+    "kind": "text"
+  },
+  {
+    "id": "reason-05",
+    "prompt": "To reach the pond on a grid I must walk exactly three blocks east and two blocks north, in any order. How many distinct sequences of five steps can I take? Give just the integer.",
+    "expect": "10",
+    "kind": "text"
+  },
+  {
+    "id": "reason-06",
+    "prompt": "One batch of soup serves 6 and calls for 450 grams of squash. How many grams do I need to serve 10 people the same portion each? Return just the number.",
+    "expect": "750(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-07",
+    "prompt": "I need a locker for a rigid board that measures 48 by 32 cm. It must lie flat with its edges parallel to the locker walls, and I can rotate it a quarter turn. The inside floor sizes in cm are A (50 by 30), B (34 by 49), and C (45 by 45). Which locker fits? Reply with just its letter.",
+    "expect": "B",
+    "kind": "text"
+  },
+  {
+    "id": "reason-08",
+    "prompt": "A rectangular garden has a perimeter of 46 meters. One side measures 8 meters. What is its area in square meters? Write only the number.",
+    "expect": "120(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-09",
+    "prompt": "Lea earned 73, 85, and 90 points on three quizzes. What score on a fourth, equally weighted quiz would give her an average of exactly 84? Reply with the score only.",
+    "expect": "88(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-10",
+    "prompt": "I submit a form on Thursday. The office processes it on the third working day after I submit it. The office works Monday through Friday with no holidays this week or next. Which day will it be processed? Give only the full weekday name.",
+    "expect": "Tuesday",
+    "kind": "text"
+  },
+  {
+    "id": "reason-11",
+    "prompt": "A coin is in exactly one of three cups. Ada says it is in the red cup. Bo says it is in the blue cup. Cleo says it is not in the red cup. Exactly two people are right. Which cup holds the coin? Answer only red, blue, or green.",
+    "expect": "blue",
+    "kind": "text"
+  },
+  {
+    "id": "reason-12",
+    "prompt": "Arrange five cards A, B, C, D, E in a row. C is in the middle. E is at the left end. B is immediately to the right of D. A is somewhere to the left of B. Give the five letters from left to right with no spaces or punctuation.",
+    "expect": "EACDB",
+    "kind": "text"
+  },
+  {
+    "id": "reason-13",
+    "prompt": "A cafe offers seven different toppings. A customer chooses two different toppings for one bowl. How many pairs are possible if the order does not matter? Reply with the integer alone.",
+    "expect": "21",
+    "kind": "text"
+  },
+  {
+    "id": "reason-14",
+    "prompt": "A bike rental costs $4 to start plus $1.50 for every 15 minutes or part of 15 minutes. How many dollars does a 46-minute ride cost? Give only the amount in dollars, without a currency symbol.",
+    "expect": "10(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-15",
+    "prompt": "Facing west, I turn a quarter turn to my right, walk straight ahead, then turn halfway around. Which way am I facing now? Write only north, south, east, or west.",
+    "expect": "south",
+    "kind": "text"
+  },
+  {
+    "id": "reason-16",
+    "prompt": "A jar contains only red and white beads, in a red-to-white ratio of 4 to 7. There are 33 beads in all. Return only a JSON object with the integer counts under the keys red and white.",
+    "expect": {"red": 12, "white": 21},
+    "kind": "json"
+  },
+  {
+    "id": "reason-17",
+    "prompt": "What is the largest integer x for which 3 - 4x > 15? Give only the integer.",
+    "expect": "[-−]4",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-18",
+    "prompt": "A shuttle departs every 18 minutes starting at 07:05. I reach the stop at 08:03. When is the next departure? Reply only with the 24-hour time in HH:MM format.",
+    "expect": "08:17",
+    "kind": "text"
+  },
+  {
+    "id": "reason-19",
+    "prompt": "The only trails connect A to B, B to C, C to D, A to E, and E to D. Each trail works in both directions and takes the same time. To get from A to D as quickly as possible, which point should I visit first after A? Give only the letter.",
+    "expect": "E",
+    "kind": "text"
+  },
+  {
+    "id": "reason-20",
+    "prompt": "A gallery hosts one talk each day from Monday through Thursday. Ink is the day before Clay. Light is on Tuesday. Glass is earlier in the week than Clay. Which talk is on Monday? Give only the talk title.",
+    "expect": "Glass",
+    "kind": "text"
+  },
+  {
+    "id": "reason-21",
+    "prompt": "How many integers from 1 through 60 inclusive are divisible by 4 but not by 6? Give the count alone.",
+    "expect": "10",
+    "kind": "text"
+  },
+  {
+    "id": "reason-22",
+    "prompt": "A water tank starts with 36 liters. Water flows in at 8 liters per minute and drains out at 3 liters per minute at the same time. How many minutes until the tank holds 91 liters? Give just the number.",
+    "expect": "11(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-23",
+    "prompt": "A shop sells the milk with the earliest use-by date first. For equal dates it sells the carton received first. Carton J arrived on May 2 and is dated May 9. K arrived on May 1 and is dated May 10. L arrived on May 3 and is dated May 9. All dates are in the same year. Which carton should sell first? Reply with its letter only.",
+    "expect": "J",
+    "kind": "text"
+  },
+  {
+    "id": "reason-24",
+    "prompt": "A 72 cm by 96 cm poster will be cut into identical squares with no waste. The cuts run parallel to the edges. What is the largest possible square side length in centimeters? Respond with the number alone.",
+    "expect": "24(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-25",
+    "prompt": "A shop raises the price of a $50 jacket by 20%, then takes 20% off the new price. What is the final price in dollars before tax? Reply only with the number, without a currency symbol.",
+    "expect": "48(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-26",
+    "prompt": "Nina's clock is always three hours ahead of Omar's. A call starts at 16:10 on Nina's clock and lasts 35 minutes. What time does the call end on Omar's clock? Return just the 24-hour time as HH:MM.",
+    "expect": "13:45",
+    "kind": "text"
+  },
+  {
+    "id": "reason-27",
+    "prompt": "Mia, Jo, and Kit each chose a different pet from a cat, a dog, and a fish. Kit chose the dog. Mia did not choose the cat. Who chose the cat? Reply with just the person's name.",
+    "expect": "Jo",
+    "kind": "text"
+  },
+  {
+    "id": "reason-28",
+    "prompt": "Three teams report their win rates. A won 7 out of 10 games, B won 5 out of 8, and C won 3 out of 4. Rank the teams from highest win rate to lowest. Output only the team letters separated by commas.",
+    "expect": "C\\s*,\\s*A\\s*,\\s*B",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-29",
+    "prompt": "Of 32 pupils, 18 play chess and 13 play tennis. Six play both. How many play neither game? Write only the integer.",
+    "expect": "7",
+    "kind": "text"
+  },
+  {
+    "id": "reason-30",
+    "prompt": "An empty mailing box weighs 180 g. Each notebook weighs 125 g. The filled box must weigh at most 1 kg. What is the greatest number of notebooks I can include? Reply with the integer alone.",
+    "expect": "6",
+    "kind": "text"
+  },
+  {
+    "id": "reason-31",
+    "prompt": "I start at home and walk 3 blocks north, 5 east, 1 south, and 2 west. Each block is the same length. How many blocks east and north of home am I? Return only a JSON object with keys \"east\" and \"north\" and integer values.",
+    "expect": {"east": 3, "north": 2},
+    "kind": "json"
+  },
+  {
+    "id": "reason-32",
+    "prompt": "Three consecutive odd numbers sum to 81. What is the largest of the three? Reply with just the integer.",
+    "expect": "29",
+    "kind": "text"
+  },
+  {
+    "id": "reason-33",
+    "prompt": "Two children read 1 book each, three read 2 books each, and five read 4 books each. What is the median number of books read by these ten children? Give only the number.",
+    "expect": "3(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-34",
+    "prompt": "On Saturday, Finn is free from 11:20 to 13:00, Luz from 12:05 to 14:10, and Raj from 11:50 to 12:45. For how many minutes are all three free together? Respond with just the integer.",
+    "expect": "40",
+    "kind": "text"
+  },
+  {
+    "id": "reason-35",
+    "prompt": "An automatic lamp lights up if it detects movement. A wall switch can also turn it on without movement. The lamp is on. Does this prove that it detected movement? Reply only yes or no.",
+    "expect": "no",
+    "kind": "text"
+  },
+  {
+    "id": "reason-36",
+    "prompt": "A playlist must start with either Rain or Wind. Sun must come before Snow, and Wind cannot be next to Snow. Which playlist works? A (Wind, Snow, Sun, Rain), B (Rain, Sun, Snow, Wind), C (Wind, Sun, Rain, Snow), D (Sun, Rain, Wind, Snow). Reply with the option letter only.",
+    "expect": "C",
+    "kind": "text"
+  },
+  {
+    "id": "reason-37",
+    "prompt": "Pages in a booklet are numbered 1 through 35. How many times does the digit 2 appear in all the page numbers combined? Count both appearances in 22. Give only the integer.",
+    "expect": "14",
+    "kind": "text"
+  },
+  {
+    "id": "reason-38",
+    "prompt": "Mira is 6 years older than Theo. In four years, their ages will add up to 36. How old is Theo now, in years? Reply with only the integer.",
+    "expect": "11",
+    "kind": "text"
+  },
+  {
+    "id": "reason-39",
+    "prompt": "I need at least 900 g of rice and can buy only whole bags of one size. Small bags hold 300 g and cost $2 each. Large bags hold 800 g and cost $4 each. Which size lets me spend less in total? Answer only small or large.",
+    "expect": "small",
+    "kind": "text"
+  },
+  {
+    "id": "reason-40",
+    "prompt": "A solid cube is built from 64 identical unit cubes arranged four along each edge. The outside of the solid is painted. How many unit cubes have no paint at all? Give only the integer.",
+    "expect": "8",
+    "kind": "text"
+  }
+]

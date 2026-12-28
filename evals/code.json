@@ -1,0 +1,261 @@
+[
+  {
+    "id": "code-01",
+    "prompt": "Predict the printed integer in this Python loop. Give only the integer.\ns = 1\nfor i in range(1, 5):\n    if i == 3:\n        continue\n    s = 2*s + i\nprint(s)",
+    "expect": "20",
+    "kind": "text"
+  },
+  {
+    "id": "code-02",
+    "prompt": "In Python, what is the final value of a? Respond with a JSON array only.\na = [4, 7]\nb = a\nc = a[:]\nb.append(1)\nc[0] = 9\na[1] += 2",
+    "expect": [
+      4,
+      9,
+      1
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-03",
+    "prompt": "What single word does this Python snippet print? No quotes or commentary.\nnames = ['fern', 'oak', 'pine', 'ash']\nprint(sorted(names, key=len)[1])",
+    "expect": "ash",
+    "kind": "text"
+  },
+  {
+    "id": "code-04",
+    "prompt": "Trace this Python call and return only its numeric result.\ndef f(n):\n    if n < 2:\n        return 1\n    return n + f(n - 2)\nf(7)",
+    "expect": "16",
+    "kind": "text"
+  },
+  {
+    "id": "code-05",
+    "prompt": "Which dictionary does this Python loop build? Format it as one JSON object without explanation.\ncounts = {}\nfor word in ['art', 'bat', 'bee', 'axe', 'bow']:\n    k = word[0]\n    counts[k] = counts.get(k, 0) + 1",
+    "expect": {
+      "a": 2,
+      "b": 3
+    },
+    "kind": "json"
+  },
+  {
+    "id": "code-06",
+    "prompt": "I have a Python iterator. What number appears on stdout? Answer with that number alone.\nit = iter([10, 20, 30, 40])\nnext(it)\nprint(next(it) + sum(it))",
+    "expect": "90",
+    "kind": "text"
+  },
+  {
+    "id": "code-07",
+    "prompt": "What is the exact printed text from this Python code? Output just the text.\npaths = ['src/app.py', 'lib/net.py']\nprint('-'.join(p.split('/')[-1].split('.')[0] for p in paths))",
+    "expect": "app-net",
+    "kind": "text"
+  },
+  {
+    "id": "code-08",
+    "prompt": "Evaluate this Python expression. Give just the resulting list as JSON.\n[x - y for x in (2, 4) for y in (1, 3) if x > y]",
+    "expect": [
+      1,
+      3,
+      1
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-09",
+    "prompt": "What does the following JavaScript print? Return only the number.\nconst values = [1, 4, 3, 6];\nconsole.log(values.filter(x => x % 2).reduce((s,x) => s + x*x, 0));",
+    "expect": "10",
+    "kind": "text"
+  },
+  {
+    "id": "code-10",
+    "prompt": "In JavaScript, what is the final value of result? Reply only with a JSON object.\nconst base = {a: 2, b: 4};\nconst result = {...base, b: base.a + 1};\nbase.a = 0;",
+    "expect": {
+      "a": 2,
+      "b": 3
+    },
+    "kind": "json"
+  },
+  {
+    "id": "code-11",
+    "prompt": "What order do the letters appear in the JS console? Concatenate the letters without spaces or punctuation.\nconsole.log('A');\nsetTimeout(() => console.log('B'), 0);\nPromise.resolve().then(() => console.log('C'));\nconsole.log('D');",
+    "expect": "ADCB",
+    "kind": "text"
+  },
+  {
+    "id": "code-12",
+    "prompt": "Determine the JS value of nums after the splice. Supply only the JSON array.\nlet nums = [3, 5, 7, 9];\nconst removed = nums.splice(1, 2, 8);\nnums.push(removed[0]);",
+    "expect": [
+      3,
+      8,
+      9,
+      5
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-13",
+    "prompt": "What integer will be logged by this JavaScript closure? Reply with the integer alone.\nfunction make(n) { return x => (n += x); }\nconst a = make(3), b = make(1);\na(2);\nconsole.log(b(4) + a(1));",
+    "expect": "11",
+    "kind": "text"
+  },
+  {
+    "id": "code-14",
+    "prompt": "JavaScript question. Give only the string printed, without quotation marks.\nconst labels = ['red', 'green', 'blue'];\nconsole.log(labels.map((s, i) => s[i]).join(''));",
+    "expect": "rru",
+    "kind": "text"
+  },
+  {
+    "id": "code-15",
+    "prompt": "Trace this C expression with unsigned integers. What is the decimal value of y? Only the number.\nunsigned x = 13;\nunsigned y = (x >> 1) & 3;",
+    "expect": "2",
+    "kind": "text"
+  },
+  {
+    "id": "code-16",
+    "prompt": "In Java, which value is printed? Return the integer only.\nint sum = 0;\nfor (int i = 9; i > 0; i /= 2) sum += i;\nSystem.out.println(sum);",
+    "expect": "16",
+    "kind": "text"
+  },
+  {
+    "id": "code-17",
+    "prompt": "What is the final value of s in this Go snippet? Just the number.\ns := 0\nfor i, v := range []int{7, 4, 2} {\n    s += i * v\n}",
+    "expect": "8",
+    "kind": "text"
+  },
+  {
+    "id": "code-18",
+    "prompt": "What does this Rust code print? Answer with just the number.\nlet mut v = vec![2, 5, 8];\nfor x in &mut v { *x += 1; }\nprintln!(\"{}\", v[0] * v[2]);",
+    "expect": "27",
+    "kind": "text"
+  },
+  {
+    "id": "code-19",
+    "prompt": "What is printed by this C++ loop? Give only the final integer.\nint a[] = {1, 3, 4};\nfor (int x : a) { x *= 2; }\nstd::cout << a[1];",
+    "expect": "3",
+    "kind": "text"
+  },
+  {
+    "id": "code-20",
+    "prompt": "Fix an off-by-one error in Python. This must visit 1 through n inclusive for positive integer n. Supply only the missing second argument, using addition.\nfor i in range(1, ___):\n    print(i)",
+    "expect": "(?:n\\s*\\+\\s*1|1\\s*\\+\\s*n)",
+    "kind": "regex"
+  },
+  {
+    "id": "code-21",
+    "prompt": "In Python this fails on an empty list: def first(xs): return xs[0]. What exception class is raised for first([])? Give its name only.",
+    "expect": "IndexError",
+    "kind": "text"
+  },
+  {
+    "id": "code-22",
+    "prompt": "A JavaScript setting of 0 should be kept. Only null or undefined should trigger the default. Which one operator should replace || in 'const size = input || 8;'? Output only the operator.",
+    "expect": "??",
+    "kind": "text"
+  },
+  {
+    "id": "code-23",
+    "prompt": "My Python code does 'items = items.sort()' and loses the list. Replace the right hand side with one built-in call returning a new sorted list. Output just that call.",
+    "expect": "sorted\\s*\\(\\s*items\\s*\\)",
+    "kind": "regex"
+  },
+  {
+    "id": "code-24",
+    "prompt": "A C function has 'int a, b;' with b nonzero. The line 'double ratio = a / b;' discards the fractional part. Insert one C cast to double before a. Return only the corrected expression after the equals sign.",
+    "expect": "\\(\\s*double\\s*\\)\\s*a\\s*/\\s*b\\s*;?",
+    "kind": "regex"
+  },
+  {
+    "id": "code-25",
+    "prompt": "Which line first raises an exception in this Python snippet? Give just its line number.\n1  data = {'qty': '3'}\n2  n = data['qty']\n3  total = n + 1\n4  print(total)",
+    "expect": "3",
+    "kind": "text"
+  },
+  {
+    "id": "code-26",
+    "prompt": "A Python loop deletes keys while iterating over a dict. Fix 'for k in cache:' by wrapping cache with a built-in that makes a list of keys first. Output the replacement loop header only.",
+    "expect": "for k in list\\s*\\(\\s*cache\\s*\\)\\s*:",
+    "kind": "regex"
+  },
+  {
+    "id": "code-27",
+    "prompt": "SQL task. Find the largest price in products using MAX. Write one SELECT statement with no alias, quotes or filters. Return SQL alone.",
+    "expect": "select max\\s*\\(\\s*price\\s*\\) from products\\s*;?",
+    "kind": "regex"
+  },
+  {
+    "id": "code-28",
+    "prompt": "In SQL, the column score has the values 4, NULL, 4, 7, NULL. What does SELECT COUNT(DISTINCT score) FROM results return? Just the number.",
+    "expect": "2",
+    "kind": "text"
+  },
+  {
+    "id": "code-29",
+    "prompt": "I need an SQL predicate for rows where closed_at is missing. Complete 'WHERE closed_at ___' with the standard two keywords only.",
+    "expect": "IS NULL",
+    "kind": "text"
+  },
+  {
+    "id": "code-30",
+    "prompt": "A table of events has rows (team, points) = ('A', 3), ('B', 6), ('A', 5), ('C', 2). Which single team does this query return? Give its letter only.\nSELECT team FROM events GROUP BY team HAVING SUM(points) > 6;",
+    "expect": "A",
+    "kind": "text"
+  },
+  {
+    "id": "code-31",
+    "prompt": "In SQL table L, the id values are 1, 2, 3. In table R they are 1, 1, 3. How many rows will SELECT * FROM L LEFT JOIN R ON L.id = R.id produce? Reply with the integer only.",
+    "expect": "4",
+    "kind": "text"
+  },
+  {
+    "id": "code-32",
+    "prompt": "Write a SQLite query returning only id from jobs, sorted by id descending, keeping the first 3 rows. Use ORDER BY with the column name and LIMIT. No aliases or quoting. Only SQL.",
+    "expect": "select id from jobs order by id desc limit 3\\s*;?",
+    "kind": "regex"
+  },
+  {
+    "id": "code-33",
+    "prompt": "A routine halves the remaining search interval each iteration and does constant work per step. Starting with n items, it stops at size 1. Give the tight time bound as a single Big O expression.",
+    "expect": "o\\s*\\(\\s*log(?:_?2|\u2082)?\\s*(?:n|\\(\\s*n\\s*\\))\\s*\\)",
+    "kind": "regex"
+  },
+  {
+    "id": "code-34",
+    "prompt": "For an unweighted graph with cycles, which traversal finds shortest paths in edge count from a source node, BFS or DFS? Answer with one acronym.",
+    "expect": "BFS",
+    "kind": "text"
+  },
+  {
+    "id": "code-35",
+    "prompt": "Trace a FIFO queue, initially empty: enqueue 6, enqueue 2, dequeue, enqueue 9, dequeue. What value does the second dequeue return? Just the number.",
+    "expect": "2",
+    "kind": "text"
+  },
+  {
+    "id": "code-36",
+    "prompt": "For the array [2, 5, 5, 5, 9, 12], a binary search asks for the first index whose value is strictly greater than 5. Give the zero-based index alone.",
+    "expect": "4",
+    "kind": "text"
+  },
+  {
+    "id": "code-37",
+    "prompt": "A directed graph has these weighted edges: A to B costs 8, A to C costs 2, C to B costs 3, B to D costs 1, C to D costs 6. What is the minimum cost from A to D? Number only.",
+    "expect": "6",
+    "kind": "text"
+  },
+  {
+    "id": "code-38",
+    "prompt": "A cache holds two keys and evicts the least recently used key. Starting empty, it handles A, B, A, C, inserting on every miss. Which key is evicted on the final request? One letter only.",
+    "expect": "B",
+    "kind": "text"
+  },
+  {
+    "id": "code-39",
+    "prompt": "For the postfix expression '8 3 - 2 * 4 +', what number remains on the stack after evaluation? Return just the number.",
+    "expect": "14",
+    "kind": "text"
+  },
+  {
+    "id": "code-40",
+    "prompt": "A program must process each prerequisite before its dependents in a directed acyclic graph. What standard sort gives such an order? Answer with the two-word name only.",
+    "expect": "topological (?:sort(?:ing)?|order(?:ing)?)",
+    "kind": "regex"
+  }
+]

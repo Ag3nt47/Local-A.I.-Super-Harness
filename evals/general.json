@@ -1,0 +1,122 @@
+[
+  {
+    "id": "general-01",
+    "prompt": "The invitation came from events@museum.example and asks guests to send dietary requests to meals@cafe.example. Give only the domain after the @ sign for dietary requests.",
+    "expect": "cafe.example",
+    "kind": "text"
+  },
+  {
+    "id": "general-02",
+    "prompt": "Route this customer message to one team. Choose Billing, Delivery, or Returns. 'The parcel arrived in good shape yesterday. Why did my card get charged twice for this order?' Reply with the team name only.",
+    "expect": "Billing",
+    "kind": "text"
+  },
+  {
+    "id": "general-03",
+    "prompt": "Rain forced the concert indoors. Once the doors opened, a power outage delayed the first act. Why did the musicians start late? Copy only the two-word cause from the passage.",
+    "expect": "power outage",
+    "kind": "text"
+  },
+  {
+    "id": "general-04",
+    "prompt": "Rank the entries by score from highest to lowest. For equal scores, keep the original order. Entries in order are K (8), R (12), A (8), M (10). Return only the four letters separated by commas.",
+    "expect": "R\\s*,\\s*M\\s*,\\s*K\\s*,\\s*A",
+    "kind": "regex"
+  },
+  {
+    "id": "general-05",
+    "prompt": "Correct the subject-verb agreement in this sentence by changing only the verb. Return just the corrected sentence without quotation marks. The box of old photographs belong upstairs.",
+    "expect": "The box of old photographs belongs upstairs",
+    "kind": "text"
+  },
+  {
+    "id": "general-06",
+    "prompt": "Group these exhibits by floor. The clock and the globe are upstairs. The harp is downstairs. Return only a JSON object with keys \"upstairs\" and \"downstairs\". Each value must be an array of lowercase exhibit names without articles, in order of mention.",
+    "expect": {"upstairs": ["clock", "globe"], "downstairs": ["harp"]},
+    "kind": "json"
+  },
+  {
+    "id": "general-07",
+    "prompt": "Use the timetable below. What time does the express train leave Oak? Return only the time as printed.\nStation | Local | Express\nElm | 08:15 | 08:20\nOak | 08:35 | 08:31\nAsh | 08:56 | 08:43",
+    "expect": "08:31",
+    "kind": "text"
+  },
+  {
+    "id": "general-08",
+    "prompt": "Classify the review as positive, negative, or mixed. Use mixed when it contains both praise and criticism. 'The illustrations are beautiful, but the binding fell apart on the first day.' Reply with just one label.",
+    "expect": "mixed",
+    "kind": "text"
+  },
+  {
+    "id": "general-09",
+    "prompt": "Turn the heading '  A Walk   By The River  ' into a filename. Trim outside spaces, replace each run of spaces with a single hyphen, use lowercase letters and append .txt. Give only the filename.",
+    "expect": "a-walk-by-the-river.txt",
+    "kind": "text"
+  },
+  {
+    "id": "general-10",
+    "prompt": "A guide says in Spanish, 'La entrada es gratuita para los niños.' Which group gets free admission? Choose children, students, or seniors. Reply with the English word only.",
+    "expect": "children",
+    "kind": "text"
+  },
+  {
+    "id": "general-11",
+    "prompt": "Keep only the first occurrence of each tag in this sequence, preserving order. Return a JSON array of lowercase strings and nothing else. Tags in sequence are fog, rain, fog, sun, rain, wind.",
+    "expect": ["fog", "rain", "sun", "wind"],
+    "kind": "json"
+  },
+  {
+    "id": "general-12",
+    "prompt": "Read this notice. 'The east gate is closed for repairs. Visitors may enter through the west gate.' Based only on the notice, is the north gate open? Reply only with yes, no, or unknown.",
+    "expect": "unknown",
+    "kind": "text"
+  },
+  {
+    "id": "general-13",
+    "prompt": "Select the room that seats at least six people and has a projector. Fern seats eight with a whiteboard only. Cove seats four with a projector. Dune seats six with a projector. Return only the room name.",
+    "expect": "Dune",
+    "kind": "text"
+  },
+  {
+    "id": "general-14",
+    "prompt": "Format the author name Mira Lake Patel as surname, comma, first initial with a period, then middle initial with a period. Output only the formatted name.",
+    "expect": "Patel\\s*,\\s*M\\.\\s*L",
+    "kind": "regex"
+  },
+  {
+    "id": "general-15",
+    "prompt": "Complete the catalog record for a book titled Stone Steps, published in 1987. The author is unspecified. Output only JSON with keys \"title\", \"author\", and \"year\". Preserve title capitalization, use a number for the year and use null for missing data.",
+    "expect": {"title": "Stone Steps", "author": null, "year": 1987},
+    "kind": "json"
+  },
+  {
+    "id": "general-16",
+    "prompt": "In 'The host told a joke to break the ice before introductions,' what does 'break the ice' mean? Choose A (cool a drink), B (ease social tension), or C (end the gathering). Give only the letter.",
+    "expect": "B",
+    "kind": "text"
+  },
+  {
+    "id": "general-17",
+    "prompt": "Replace each standalone occurrence of cat with dog. Leave all other words unchanged. Reply only with the edited line.\nThe cat watched the caterpillar from the cat basket.",
+    "expect": "The dog watched the caterpillar from the dog basket",
+    "kind": "text"
+  },
+  {
+    "id": "general-18",
+    "prompt": "The library owns Atlas, Drift, Pines, and Harbor. Drift and Harbor are on loan. Which titles are still in the library? Give only the available titles in the original order, separated by a slash.",
+    "expect": "Atlas\\s*/\\s*Pines",
+    "kind": "regex"
+  },
+  {
+    "id": "general-19",
+    "prompt": "A traveler writes, 'I took the ferry from Luma to Kiro, then a bus from Kiro to Vela.' Return only a JSON object with the keys \"origin\", \"transfer\", and \"destination\" for the entire journey. Copy place names exactly.",
+    "expect": {"origin": "Luma", "transfer": "Kiro", "destination": "Vela"},
+    "kind": "json"
+  },
+  {
+    "id": "general-20",
+    "prompt": "Build an abbreviation from the first letter of each word in 'Center for Coastal Research and Education'. Skip the words 'for' and 'and'. Return just the abbreviation without spaces or punctuation.",
+    "expect": "CCRE",
+    "kind": "text"
+  }
+]
