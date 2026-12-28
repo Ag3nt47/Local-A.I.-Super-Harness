@@ -6,7 +6,11 @@
 
 SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming chat proxy for local models. It handles exact work on the CPU, chooses one compact skill for open-ended tasks and can search your code or notes in memory. A standard chat request makes **zero or one** upstream calls. No planner model, vector database, paid API or GPU is required.
 
-[Install and update](INSTALL.md) · [Measured results](BENCHMARK.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
+[Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
+
+## Measured on a half-billion-parameter model
+
+On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
 ## Start here
 
@@ -46,15 +50,31 @@ Use LASH_BASE and LASH_MODEL to set defaults. Native model tool calling is optio
 | Days between 2024-02-28 and 2024-03-01 | 2 days |
 | /order Test<Ship,Build<Test | Only order → Build → Test → Ship |
 | /json {bad} | Invalid JSON at line 1, column 2. |
+| Solve for x: 3x + 7 = x - 4 | -5.5 |
+| Median of [8, 4, 2, 10] | 6 |
+| Python: print(sum(range(5))) Output only. | 10 |
+| JS: console.log(17 % 5) Number only. | 2 |
+| What time is 35 minutes before 00:15? | 23:40 |
+| Sort numbers in ascending order: 13, 7, 111, -2 | -2, 7, 13, 111 |
 
-The calculator uses checked rational arithmetic with parentheses, percentages, duration, length and mass conversions. The ordering solver flags cycles and multiple valid orderings. Use `[[calc: 24 * 7]]` in a larger question to supply a checked value to the model. Invalid or ambiguous arithmetic falls through. JSON validation uses serde_json's parsing limits. Use `lash inspect "your question"` to see the exact decision and added context without a model call.
+The calculator uses checked rational arithmetic with parentheses, percentages, duration, length and mass conversions. The ordering solver flags cycles and multiple valid orderings. Put up to four markers like `[[calc: 24 * 7]]` in a larger question. SwitchBlade provides numbered results to the model in one request. It skips a marker it cannot solve. Invalid or ambiguous arithmetic falls through. JSON validation uses serde_json's parsing limits. Use `lash inspect "your question"` to see the exact decision and added context without a model call.
+
+## What 0.2 adds
+
+**Code tracing.** Ask for the output of short Python or JavaScript snippets. A bounded parser can follow integer arithmetic, comparisons, selected conditionals and simple function calls. Python support also includes simple loops, list comprehensions, sets, range, slices and some string operations. JavaScript support includes small array transformations. Unsupported syntax, ambiguous requests and operations that exceed the work budget go to the model. A separate tool can return a corrected expression for a one-parameter Python function when the requested operation is explicit. These tools never start Python, Node.js or a shell. They cover a subset of each language.
+
+**Programming references.** The router can supply one short fact about a matching programming concept, such as iterator consumption, JavaScript comparison rules, SQL null handling or graph traversal. For some explicit short-answer requests, it puts a reminder at the end of the user turn in the standalone proxy. A reference still needs a model call. The model may ignore it.
+
+**Reasoning.** Local tools can solve some linear equations and inequalities, compute means and medians with fractions, check schedules and overlaps, compare ranks, calculate time shifts, and handle prices, ratios, whole-item sharing and capacity problems. The inference engine checks short chains of categorical claims and comparisons. A question about what must follow is distinct from one about what could be true. The tools can also trace a small stack or queue, count combinations, and check an SQL aggregate over explicit integer values. They require a recognized question and answer format. For example, `A van carries 6 crates per trip. How many trips to move 25 crates?` gives 5. A question that also asks for a justification usually needs the model.
+
+**Everyday tasks.** Try alphabetizing comma-separated words, ranking labeled scores, removing duplicates, looking up a cell in a table, converting a simple quoted record into JSON or identifying who performs a specific action in a few short notes. Ambiguity, unfamiliar wording and extra instructions can send a task to the model. Use `lash inspect` to see which path was selected.
 
 ## Coding, reasoning and everyday work
 
 - **Diagnose.** Paste a traceback or compiler error. The router can identify a line and column, select a debugging strategy and focus on a regression case. Code review, implementation, tests and SQL each have their own short guidance.
 - **Retrieve.** Run `lash ask --project . --model MODEL "Where is parseConfig defined?"`. The read-only index ranks declarations, identifier fragments and passages in source files or notes. Serving keeps one snapshot in RAM. Restart after changes. The default excerpt budget is 720 characters. Adjust it with --context-chars.
 - **Edit safely.** Run `lash patch --model MODEL src/math.py "Handle empty lists"`. SwitchBlade sends that file to the local model, validates up to eight exact search/replace edits and prints the proposed file. Missing, ambiguous, overlapping and unchanged edits fail. Add --retry to allow one correction. Review the candidate and run your tests. Placement checks cannot prove program behavior. Use files under 64 KiB that fit your model's context. Never redirect output onto your input file.
-- **Reason and write.** Built-in skills cover constraints, comparisons, planning, summarizing and rewriting. Unrecognized chat normally passes through unchanged. To replace a skill, pass --skills with a trusted JSON file such as `{"review":"Check cancellation and cleanup first. Cite the affected lines."}`. Routes are code, debug, review, test, sql, reason, compare, plan, summary, write and pass. Each override is limited to 320 characters.
+- **Reason and write.** Built-in skills cover constraints, comparisons, planning, summarizing and rewriting. Unrecognized chat normally passes through unchanged. To replace a skill, pass --skills with a trusted JSON file such as `{"review":"Check cancellation and cleanup first. Cite the affected lines."}`. Model routes include code, trace, repair, concise, reference, recall, debug, review, test, sql, reason, compare, plan, summary, write and pass. Custom guidance only applies when the request goes to a model. Each override is limited to 320 characters.
 - **Save time on older CPUs.** Start with --lean for exact shortcuts and otherwise unchanged chat. Enable normal routing for harder tasks. For repeated project queries, use serve so indexing happens once. Keep the model loaded at the upstream server. Extra context can increase prompt processing time.
 
 ## Privacy and diagnostics
@@ -65,12 +85,25 @@ For --project or --skills in server mode, set **LASH_TOKEN** to a private random
 
 **lash stats** shows timings by route and recent failures. Match the x-lash-id response header to a row in ~/.lash/metrics.jsonl (under USERPROFILE on Windows). Each row includes routing microseconds, first response body byte and total milliseconds, added characters, optional diagnostic line and column, HTTP status and stage. A first byte may be stream metadata. These are server timings, excluding client connections and JSON extraction. Two rotating 1 MiB files hold no prompts, answers, model names or filenames. Use --no-log to opt out or --log to choose a dedicated path. Consilium has its own local work log and privacy settings.
 
+### Record answer quality
+
+A successful HTTP request can still produce the wrong answer. Run `lash ask --show-id "What is 14 * 6?"` to print the request ID on stderr, or use the proxy response header. Replace REQUEST_ID below with that ID.
+
+~~~sh
+lash rate REQUEST_ID correct
+lash stats
+~~~
+
+Choose `correct`, `wrong`, `format` or `incomplete`. A rating records only the ID and label in the rotating log. The latest rating counts while the corresponding request is retained. Use the same --log path for all commands. Ratings help locate problem routes. They do not train a model or change its responses.
+
 ## Measure it yourself
 
 ~~~sh
 lash bench
 python3 benchmark.py --model MODEL --direct http://127.0.0.1:11434/v1 --harness http://127.0.0.1:17982/v1 --output my-run.md
 ~~~
+
+For the larger comparison, see [the frozen 100-task suite, results and replay instructions](evals/RESULTS.md). Its opt-in evaluation output contains the actual benchmark answers. Keep your own result file private if your model may include personal context.
 
 The first command isolates warm routing. The second compares the running proxy and upstream on the same 12 tasks with separate results for shortcuts and generated answers. See [the development run](BENCHMARK.md) and [12 fresh tasks](HOLDOUT.md). A small test is useful for spotting regressions. It cannot establish frontier parity, universal speedups or changes to model weights.
 
