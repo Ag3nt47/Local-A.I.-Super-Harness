@@ -1,14 +1,16 @@
-# Local A.I. Super Harness
+![SwitchBlade — Local AI Super Harness](assets/switchblade.gif)
 
-**One small model. A toolbox that knows when to skip inference.**
+# SwitchBlade
 
-Super Harness (LASH) is a free Rust library, command-line tool and streaming chat proxy for local models. It handles exact work on the CPU, chooses one compact skill for open-ended tasks and can search your code or notes in memory. A standard chat request makes **zero or one** upstream calls. No planner model, vector database, paid API or GPU is required.
+**Local AI Super Harness · Windows, macOS and Linux**
+
+SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming chat proxy for local models. It handles exact work on the CPU, chooses one compact skill for open-ended tasks and can search your code or notes in memory. A standard chat request makes **zero or one** upstream calls. No planner model, vector database, paid API or GPU is required.
 
 [Install and update](INSTALL.md) · [Measured results](BENCHMARK.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
 
 ## Start here
 
-If your copy of Consilium has **Super Harness** in the Council, the shared routing engine is already installed. It updates with the desktop app. For another client, use the [standalone installer](INSTALL.md) for Windows x64, Intel or Apple Silicon Mac, or x64/ARM64 Linux. A 2017 MacBook Pro uses the Intel build.
+If your copy of Consilium has **SwitchBlade** in the Council, the shared routing engine is already installed. It updates with the desktop app. For another client, use the [standalone installer](INSTALL.md) for Windows x64, Intel or Apple Silicon Mac, or x64/ARM64 Linux. Use the Intel build for pre-Apple Silicon Macs.
 
 With Rust 1.95+ and the usual native build tools, you can also run this directly from a checkout.
 
@@ -17,7 +19,7 @@ cargo run --release --locked -- ask "What is 17.5% of 360?"
 cargo run --release --locked -- inspect "Debug src/cache.rs:43:11"
 ~~~
 
-After installing, point LASH at the local server already running your model. Replace the example model ID with one from your server. LASH doesn't download weights.
+After installing, point SwitchBlade at the local server already running your model. Replace the example model ID with one from your server. SwitchBlade doesn't download weights.
 
 ~~~sh
 lash ask --model qwen2.5-coder:1.5b "Explain Python list slicing"
@@ -51,7 +53,7 @@ The calculator uses checked rational arithmetic with parentheses, percentages, d
 
 - **Diagnose.** Paste a traceback or compiler error. The router can identify a line and column, select a debugging strategy and focus on a regression case. Code review, implementation, tests and SQL each have their own short guidance.
 - **Retrieve.** Run `lash ask --project . --model MODEL "Where is parseConfig defined?"`. The read-only index ranks declarations, identifier fragments and passages in source files or notes. Serving keeps one snapshot in RAM. Restart after changes. The default excerpt budget is 720 characters. Adjust it with --context-chars.
-- **Edit safely.** Run `lash patch --model MODEL src/math.py "Handle empty lists"`. LASH sends that file to the local model, validates up to eight exact search/replace edits and prints the proposed file. Missing, ambiguous, overlapping and unchanged edits fail. Add --retry to allow one correction. Review the candidate and run your tests. Placement checks cannot prove program behavior. Use files under 64 KiB that fit your model's context. Never redirect output onto your input file.
+- **Edit safely.** Run `lash patch --model MODEL src/math.py "Handle empty lists"`. SwitchBlade sends that file to the local model, validates up to eight exact search/replace edits and prints the proposed file. Missing, ambiguous, overlapping and unchanged edits fail. Add --retry to allow one correction. Review the candidate and run your tests. Placement checks cannot prove program behavior. Use files under 64 KiB that fit your model's context. Never redirect output onto your input file.
 - **Reason and write.** Built-in skills cover constraints, comparisons, planning, summarizing and rewriting. Unrecognized chat normally passes through unchanged. To replace a skill, pass --skills with a trusted JSON file such as `{"review":"Check cancellation and cleanup first. Cite the affected lines."}`. Routes are code, debug, review, test, sql, reason, compare, plan, summary, write and pass. Each override is limited to 320 characters.
 - **Save time on older CPUs.** Start with --lean for exact shortcuts and otherwise unchanged chat. Enable normal routing for harder tasks. For repeated project queries, use serve so indexing happens once. Keep the model loaded at the upstream server. Extra context can increase prompt processing time.
 
@@ -70,6 +72,10 @@ lash bench
 python3 benchmark.py --model MODEL --direct http://127.0.0.1:11434/v1 --harness http://127.0.0.1:17982/v1 --output my-run.md
 ~~~
 
-The first command isolates warm routing. The second compares the running proxy and upstream on the same 12 tasks with separate results for shortcuts and generated answers. See [the sample run](BENCHMARK.md). A small test is useful for spotting regressions. It cannot establish frontier parity, universal speedups or changes to model weights.
+The first command isolates warm routing. The second compares the running proxy and upstream on the same 12 tasks with separate results for shortcuts and generated answers. See [the development run](BENCHMARK.md) and [12 fresh tasks](HOLDOUT.md). A small test is useful for spotting regressions. It cannot establish frontier parity, universal speedups or changes to model weights.
 
 Direct answers are conservative. History, system messages, stop sequences and restrictive output options can require inference. Tool requests, structured response formats and non-text final messages pass through. Use the native model server for other APIs. To contribute, run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`.
+
+## Artwork
+
+[Vector icon](assets/switchblade.svg) · [1024 px PNG](assets/switchblade.png) · [Windows icon](assets/switchblade.ico) · [Title animation](assets/switchblade.gif)

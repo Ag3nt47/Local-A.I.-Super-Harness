@@ -1,10 +1,10 @@
-# Installing LASH
+# Installing SwitchBlade
 
 **Consilium users** get the built-in harness in Consilium versions that bundle it. Those copies update with the app. The instructions below install a separate command-line program for other clients. They do not install a model or start a background model server.
 
 ## Install from source
 
-Use this method before the first [release](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/releases). Install [stable Rust](https://rustup.rs/) 1.95 or later with its platform build tools, then clone the project or extract the GitHub source ZIP. The first build needs access to Cargo dependencies unless you have cached them.
+Use this method to build a local copy without downloading a prebuilt executable. Install [stable Rust](https://rustup.rs/) 1.95 or later with its platform build tools, then clone the project or extract the GitHub source ZIP. The first build needs access to Cargo dependencies unless you have cached them.
 
 ~~~sh
 git clone https://github.com/Ag3nt47/Local-A.I.-Super-Harness.git
@@ -35,14 +35,14 @@ For a build without installing a copy, run `cargo build --release --locked` and 
 
 ## Install or update from GitHub Releases
 
-After a release is available, run the installer without the source flag. It downloads the matching native executable and verifies its SHA-256 against `SHA256SUMS` from the same GitHub release, then checks its version before replacing the installed program. These checks detect corruption. You still have to trust the project and GitHub release account. Binaries are unsigned. Linux binaries target glibc systems. If your system is incompatible, build from source.
+For the [latest release](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/releases), run the installer without the source flag. It downloads the matching native executable and verifies its SHA-256 against `SHA256SUMS` from the same GitHub release, then checks its version before replacing the installed program. These checks detect corruption. You still have to trust the project and GitHub release account. Binaries are unsigned. Linux binaries target glibc systems. If your system is incompatible, build from source.
 
 | Action | Windows PowerShell | macOS and Linux |
 | --- | --- | --- |
 | Install or update once | `.\install.ps1` | `bash install.sh` |
 | Install and enable daily updates | `.\install.ps1 -AutoUpdate` | `bash install.sh --auto-update` |
 | Build now and enable future release updates | `.\install.ps1 -Source -AutoUpdate` | `bash install.sh --source --auto-update` |
-| Disable updates and keep LASH | `.\install.ps1 -DisableAutoUpdate` | `bash install.sh --disable-auto-update` |
+| Disable updates and keep SwitchBlade | `.\install.ps1 -DisableAutoUpdate` | `bash install.sh --disable-auto-update` |
 
 Automatic checks are optional and run outside the request path. They contact GitHub once a day when the OS scheduler permits, sending no prompts, responses or model configuration. The scheduled script only installs a higher numeric release version. Until a first release exists, the checks will fail without replacing your source build. Manual source installs always use the local checkout. To preserve custom changes, leave automatic updates disabled.
 
@@ -53,7 +53,7 @@ The installer saves a local copy of the update script and registers one per-user
 - **Linux** needs a systemd user session for `lash-update.timer`. Inspect it with `systemctl --user status lash-update.timer`.
 - **macOS and Linux** store the updater in `~/.local/share/lash/update.sh` and need Bash, curl and either sha256sum or shasum.
 
-An update takes effect on your next launch. If Windows reports that the file is in use, stop LASH and rerun the installer. To uninstall, disable automatic updates first, then remove `%LOCALAPPDATA%\Lash\bin\lash.exe` or `~/.local/bin/lash`. Remove any PATH entry you added solely for LASH.
+An update takes effect on your next launch. If Windows reports that the file is in use, stop SwitchBlade and rerun the installer. To uninstall, disable automatic updates first, then remove `%LOCALAPPDATA%\Lash\bin\lash.exe` or `~/.local/bin/lash`. Remove any PATH entry you added solely for SwitchBlade.
 
 ## Maintainers
 

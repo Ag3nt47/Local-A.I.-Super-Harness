@@ -1,9 +1,9 @@
 [package]
 name = "lash"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.95"
-description = "Local A.I. Super Harness for small chat models"
+description = "SwitchBlade for small chat models"
 license = "MIT"
 repository = "https://github.com/Ag3nt47/Local-A.I.-Super-Harness"
 

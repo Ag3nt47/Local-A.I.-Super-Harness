@@ -1,4 +1,4 @@
-name: Check and package LASH
+name: Check and package SwitchBlade
 
 on:
   pull_request:
@@ -23,7 +23,7 @@ jobs:
           - { os: windows-latest, target: windows-x86_64, ext: .exe }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -54,7 +54,7 @@ jobs:
           fi
           mkdir out
           cp "target/release/lash$EXT" "out/lash-$version-$PLATFORM$EXT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lash-${{ matrix.target }}
           path: out/
@@ -67,7 +67,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: lash-*
           merge-multiple: true
@@ -80,5 +80,5 @@ jobs:
           set -euo pipefail
           test "$(find . -type f | wc -l)" -eq 5
           sha256sum lash-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "SwitchBlade $GITHUB_REF_NAME" --generate-notes \
             --repo "$GITHUB_REPOSITORY" lash-* SHA256SUMS

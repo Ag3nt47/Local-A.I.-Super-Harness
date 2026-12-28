@@ -31,6 +31,6 @@ Checks compare short answers and formats, including JSON objects. Code is never 
 
 ## Test environment and limits
 
-The qwen alias served Qwen2.5-Coder-0.5B-Instruct Q4_K_M via llama-cpp-python 0.3.38 on a shared Linux CPU (three threads, 4096-token context). LASH ran in release mode with default hints, no project and local metrics enabled. These are development checks. During development a generic rewrite hint caused the JSON check to fail, so explicit JSON-only requests now skip that hint. These prompts are not a held-out evaluation.
+The qwen alias served Qwen2.5-Coder-0.5B-Instruct Q4_K_M via llama-cpp-python 0.3.38 on a shared Linux CPU (three threads, 4096-token context). SwitchBlade ran in release mode with default hints, no project and local metrics enabled. These are development checks. During development a generic rewrite hint caused the JSON check to fail, so explicit JSON-only requests now skip that hint. These prompts are not a held-out evaluation.
 
 The biggest time saving came from avoiding four calls. Generated answers alone took slightly longer overall, with cache and host load affecting individual timings. This test checks short answers, not repository-scale fixes. Never extrapolate the ratio to another workload.

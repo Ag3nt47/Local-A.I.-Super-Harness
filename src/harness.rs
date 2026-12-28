@@ -1,4 +1,4 @@
-//! Shared, stateless Super Harness. No file, model or network access.
+//! Shared, stateless SwitchBlade. No file, model or network access.
 #[path = "exact.rs"]
 mod exact;
 

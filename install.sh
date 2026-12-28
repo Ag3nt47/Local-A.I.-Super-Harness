@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install LASH for the current user. See INSTALL.md for source and scheduler options.
+# Install SwitchBlade for the current user. See INSTALL.md for source and scheduler options.
 set -euo pipefail
 umask 077
 releases=https://github.com/Ag3nt47/Local-A.I.-Super-Harness/releases
@@ -44,14 +44,14 @@ enable() {
       mkdir -p "$units"
       cat > "$units/lash-update.service" <<'UNIT'
 [Unit]
-Description=Check LASH for a new release
+Description=Check SwitchBlade for a new release
 [Service]
 Type=oneshot
 ExecStart=/bin/bash %h/.local/share/lash/update.sh
 UNIT
       cat > "$units/lash-update.timer" <<'UNIT'
 [Unit]
-Description=Check LASH daily
+Description=Check SwitchBlade daily
 [Timer]
 OnCalendar=daily
 Persistent=true

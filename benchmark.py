@@ -1,4 +1,4 @@
-"""Compare a local chat server with the same model behind LASH. Python 3.9+."""
+"""Compare a local chat server with the same model behind SwitchBlade. Python 3.9+."""
 
 import argparse
 import json
@@ -90,7 +90,7 @@ def run(model, endpoints):
 
 def report(model, results):
     lines = [
-        "# Local harness comparison", "",
+        "# SwitchBlade comparison", "",
         f"Requested model `{model}`, temperature 0, up to {TOKENS} output tokens.",
         "Times measure the entire non-streaming HTTP request in seconds. Each side gets one "
         "warm-up followed by one sample per task. The first side alternates between tasks. "

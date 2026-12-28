@@ -47,7 +47,7 @@ function Get-LashRelease([string]$Destination) {
   $expected = $Matches[1]
   $version = [version]$Matches[2]
   if ((Test-Path -LiteralPath $target) -and (Get-LashVersion $target) -ge $version) {
-    Write-Host 'LASH is current or newer.'
+    Write-Host 'SwitchBlade is current or newer.'
     return
   }
   $file = "lash-$version-windows-x86_64.exe"

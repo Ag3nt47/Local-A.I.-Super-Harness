@@ -10,10 +10,7 @@ use std::{env, path::PathBuf, sync::Arc, time::Instant};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Parser)]
-#[command(
-    version,
-    about = "Local A.I. Super Harness • offline routing for small models"
-)]
+#[command(version, about = "SwitchBlade • offline routing for small models")]
 struct Args {
     #[command(subcommand)]
     command: Command,
@@ -184,7 +181,7 @@ async fn main() -> Result<()> {
                 return Err("Choose a port different from the upstream server".into());
             }
             eprintln!(
-                "Super Harness listening on http://{}/v1",
+                "SwitchBlade listening on http://{}/v1",
                 listener.local_addr()?
             );
             axum::serve(listener, proxy::router(Arc::new(state)))
