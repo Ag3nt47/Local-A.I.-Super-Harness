@@ -1,0 +1,122 @@
+[
+  {
+    "id": "general-b01",
+    "prompt": "My parking receipt shows 'Lot 17 | Space 206 | Permit 5194'. The payment machine wants the number of the space where I parked. What should I enter? Give only the digits.",
+    "expect": "206",
+    "kind": "text"
+  },
+  {
+    "id": "general-b02",
+    "prompt": "Which word best completes this sentence? 'Please put the clean towels over ___ by the sink.' Choose their, there, or they're. Write just the missing word.",
+    "expect": "there",
+    "kind": "text"
+  },
+  {
+    "id": "general-b03",
+    "prompt": "Two people sent me shopping lists. Lee wants oats, milk, pears and tea. Sam wants tea, rice and milk. Which items did both people request? List only those items in alphabetical order, separated by a comma.",
+    "expect": "milk\\s*,\\s*tea",
+    "kind": "regex"
+  },
+  {
+    "id": "general-b04",
+    "prompt": "The bakery packs a loaf in a paper bag, then puts the bag inside a cardboard box. Which material touches the loaf directly? Answer with one word.",
+    "expect": "paper",
+    "kind": "text"
+  },
+  {
+    "id": "general-b05",
+    "prompt": "Set up my reminder preferences from this note. 'Text me and send me an email. Please turn off phone calls.' Reply only with a JSON object using the keys \"sms\", \"email\" and \"calls\". Use true for each method I want and false for each one I don't.",
+    "expect": {"sms": true, "email": true, "calls": false},
+    "kind": "json"
+  },
+  {
+    "id": "general-b06",
+    "prompt": "A repair shop sent two updates. At 9 am they wrote, 'Your bike should be ready on Thursday.' At noon they wrote, 'We found the part sooner than expected. You can pick up the bike on Wednesday instead.' What is the new pickup day? Give the day only.",
+    "expect": "Wednesday",
+    "kind": "text"
+  },
+  {
+    "id": "general-b07",
+    "prompt": "Rewrite the date September 6, 2028 in YYYY-MM-DD format. Include leading zeros where needed. Output only the date.",
+    "expect": "2028-09-06",
+    "kind": "text"
+  },
+  {
+    "id": "general-b08",
+    "prompt": "On the way out, our tour stopped at the mill, the orchard, the pond and the barn in that order. We visited all four again in reverse order on the way back. Write the return stops as a JSON array of lowercase names, omitting 'the'. Give only the array.",
+    "expect": ["barn", "pond", "orchard", "mill"],
+    "kind": "json"
+  },
+  {
+    "id": "general-b09",
+    "prompt": "Read the line 'The drummer tapped the rim of the drum with a stick.' Which word in the line names the action? Copy that one word exactly.",
+    "expect": "tapped",
+    "kind": "text"
+  },
+  {
+    "id": "general-b10",
+    "prompt": "A sign in a French shop reads 'Fermé le lundi'. On which day is the shop closed? Reply with just the English name of the day.",
+    "expect": "Monday",
+    "kind": "text"
+  },
+  {
+    "id": "general-b11",
+    "prompt": "I'm making shelf labels. For each code, print the letters before the hyphen and discard the hyphen and the digits. The codes are RD-51, BL-08 and GN-22. Keep their order and separate the labels with a vertical bar (|). Return only that line.",
+    "expect": "RD\\s*\\|\\s*BL\\s*\\|\\s*GN",
+    "kind": "regex"
+  },
+  {
+    "id": "general-b12",
+    "prompt": "At our cafe, a drink served in a reusable cup earns a stamp, even if the customer brings the cup from home. Toni bought a coffee in her own reusable mug. Does this purchase earn a stamp? Answer only yes or no.",
+    "expect": "yes",
+    "kind": "text"
+  },
+  {
+    "id": "general-b13",
+    "prompt": "Tally the votes on these six slips in order of reading. Blue, Gold, Blue, Green, Gold, Blue. Return only a JSON object with the lowercase color names as keys and their vote counts as numbers.",
+    "expect": {"blue": 3, "gold": 2, "green": 1},
+    "kind": "json"
+  },
+  {
+    "id": "general-b14",
+    "prompt": "A neighbor left this message. 'Could you water the basil while I'm away this weekend?' Pick the best description of the message from apology, invitation, request and warning. Give just the label.",
+    "expect": "request",
+    "kind": "text"
+  },
+  {
+    "id": "general-b15",
+    "prompt": "Which recipe calls for the least flour? Compare the amounts in the flour column and give only the recipe name.\nRecipe | Flour (g) | Sugar (g)\nWaffles | 180 | 20\nMuffins | 240 | 90\nCrepes | 125 | 30",
+    "expect": "Crepes",
+    "kind": "text"
+  },
+  {
+    "id": "general-b16",
+    "prompt": "Change this sentence to the simple past tense. Keep the same subject and object. 'We bring lunch.' Return only the rewritten sentence.",
+    "expect": "We brought lunch",
+    "kind": "text"
+  },
+  {
+    "id": "general-b17",
+    "prompt": "Match each pet with its owner. Oona owns a parrot, Jules owns a rabbit and Vik owns a turtle. Give the owners' names in the order rabbit, turtle, parrot. Separate the names with commas and include nothing else.",
+    "expect": "Jules\\s*,\\s*Vik\\s*,\\s*Oona",
+    "kind": "regex"
+  },
+  {
+    "id": "general-b18",
+    "prompt": "Our welcome desk is between the stairs and the fountain. The stairs are to the left of the desk. Looking in the same direction, which side of the desk is the fountain on? Reply only left or right.",
+    "expect": "right",
+    "kind": "text"
+  },
+  {
+    "id": "general-b19",
+    "prompt": "Split this line of contact data at each comma and trim the spaces around each field. Preserve spelling and capitalization. Output only a JSON array of the three strings in their original order.\nNora Bell,   Garden Club, Room 12",
+    "expect": ["Nora Bell", "Garden Club", "Room 12"],
+    "kind": "json"
+  },
+  {
+    "id": "general-b20",
+    "prompt": "In the sentence 'After the storm, the crew cleared a fallen branch from the road,' which meaning of 'branch' fits? Choose A for a local office, B for a field of study or C for a part of a tree. Answer with one letter.",
+    "expect": "C",
+    "kind": "text"
+  }
+]

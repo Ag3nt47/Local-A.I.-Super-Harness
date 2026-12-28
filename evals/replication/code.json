@@ -1,0 +1,277 @@
+[
+  {
+    "id": "code-b01",
+    "prompt": "What does this Python slice print? Give the letters alone.\nlabel = 'greenhouse'\nprint(label[8:1:-3])",
+    "expect": "she",
+    "kind": "text"
+  },
+  {
+    "id": "code-b02",
+    "prompt": "In Python, what is the value of stock after these two lines? Return only a JSON object.\nstock = dict(zip(['tea', 'jam', 'tea'], [6, 8, 2]))\nstock.setdefault('jam', 5)",
+    "expect": {
+      "tea": 2,
+      "jam": 8
+    },
+    "kind": "json"
+  },
+  {
+    "id": "code-b03",
+    "prompt": "What is the final order of the entries in this Python deque, from left to right? Give just a JSON array.\nfrom collections import deque\nq = deque([3, 9, 2, 8, 5])\nq.rotate(2)\nq.appendleft(q.pop() + 1)",
+    "expect": [
+      3,
+      8,
+      5,
+      3,
+      9
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b04",
+    "prompt": "What integer is printed by this Python code? Reply with the number alone.\nstart, *middle, end = [4, 2, 9, 3, 7]\nprint(end * len(middle) - start)",
+    "expect": "17",
+    "kind": "text"
+  },
+  {
+    "id": "code-b05",
+    "prompt": "I'm formatting a tracking code in Python. What exact text will appear, without quotes?\nbox = 37\nrow = 'c'\nprint(f'{row.upper()}/{box:04d}')",
+    "expect": "C/0037",
+    "kind": "text"
+  },
+  {
+    "id": "code-b06",
+    "prompt": "Trace the exception handling in this Python snippet. Reply only with the final value of total as an integer.\ntotal = 0\nfor d in [3, 0, 4]:\n    try:\n        total += 12 // d\n    except ZeroDivisionError:\n        total -= 2\n    finally:\n        total += 1",
+    "expect": "8",
+    "kind": "text"
+  },
+  {
+    "id": "code-b07",
+    "prompt": "What does this Python expression for sums produce? Return only the JSON array.\nrows = [[8, 4, 2], [1, 6, 3], [2, 0, 7]]\nsums = list(map(sum, zip(*rows)))",
+    "expect": [
+      11,
+      10,
+      12
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b08",
+    "prompt": "A Python function collects remainders. What is the final value of digits? Respond with just a JSON array.\nn = 38\ndigits = []\nwhile n:\n    n, r = divmod(n, 4)\n    digits.append(r)",
+    "expect": [
+      2,
+      1,
+      2
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b09",
+    "prompt": "After this JavaScript runs, what does Array.from(tags) return? Give just the JSON array.\nconst tags = new Set(['fog', 'dew', 'ice', 'dew']);\ntags.delete('dew');\ntags.add('dew');",
+    "expect": [
+      "fog",
+      "ice",
+      "dew"
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b10",
+    "prompt": "Which name is logged by this JavaScript ranking function? Give the name only.\nconst rows = [['Ada', 7], ['Bo', 12], ['Cy', 9]];\nrows.sort((a, b) => b[1] - a[1]);\nconsole.log(rows[1][0]);",
+    "expect": "Cy",
+    "kind": "text"
+  },
+  {
+    "id": "code-b11",
+    "prompt": "What is the value of pair in JavaScript? Return just a JSON array.\nconst config = { w: 6, h: 4 };\nconst { w: x, scale = 3, h = 5 } = config;\nconst pair = [x * scale, h * scale];",
+    "expect": [
+      18,
+      12
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b12",
+    "prompt": "What string appears in the JavaScript console? Omit quotes and explanation.\nconst code = 'A12-B9-C30';\nconsole.log(code.replace(/[0-9]+/g, s => String(Number(s) + 1)));",
+    "expect": "A13-B10-C31",
+    "kind": "text"
+  },
+  {
+    "id": "code-b13",
+    "prompt": "This JavaScript class has a getter. What number does the last line log? Number only.\nclass Meter {\n  constructor(ticks) { this.ticks = ticks; }\n  get units() { return Math.floor(this.ticks / 8); }\n}\nconst m = new Meter(23);\nm.ticks += 10;\nconsole.log(m.units);",
+    "expect": "4",
+    "kind": "text"
+  },
+  {
+    "id": "code-b14",
+    "prompt": "Which integer is printed by this JavaScript? Return only the integer.\nconst a = [6, 4, 8, 3, 10];\nconst pos = a.findIndex((v, i) => i > 0 && v > a[i - 1]);\nconsole.log(a[pos] - pos);",
+    "expect": "6",
+    "kind": "text"
+  },
+  {
+    "id": "code-b15",
+    "prompt": "In C, what value does printf display? Answer only with the decimal integer.\nint a[] = {5, 7, 11, 14};\nint *p = a + 1;\np[1] += *p;\nprintf(\"%d\", a[2]);",
+    "expect": "18",
+    "kind": "text"
+  },
+  {
+    "id": "code-b16",
+    "prompt": "What is the printed text from this Java snippet? Give only that text, without quotes.\nStringBuilder s = new StringBuilder(\"shale\");\ns.delete(1, 3);\ns.insert(1, \"ty\");\nSystem.out.println(s);",
+    "expect": "style",
+    "kind": "text"
+  },
+  {
+    "id": "code-b17",
+    "prompt": "In this Go function, what sequence of digits is written to stdout? Give only the digits.\nfunc trace() {\n    defer fmt.Print(2)\n    defer fmt.Print(7)\n    fmt.Print(4)\n}\nAssume trace is called once and fmt has been imported.",
+    "expect": "472",
+    "kind": "text"
+  },
+  {
+    "id": "code-b18",
+    "prompt": "Which integer does this Rust snippet print? Return only the number.\nlet x = Some(5_i32);\nlet n = x.map(|v| v * 3).filter(|v| *v < 12).unwrap_or(9);\nprintln!(\"{}\", n);",
+    "expect": "9",
+    "kind": "text"
+  },
+  {
+    "id": "code-b19",
+    "prompt": "In C++, what is the value of a after std::rotate returns? Write only a JSON array.\nstd::vector<int> a{4, 6, 8, 5, 1};\nstd::rotate(a.begin() + 1, a.begin() + 3, a.end());",
+    "expect": [
+      4,
+      5,
+      1,
+      6,
+      8
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b20",
+    "prompt": "My Python function reuses the same default list across calls. It already creates a fresh list when the argument is None. Which single Python literal should replace [] in the header? Give the literal only.\ndef collect(value, bucket=[]):\n    if bucket is None:\n        bucket = []\n    bucket.append(value)\n    return bucket",
+    "expect": "None",
+    "kind": "text"
+  },
+  {
+    "id": "code-b21",
+    "prompt": "A Python program reads a configuration dictionary. What exception class does the last line raise? Return just the class name.\nsettings = {'timeout': 5}\nprint(settings['retries'])",
+    "expect": "KeyError",
+    "kind": "text"
+  },
+  {
+    "id": "code-b22",
+    "prompt": "In JavaScript, a numeric string is passing a test intended for the number 3. Which comparison operator should replace == to check for strict equality? Reply with the operator alone.\nif (count == 3) finish();",
+    "expect": "===",
+    "kind": "text"
+  },
+  {
+    "id": "code-b23",
+    "prompt": "This Python statement accidentally creates a string. Make it a one-element tuple by inserting a comma inside the parentheses. Output only the corrected right-hand side.\nlabels = ('ready')",
+    "expect": "\\(\\s*(?:'ready'|\"ready\")\\s*,\\s*\\)",
+    "kind": "regex"
+  },
+  {
+    "id": "code-b24",
+    "prompt": "My Java code compares two non-null String objects with a == b. Use the equals method on a to compare their contents. Give just the replacement expression.",
+    "expect": "a\\s*\\.\\s*equals\\s*\\(\\s*b\\s*\\)",
+    "kind": "regex"
+  },
+  {
+    "id": "code-b25",
+    "prompt": "This JavaScript function should return an object, but currently returns undefined. Add parentheses around the object literal. Return the complete corrected declaration alone.\nconst wrap = x => { value: x };",
+    "expect": "const wrap\\s*=\\s*(?:x|\\(\\s*x\\s*\\))\\s*=>\\s*\\(\\s*\\{\\s*value\\s*:\\s*x\\s*\\}\\s*\\)\\s*;?",
+    "kind": "regex"
+  },
+  {
+    "id": "code-b26",
+    "prompt": "A C loop reads past the end of an array of length n. Replace only the comparison operator so the loop accesses all valid indices exactly once. Supply just that operator.\nfor (int i = 0; i <= n; ++i) use(a[i]);",
+    "expect": "<",
+    "kind": "text"
+  },
+  {
+    "id": "code-b27",
+    "prompt": "Write one SQL statement that changes status to 'sent' for the row with id 17 in mail. Use UPDATE, put id on the left of the WHERE equality, and leave identifiers unquoted. SQL only.",
+    "expect": "update mail set status\\s*=\\s*'sent' where id\\s*=\\s*17\\s*;?",
+    "kind": "regex"
+  },
+  {
+    "id": "code-b28",
+    "prompt": "A table readings has the five integer values 2, 5, 6, 8, 11 in column v. What integer does this SQL query return? Respond with the integer alone.\nSELECT SUM(v) FROM readings WHERE v BETWEEN 5 AND 8;",
+    "expect": "19",
+    "kind": "text"
+  },
+  {
+    "id": "code-b29",
+    "prompt": "Which SQL function fills the blank to return the first non-NULL argument using standard SQL? Return the function name alone.\nSELECT ___(nickname, given_name, 'guest') FROM users;",
+    "expect": "COALESCE",
+    "kind": "text"
+  },
+  {
+    "id": "code-b30",
+    "prompt": "An SQL table scores contains (id, points) rows (1, 20), (2, 50), (3, 20), (4, 10). What values does this query return from top to bottom? Reply with only a JSON array of integers.\nSELECT RANK() OVER (ORDER BY points DESC) FROM scores ORDER BY id;",
+    "expect": [
+      2,
+      1,
+      2,
+      4
+    ],
+    "kind": "json"
+  },
+  {
+    "id": "code-b31",
+    "prompt": "The codes in an SQL table are 'ab', 'aab', 'acb', 'abx', and 'a22b'. How many rows does this query select? Reply with the count alone.\nSELECT code FROM items WHERE code LIKE 'a_b';",
+    "expect": "2",
+    "kind": "text"
+  },
+  {
+    "id": "code-b32",
+    "prompt": "In SQL, write a single query returning the unique pairs of city and state from the table offices. Use SELECT DISTINCT with the columns in that order. No aliases, quotes, ordering, or explanation.",
+    "expect": "select distinct city\\s*,\\s*state from offices\\s*;?",
+    "kind": "regex"
+  },
+  {
+    "id": "code-b33",
+    "prompt": "How many calls to visit are made when n is 6 in this Python loop? Return just the integer.\nfor i in range(n):\n    for j in range(i + 1, n):\n        visit(i, j)",
+    "expect": "15",
+    "kind": "text"
+  },
+  {
+    "id": "code-b34",
+    "prompt": "Which standard data structure keeps the smallest key at its root and supports removing it in logarithmic time? Choose min-heap or max-heap. Return the name alone.",
+    "expect": "min[ -]?heap",
+    "kind": "regex"
+  },
+  {
+    "id": "code-b35",
+    "prompt": "A binary tree has root M. Its left child is G with children B on the left and K on the right. The right child of M is T, a leaf. What is the postorder traversal? Concatenate the five letters without separators.",
+    "expect": "BKGTM",
+    "kind": "text"
+  },
+  {
+    "id": "code-b36",
+    "prompt": "A circular buffer has a capacity of 7 and uses zero-based slots. Its next write is at slot 5. If each write advances the pointer by one, wrapping around at the end, which slot is next after 4 writes? Give only its index.",
+    "expect": "2",
+    "kind": "text"
+  },
+  {
+    "id": "code-b37",
+    "prompt": "A program stores a 4-by-6 matrix in a flat array in row-major order, without padding. What is the zero-based array index of the element at zero-based row 2 and column 3? Just the number.",
+    "expect": "15",
+    "kind": "text"
+  },
+  {
+    "id": "code-b38",
+    "prompt": "A sorting algorithm preserves input order among records with equal keys. What's the conventional one-word adjective for that property? Return just the adjective.",
+    "expect": "stable",
+    "kind": "text"
+  },
+  {
+    "id": "code-b39",
+    "prompt": "Two threads each increment the same shared counter once. Each reads the initial value 6 before either writes, adds one to its local copy, then writes that copy back. Assuming these exact operations, what final integer is stored? Return just the integer.",
+    "expect": "7",
+    "kind": "text"
+  },
+  {
+    "id": "code-b40",
+    "prompt": "Which HTTP response status code means “No Content” after a successful request? Reply only with the three digits.",
+    "expect": "204",
+    "kind": "text"
+  }
+]

@@ -23,10 +23,10 @@ HERE = Path(__file__).resolve().parent
 GROUPS = {"code": 40, "reasoning": 40, "general": 20}
 
 
-def read_suite():
+def read_suite(folder=HERE):
     cases = []
     for group, size in GROUPS.items():
-        items = json.loads((HERE / (group + ".json")).read_text(encoding="utf-8"))
+        items = json.loads((folder / (group + ".json")).read_text(encoding="utf-8"))
         if len(items) != size:
             raise ValueError("Incomplete group " + group)
         for item in items:
@@ -110,7 +110,7 @@ def attach_metrics(rows, name, path):
                 event = json.loads(line)
             except ValueError:
                 continue
-            if event.get('id') in by_id:
+            if 'outcome' not in event and event.get('id') in by_id:
                 row = by_id.pop(event['id'])
                 for key in ('route', 'stage', 'added_chars', 'routing_us'):
                     row[key] = event[key]
@@ -118,15 +118,20 @@ def attach_metrics(rows, name, path):
         raise ValueError(f"Missing {len(by_id)} requests in {path}")
 
 
-def report(rows):
+def report(rows, folder=HERE):
     paths = list(dict.fromkeys(r['path'] for r in rows))
     index = {(r['id'], r['path']): r for r in rows}
-    cases = read_suite()
+    cases = read_suite(folder)
     if len(rows) != len(index) or len(rows) != len(paths) * len(cases):
         raise ValueError("Incomplete or duplicate rows")
+    for case in cases:
+        for name in paths:
+            row = index[case['id'], name]
+            if row['passed'] != score(case, row['answer']):
+                raise ValueError("Saved score disagrees with the benchmark for " + case['id'])
     groups = {'All': cases, **{g.title(): [c for c in cases if c['group'] == g] for g in GROUPS}}
     if 'stage' in index[cases[0]['id'], 'SwitchBlade']:
-        for direct, label in [(True, 'Solved locally'), (False, 'Sent to model')]:
+        for direct, label in [(True, 'Handled locally'), (False, 'Sent to model')]:
             groups[label] = [c for c in cases if
                              (index[c['id'], 'SwitchBlade']['stage'] == 'direct') == direct]
     lines = ['| Subset | Path | Passed | Median (s) | P95 (s) | Total (s) |',
@@ -164,14 +169,24 @@ def report(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--suite", choices=("original", "replication"), default="original")
+    parser.add_argument("--replay", type=Path, help="Score an existing JSONL run offline")
+    parser.add_argument("--model", help="Model ID accepted by all endpoints")
     parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")
     parser.add_argument("--previous", help="Optional prior release /v1 URL")
     parser.add_argument("--current", default="http://127.0.0.1:17982/v1")
     parser.add_argument("--previous-log", type=Path)
     parser.add_argument("--current-log", type=Path, help="Proxy metrics for route-level attribution")
-    parser.add_argument("--output", type=Path, required=True, help="New JSONL file including synthetic answers")
+    parser.add_argument("--output", type=Path, help="New JSONL file including synthetic answers")
     args = parser.parse_args()
+    folder = HERE if args.suite == "original" else HERE / "replication"
+    cases = read_suite(folder)
+    if args.replay:
+        rows = [json.loads(s) for s in args.replay.read_text(encoding="utf-8").splitlines()]
+        print(report(rows, folder))
+        return
+    if not args.model or not args.output:
+        parser.error("supply both --model and --output for a new run")
     paths = {"Raw": args.direct}
     if args.previous:
         paths["Previous"] = args.previous
@@ -180,7 +195,6 @@ def main():
         parser.error("Use distinct endpoints")
     if args.previous_log and not args.previous:
         parser.error("--previous-log needs --previous")
-    cases = read_suite()
     rows = []
     with args.output.open("x", encoding="utf-8") as out:
         for base in paths.values():
@@ -199,7 +213,7 @@ def main():
         finally:
             for row in rows:
                 out.write(json.dumps(row, ensure_ascii=False) + '\n')
-    print(report(rows))
+    print(report(rows, folder))
 
 
 if __name__ == '__main__':

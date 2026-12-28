@@ -1,0 +1,242 @@
+[
+  {
+    "id": "reason-b01",
+    "prompt": "A tent costs $54 after a 25% discount. What was its price in dollars before the discount? Give only the number, without a dollar sign.",
+    "expect": "72(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b02",
+    "prompt": "A drawer holds 12 socks of each of four colors. I pull socks out without looking. How many must I take to guarantee that I have at least three socks of the same color? Give the smallest such integer alone.",
+    "expect": "9",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b03",
+    "prompt": "Dinner must be ready by 18:05. The pie needs 12 minutes of preparation, 26 minutes in the oven and 8 minutes to cool, in that order. What is the latest time I can start preparing it? Reply with just the time in 24-hour HH:MM format.",
+    "expect": "17:19",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b04",
+    "prompt": "Every fern in the nursery has a green tag. None of the plants on the front bench have green tags. Can any plant on that bench be a fern? Answer only yes or no.",
+    "expect": "no",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b05",
+    "prompt": "From top to bottom, a stack of folders reads K, L, M, N, P. I move the top folder to the bottom, then move the folder currently second from the top to the bottom. Which folder is now in the middle? Return just its letter.",
+    "expect": "P",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b06",
+    "prompt": "Six museum tickets cost $74 in total. Adult tickets cost $14 each and child tickets cost $9 each. How many of each were bought? Return only a JSON object with integer counts under the keys \"adult\" and \"child\".",
+    "expect": {"adult": 4, "child": 2},
+    "kind": "json"
+  },
+  {
+    "id": "reason-b07",
+    "prompt": "On Monday I read the first two fifths of a book. On Tuesday I read a quarter of what was left. What fraction of the book is still unread? Give only a fraction in lowest terms in the form a/b.",
+    "expect": "9\\s*/\\s*20",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b08",
+    "prompt": "The temperature was 4 degrees below zero at dawn. It rose by 7 degrees and then fell by 11 degrees. What was the final temperature? Give just the signed integer.",
+    "expect": "[-−]8",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b09",
+    "prompt": "Bottle C holds 1.5 liters and costs $3.60. Bottle E holds 2.5 liters and costs $5.50. Bottle O holds 2 liters and costs $5. Rank the bottles from cheapest to most expensive per liter. Write only the three letters separated by commas.",
+    "expect": "E\\s*,\\s*C\\s*,\\s*O",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b10",
+    "prompt": "A mobile library visits the square every 6 days and a repair van visits every 8 days. Both are here today. How many days from now will they next visit on the same day? Return the integer alone.",
+    "expect": "24",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b11",
+    "prompt": "A league awards 3 points for a win, 1 for a draw and 0 for a loss. Bay has 4 wins and 1 draw, Hill has 3 wins and 5 draws, and Lake has 4 wins and 3 draws. Which team has the second highest point total? Reply with only the team name.",
+    "expect": "Hill",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b12",
+    "prompt": "A festival opens on a Tuesday and runs for 45 consecutive days, counting opening day as day 1. On which weekday is the last day? Write only the full weekday name.",
+    "expect": "Thursday",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b13",
+    "prompt": "Two identical mugs and a plate together weigh 770 grams. One of those mugs and the same plate together weigh 510 grams. How many grams does the plate weigh? Give only the number.",
+    "expect": "250(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b14",
+    "prompt": "A hotel has floors numbered 1 through 9. The gym is two floors above the pool and three floors below the cafe. The cafe is on floor 8. What floor is the pool on? Give just the integer.",
+    "expect": "3",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b15",
+    "prompt": "I write the words garden, garlic, garage, garment and gate in alphabetical order. Which word comes immediately after garden? Reply with that word alone.",
+    "expect": "garlic",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b16",
+    "prompt": "A box holds 9 plain rolls and 7 seeded rolls. I remove 5 plain rolls, then add enough seeded rolls to make the new total 18. How many seeded rolls did I add? Answer with only the integer.",
+    "expect": "7",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b17",
+    "prompt": "One printer can finish an entire print job in 6 hours. A second printer can finish the same job alone in 12 hours. If both run at their usual constant rates and split the pages so they finish together, how many hours will it take? Give only the number.",
+    "expect": "4(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b18",
+    "prompt": "I drive 120 km to the coast at 60 km/h and return along the same road at 40 km/h. There are no stops. What is my average speed over the whole trip in km/h? Reply with the number alone.",
+    "expect": "48(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b19",
+    "prompt": "A cabin stay begins on February 26, 2024 and lasts four nights. On what date do the guests check out after the fourth night? Give only the date in YYYY-MM-DD format.",
+    "expect": "2024-03-01",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b20",
+    "prompt": "A workshop runs only if at least 8 people register and a tutor is available. Twelve people register, but no tutor is available. Can the workshop run under this rule? Reply only yes or no.",
+    "expect": "no",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b21",
+    "prompt": "A board 608 cm long is cut into five equal pieces using four straight cuts. The saw removes 2 cm of board length with each cut. How long is each finished piece in centimeters? Reply with just the number.",
+    "expect": "120(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b22",
+    "prompt": "On a map, 1 cm represents 250 meters. A trail measures 7.4 cm on the map. How many kilometers long is the trail? Give just the decimal number.",
+    "expect": "1\\.850*",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b23",
+    "prompt": "I am tenth in line at the bakery. Three people ahead of me leave, two new people join at the back, and one person behind me moves ahead of me. What is my new position, counting the first person as 1? Give the integer alone.",
+    "expect": "8",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b24",
+    "prompt": "Six people sit at equal intervals around a round table. Going clockwise, they are Ivo, Nell, Paz, Ravi, Tess and Will. Nell and Will swap places. Who now sits directly opposite Tess? Reply with the name alone.",
+    "expect": "Will",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b25",
+    "prompt": "An aquarium has an inside base 40 cm long and 30 cm wide. The water is 15 cm deep. There is nothing else inside. How many liters of water are in it if 1000 cubic centimeters make one liter? Write only the number.",
+    "expect": "18(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b26",
+    "prompt": "In one class, 20 students averaged 81 points on a test. In another class, 10 students averaged 93 points on the same test. What was the average for all 30 students combined? Give only the number.",
+    "expect": "85(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b27",
+    "prompt": "Three switches A, B and C are each either on or off. A and B must be in different states, while B and C must be in the same state. If C is off, which single switch is on? Give its letter alone.",
+    "expect": "A",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b28",
+    "prompt": "A bag contains 4 green tokens and 6 yellow tokens. Two tokens are drawn uniformly at random without replacement. What is the probability that both are green? Write only a fraction in lowest terms as a/b.",
+    "expect": "2\\s*/\\s*15",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b29",
+    "prompt": "A bakery packs all 137 muffins into as many full boxes of 8 as possible, leaving the rest loose. Return only a JSON object with the integer number of full boxes under \"boxes\" and the integer number of loose muffins under \"loose\".",
+    "expect": {"boxes": 17, "loose": 1},
+    "kind": "json"
+  },
+  {
+    "id": "reason-b30",
+    "prompt": "Ari has 47 stamps and Dev has 21. How many stamps must Ari give Dev so that they have equal numbers of stamps? Reply with the integer alone.",
+    "expect": "13",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b31",
+    "prompt": "Lina is the sister of Hugo's father. Rosa is Lina's daughter. How is Rosa related to Hugo? Answer with just one word from aunt, niece, cousin or grandmother.",
+    "expect": "cousin",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b32",
+    "prompt": "Each rectangular table seats two people on each long side and one at each short end. Six tables are joined short end to short end in a single straight row. No one sits at the joined ends. How many people can sit around the row? Reply with just the integer.",
+    "expect": "26",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b33",
+    "prompt": "A theater has eight rows. The first row has 11 seats, and every row after that has two more seats than the row before it. How many seats are there altogether? Give only the integer.",
+    "expect": "144",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b34",
+    "prompt": "A lunch consists of one of three sandwiches, one of four drinks and one of two desserts. One particular sandwich cannot be ordered with one particular drink. All other combinations are allowed. How many different lunches are available? Write only the integer.",
+    "expect": "22",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b35",
+    "prompt": "On a standard analog clock with continuously moving hands, what is the smaller angle in degrees between the hour and minute hands at 3:30? Give only the number.",
+    "expect": "75(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b36",
+    "prompt": "A walker travels at 4 km/h. A cyclist sets out from the same spot on the same route 30 minutes later at 12 km/h. Both keep moving at constant speed. How many minutes after the cyclist starts will the cyclist catch the walker? Give only the number.",
+    "expect": "15(?:\\.0+)?",
+    "kind": "regex"
+  },
+  {
+    "id": "reason-b37",
+    "prompt": "To make a display, I must finish the frame before attaching the fabric, and attach the fabric before adding the trim. Painting must happen after the frame is finished but before the fabric is attached. Which task comes second among frame, fabric, trim and painting? Give only the task name as listed.",
+    "expect": "painting",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b38",
+    "prompt": "A survey offers three choices. Exactly 40% of respondents pick the first choice and 35% pick the second. The other 18 people pick the third. Everyone picks exactly one choice. How many people responded? Give only the integer.",
+    "expect": "72",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b39",
+    "prompt": "Each paid coffee earns one stamp. You can trade five stamps for a free coffee, which earns no stamp. I begin with three stamps and buy 14 paid coffees. How many free coffees can I get from all my stamps? Give only the maximum integer.",
+    "expect": "3",
+    "kind": "text"
+  },
+  {
+    "id": "reason-b40",
+    "prompt": "Some of the musicians in an orchestra teach lessons. Every musician who teaches lessons has a studio key. Does it follow that at least one musician in the orchestra has a studio key? Reply only yes or no.",
+    "expect": "yes",
+    "kind": "text"
+  }
+]
