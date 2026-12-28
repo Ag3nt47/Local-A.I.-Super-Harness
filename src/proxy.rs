@@ -171,7 +171,7 @@ impl Server {
         }
         // Keep this reminder adjacent to the generation boundary. Never
         // append it to source excerpts, chat history, or custom instructions.
-        if plan.route == "concise" && !self.skills.contains_key("concise") {
+        if matches!(plan.route, "concise" | "recall") && !self.skills.contains_key(plan.route) {
             if messages.len() != 1 || self.index.is_some() {
                 plan.hint.clear();
             } else {
@@ -373,6 +373,12 @@ mod tests {
         let original = history.clone();
         s.prepare(&mut history);
         assert_eq!(history, original);
+        let mut concept =
+            request("In Python which method removes by index? Give only the method name.");
+        let result = s.prepare(&mut concept);
+        assert_eq!(result.route, "recall");
+        assert!(result.answer.is_none());
+        assert!(result.hint.contains("pop(i)"));
     }
     #[test]
     fn protocol_constraints_and_context() {
