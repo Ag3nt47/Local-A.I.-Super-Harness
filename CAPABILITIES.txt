@@ -149,6 +149,12 @@ print(sum(x*x for x in range(8)))
   database connections, file opens or loadable extensions. The JavaScript
   guest drains up to 256 pending jobs. See code-vm/ and lash licenses.
 
+  The first line may open with a sentence of background. It must still name
+  one language, ask for the printed line or for one variable by name, and
+  state the reply form, such as digits only or a JSON array. Python programs
+  may use the standard heapq functions. A hypothetical question, two
+  candidate variables or a result in another form goes to the model.
+
   The repair checker tests supported answer choices against small examples
   for sorting, callbacks, intervals, shared state, joins and related cases.
   These checks are finite and cannot establish that a repair is correct.

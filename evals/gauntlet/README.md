@@ -6,6 +6,8 @@ For a separate public test use the [CRUXEval dataset](https://github.com/faceboo
 
 ## Current result
 
+The [widened build](../crucible/README.md) repeated 100/100 with [identical replies](widened.jsonl) in 0.198 s against 0.204 s for the prepared build in the same session, on a slower day for the shared machine. The measurement below is the one that completed this level.
+
 **100/100 in 0.165 s.** The [paired comparison](prepared.jsonl) measured the [revised](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/e69b3a480ac16daffae53b9be6dfb41cc3611832) and [prepared](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/83dabfa7089357d04689daf81194311f66131f97) 0.3.0 development builds on the same machine, with the same prompts, key, checker, scheduling and inference settings as the runs below. Both answered every question locally with identical replies. Elapsed time includes the HTTP round trip. The median fell from 1.2 ms to 0.7 ms and p95 from 13.8 ms to 6.5 ms.
 
 | Work | Revised | Prepared | Revised elapsed | Prepared elapsed | Change |

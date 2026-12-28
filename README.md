@@ -21,6 +21,8 @@ The latest [paired retest](evals/gauntlet/README.md#current-result) used two bui
 | [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.374 s → 0.165 s (−55.9%) |
 | [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.292 s → 0.111 s (−62.2%) |
 
+A [harder level](evals/crucible/README.md) of 100 independently written questions is now open. The build above answered 5 of them at first sight. The current build answers 29, with 27 from tools and none of those wrong. It keeps all 900 answers on the completed workloads.
+
 The [full Python retest](evals/crux/prepared-full.jsonl) passed 800/800 in 0.835 seconds, including the 100 paired functions. The revised build took 1.815 seconds. The custom CRUXEval-O protocol measures executing supplied code. The [preceding round](evals/UPDATES.md#preceding-candidate) took the mixed workload from 16/100 to 100/100. The [readiness check](evals/UPDATES.md#release-readiness) requires all 900 distinct answers to pass and at least 50% less time on the mixed workload. See [llms.txt](llms.txt) for the update rules.
 
 ## Start here

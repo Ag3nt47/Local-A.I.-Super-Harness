@@ -4,6 +4,8 @@ The [CRUXEval authors](https://github.com/facebookresearch/cruxeval) supply 800 
 
 ## Current development retest
 
+The [widened build](../crucible/README.md) repeated the [paired 100](widened.jsonl) with identical replies and the [complete run](widened-full.jsonl) at 800/800 in 0.989 s. The figures below are from the round that met the time goal.
+
 The revised and prepared 0.3.0 builds answered the [paired 100](prepared.jsonl) locally with identical replies. Total time fell from 0.292 s to 0.111 s (−62.2%), which meets the 50% reduction target. The median fell from 2.1 ms to 1.0 ms and p95 from 3.7 ms to 1.5 ms.
 
 The [complete run](prepared-full.jsonl) scored **800/800** locally in 0.835 s, with a median of 0.97 ms. The [revised build](prepared-baseline-full.jsonl) took 1.815 s for the same 800 replies on the same machine. Two further alternated runs of the prepared build took 0.804 s and 0.970 s, so the reduction ranged from 46% to 56%. The same 100 paired questions appear within those 800. All are development questions. Every execution starts from the same guest memory and cannot see an earlier one. The server [restores that memory](../../python-vm/README.md#prepared-instances) after each question.

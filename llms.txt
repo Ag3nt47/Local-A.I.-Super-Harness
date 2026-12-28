@@ -14,7 +14,8 @@
 ## Where to start
 
 - [Evaluation procedure and targets](evals/UPDATES.md)
-- [Current mixed workload and diagnosis](evals/gauntlet/README.md)
+- [Harder level, open](evals/crucible/README.md)
+- [Completed mixed workload and diagnosis](evals/gauntlet/README.md)
 - [Python evaluation and limitations](evals/crux/README.md)
 - [Evidence manifest](evals/update.json)
 - [Capabilities and constraints](CAPABILITIES.txt)
