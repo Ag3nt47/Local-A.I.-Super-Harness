@@ -15,6 +15,7 @@ pub(super) fn numeric_body(text: &str) -> Option<&str> {
         r"(?:,? (?:no (?:units|explanation|other text)|without (?:units|a currency symbol)))?$"
     )).unwrap()
     });
+    warmable!(FORMAT);
     let (question, tail) = text
         .trim_end_matches(['.', '!'])
         .rsplit_once(['?', '.', '\n'])?;
@@ -67,6 +68,7 @@ fn weekday(text: &str) -> Option<&'static str> {
         r"(?:(?:only|just) )?(?:the )?(?:full )?(?:weekday|day|day of the week)(?: name)?(?: only| alone)?$"
     )).unwrap()
     });
+    warmable!(OUTPUT);
     if !tail.is_empty() && !OUTPUT.is_match(tail.trim().trim_end_matches('.')) {
         return None;
     }
@@ -76,12 +78,14 @@ fn weekday(text: &str) -> Option<&'static str> {
         r"([a-z0-9-]+) days? (after|before|from) ([a-z]+)$"
     )).unwrap()
     });
+    warmable!(SHIFT);
     static REL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
         r"^(?:if )?(?:today is|it is|today's) ([a-z]+)[.,] (?:what|which) (?:day|weekday|day of the week) ",
         r"(will it be|was it|is it) (?:in )?([a-z0-9-]+) days?( ago| from now| later)?$"
     )).unwrap()
     });
+    warmable!(REL);
     let (day, n, earlier) = if let Some(c) = SHIFT.captures(query) {
         let (_, [n, direction, day]) = c.extract();
         (day, n, direction == "before")
@@ -105,6 +109,7 @@ fn divisible(query: &str) -> Option<u64> {
         r"are (?:evenly )?divisible by ([0-9]+)(?: (and|or|but not)(?: divisible)?(?: by)? ([0-9]+))?$"
     )).unwrap()
     });
+    warmable!(RE);
     let cap = RE.captures(query)?;
     let first = number(&cap[1])?.checked_sub(1)?;
     let end = number(&cap[2])?;
@@ -142,12 +147,14 @@ fn combinations(query: &str) -> Option<u64> {
         r"(?: (?:if order (?:does not|doesn't) matter|without replacement))?$"
     )).unwrap()
     });
+    warmable!(CHOOSE);
     static ARRANGE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
         r"^(?:in )?how many (?:different |distinct )?(?:ways can |permutations (?:are there of |of ))([0-9a-z-]+) ",
         r"(?:distinct|different) (?:people|letters|books|items|objects|students)(?: be (?:arranged|ordered|seated|lined up))?(?: in a (?:line|row))?$"
     )).unwrap()
     });
+    warmable!(ARRANGE);
     let (n, k, ordered) = if let Some(cap) = CHOOSE.captures(query) {
         let k = if &cap[1] == "pairs" && cap.get(2).is_none() {
             2
@@ -188,6 +195,7 @@ fn postfix(query: &str) -> Option<i64> {
         r"(?:, what (?:is the (?:result|value)|number (?:remains|is left)(?: on the stack)?))?$"
     )).unwrap()
     });
+    warmable!(RE);
     let c = RE.captures(query)?;
     let mut stack = Vec::<i64>::new();
     for word in c[1].split_ascii_whitespace() {
@@ -221,6 +229,7 @@ fn container(query: &str) -> Option<i64> {
         r"(pop|dequeue|front|top|size|length)(?: return| value| of the (?:stack|queue))?$"
     )).unwrap()
     });
+    warmable!(RE);
     let c = RE.captures(query)?;
     if c.get(1).is_none() && c.get(3).is_none() {
         return None;
@@ -281,6 +290,7 @@ fn aggregate(query: &str) -> Option<i64> {
         r"(?: from [a-z_][a-z_0-9]*)?;?['\x60]?(?: return| produce| output)?$"
     )).unwrap()
     });
+    warmable!(QUERY);
     let cap = QUERY.captures(query)?;
     let distinct = cap.get(4).is_some();
     let star = &cap[5] == "*";

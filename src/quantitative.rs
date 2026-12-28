@@ -12,6 +12,7 @@ macro_rules! parse {
         static RE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(r"\A(?:", $($pattern,)+ r")\z")).unwrap()
         });
+        warmable!(RE);
         RE.captures($text).map(|c| c.extract().1)
     }};
 }

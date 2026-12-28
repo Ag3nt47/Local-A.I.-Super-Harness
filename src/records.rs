@@ -9,6 +9,7 @@ macro_rules! grammar {
         static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
             regex::Regex::new(concat!(r"(?i-u)\A(?:", $($part,)+ r")\z")).unwrap()
         });
+        warmable!(PATTERN);
         &*PATTERN
     }};
 }

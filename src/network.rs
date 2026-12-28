@@ -193,6 +193,7 @@ fn format_request(text: &str) -> (&str, Option<Format>) {
         r"(?: only| alone)?(?:,? (?:no (?:units|explanation|other text)|without units))?$"
     )).unwrap()
     });
+    warmable!(OUTPUT);
     if let Some((head, tail)) = text.rsplit_once(['.', '?', ';']) {
         if let Some(c) = OUTPUT.captures(tail.trim()) {
             let format = if let Some(value) = c.get(1) {
@@ -242,6 +243,7 @@ fn read_edges<'a>(input: &'a str, expected_unit: Option<&str>) -> Option<Graph<'
         r"(?: are)?(?: *: *|,? +)"
     )).unwrap()
     });
+    warmable!(HEAD);
     static EDGE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)^(?:\( *([a-z0-9_]{1,24}) *, *([a-z0-9_]{1,24}) *, *([0-9]+) *\)",
@@ -251,9 +253,11 @@ fn read_edges<'a>(input: &'a str, expected_unit: Option<&str>) -> Option<Graph<'
         ))
         .unwrap()
     });
+    warmable!(EDGE);
     static UNIT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)^ *(km|kilometers?|miles?|meters?|minutes?|hours?)\b").unwrap()
     });
+    warmable!(UNIT);
     let (mut rest, head) = match HEAD.find(input) {
         Some(m) => (&input[m.end()..], m.as_str().to_ascii_lowercase()),
         None => (input, String::new()),
@@ -335,6 +339,7 @@ fn route(task: &str, format: Option<Format>) -> Option<String> {
         r"(?: in (km|kilometers?|miles?|meters?|minutes?|hours?)\b)?"
     )).unwrap()
     });
+    warmable!(QUERY);
     let cap = QUERY.captures(task)?;
     let q = cap.get(0)?;
     if cap[1].eq_ignore_ascii_case("from") != cap[3].eq_ignore_ascii_case("to") {
@@ -374,9 +379,11 @@ struct Project<'a> {
 
 fn names(list: &str) -> Option<Vec<&str>> {
     static AND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i), *(?:and )?| and ").unwrap());
+    warmable!(AND);
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)^(?:(?:both )?tasks? |both )?([a-z0-9_]{1,24})$").unwrap()
     });
+    warmable!(NAME);
     let mut result = Vec::new();
     for item in AND.split(list) {
         if result.len() >= NODES {
@@ -410,6 +417,7 @@ impl<'a> Project<'a> {
             r"|(?:assume |with )?unlimited (?:workers|resources|parallelism))$"
         )).unwrap()
         });
+        warmable!(PARALLEL);
         PARALLEL.is_match(line)
     }
 
@@ -421,30 +429,36 @@ impl<'a> Project<'a> {
             ))
             .unwrap()
         });
+        warmable!(HEAD);
         static DEP: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"(?i)^(?:dependencies|constraints|precedence constraints) *: *").unwrap()
         });
+        warmable!(DEP);
         static PAIR: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"^([a-zA-Z0-9_]{1,24}) *(?:->|<) *([a-zA-Z0-9_]{1,24})$").unwrap()
         });
+        warmable!(PAIR);
         static REL: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
             r"(?i)^(.+?) (?:(depends? on|requires?|must follow|can (?:only )?start (?:only )?after|starts? after)",
             r"|(?:must finish before|must precede|precedes?)) (.+?)( finish| finishes| can start)?$"
         )).unwrap()
         });
+        warmable!(REL);
         static DURATION: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
             r"(?i)^(?:(?:task|job) )?([a-z0-9_]{1,24})(?: *[:=] *| (?:takes|lasts|has duration|requires) )",
             r"([0-9]+)(?: (seconds?|minutes?|hours?|days?|weeks?))?"
         )).unwrap()
         });
+        warmable!(DURATION);
         static AFTER: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
             r"(?i)^,? (?:and )?(?:depends on|requires|after|starts after|can (?:only )?start (?:only )?after) ",
             r"(.+?)(?: finish| finishes)?$"
         )).unwrap()
         });
+        warmable!(AFTER);
         if Self::parallel_allowed(line) {
             self.parallel = true;
             return Some(());
@@ -554,6 +568,7 @@ fn scheduling(task: &str, format: Option<Format>) -> Option<String> {
         r"(?: in (seconds?|minutes?|hours?|days?|weeks?))?$"
     )).unwrap()
     });
+    warmable!(QUERY);
     let (body, question) = task.rsplit_once(['.', ';'])?;
     let question = question.trim();
     let (question, parallel) = if let Some((clause, query)) = question.split_once(", ") {

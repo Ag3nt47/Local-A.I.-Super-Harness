@@ -9,6 +9,7 @@ macro_rules! fields {
         static RE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(r"\A", $($pattern,)+ r"\z")).unwrap()
         });
+        warmable!(RE);
         RE.captures($input).map(|c| c.extract().1)
     }};
 }
@@ -113,6 +114,7 @@ fn format_body(text: &str) -> Option<&str> {
         ))
         .unwrap()
     });
+    warmable!(FORMAT);
     let text = text.trim_end_matches(['.', '!']);
     if let Some((body, suffix)) = text.rsplit_once(['?', '.']) {
         if FORMAT.is_match(suffix.trim()) {
@@ -427,6 +429,7 @@ fn trip(facts: &str, query: &str) -> Option<String> {
     static SEP: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?:,? (?:and )?then |,? and |\. it then |\. then it )").unwrap()
     });
+    warmable!(SEP);
     let mut distance = Vec::new();
     let mut hours = Vec::new();
     let mut length_unit = None;

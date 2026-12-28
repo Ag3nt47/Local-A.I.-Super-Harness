@@ -422,6 +422,7 @@ fn fractions(task: &str) -> Option<String> {
         ))
         .unwrap()
     });
+    warmable!(FORMAT);
     let (head, tail) = task.trim_end_matches('.').rsplit_once(['?', '.'])?;
     if !FORMAT.is_match(tail.trim()) {
         return None;
@@ -439,6 +440,7 @@ fn fractions(task: &str) -> Option<String> {
             r"how many ([a-z]+) (?:remain|are left|do i have left|are there now|are there in total)$"
         )).unwrap()
         });
+        warmable!(CHANGE);
         let c = CHANGE.captures(head)?;
         let units = |s: &str| s == &c[2] || s.strip_suffix('s') == Some(&c[2]);
         if !units(&c[5]) || !units(&c[6]) {

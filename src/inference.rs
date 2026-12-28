@@ -388,6 +388,7 @@ pub(super) fn solve(task: &str) -> Option<String> {
             ))
             .unwrap()
         });
+        warmable!(FORMAT);
         let spec = FORMAT.captures(format.trim())?;
         if spec[1].to_ascii_lowercase().ends_with("name") != who {
             return None;

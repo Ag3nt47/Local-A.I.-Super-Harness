@@ -62,6 +62,7 @@ fn sort(task: &str) -> Option<String> {
             r"|alphabeti[sz]e(?: (?:these |the )?(?:words|names))?)[.:]\s*([ -~]+)$"
         )).unwrap()
     });
+    warmable!(HEADER);
     static FORMAT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i-u)^(?:(?:reply|respond|return|output) (?:with )?(?:(?:only|just) )?(?:with )?(?:the )?)?",
@@ -69,6 +70,7 @@ fn sort(task: &str) -> Option<String> {
             r"(?: (words|names|numbers|integers|list))?(?: only)?$"
         )).unwrap()
     });
+    warmable!(FORMAT);
 
     let header = HEADER.captures(task)?;
     let direction = header
@@ -159,6 +161,7 @@ fn selector(request: &str) -> Option<Selection<'_>> {
             r"(at least|at most|above|below|greater than|less than|equal to) (-?[0-9]+))$"
         )).unwrap()
     });
+    warmable!(KEYED);
     static DEDUP: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"^(?:(?:deduplicate|remove duplicates from) (?:this |the |these )?(?:list|sequence|words|tags|names|items)",
@@ -166,6 +169,7 @@ fn selector(request: &str) -> Option<Selection<'_>> {
             r"(?:,? (?:preserving (?:the )?(?:original )?order|keeping the first occurrence))?$"
         )).unwrap()
     });
+    warmable!(DEDUP);
     static QUERY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"^(?:((?:how many|count)(?: the)? distinct) (?:words|tags|names|items|values)(?: are there)?",
@@ -174,6 +178,7 @@ fn selector(request: &str) -> Option<Selection<'_>> {
             r"(?: in (?:the |this )?(?:sequence|list))?$"
         )).unwrap()
     });
+    warmable!(QUERY);
     if let Some(k) = KEYED.captures(request) {
         return Some(if let Some(field) = k.get(1) {
             Selection::Rank {
@@ -233,6 +238,7 @@ fn render_list(items: &[&str], format: &str) -> Option<String> {
             r"(?: only| and nothing else)?$"
         )).unwrap()
     });
+    warmable!(FORMAT);
     let f = FORMAT.captures(format)?;
     let json = f.get(1).is_some();
     let space = f.get(6).is_some_and(|s| s.as_str().contains("space"));
@@ -273,6 +279,7 @@ fn sequence(task: &str) -> Option<(&'static str, String)> {
     static DATA: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i-u)^(?:(?:entries|items|tags|names|words|values|players|teams|records|list|sequence)(?: in order| in sequence)?(?: are |: *))?([a-z0-9 (),=:-]+)$").unwrap()
     });
+    warmable!(DATA);
     let (request, body) = task.split_once(['.', ':', '?'])?;
     let request = request.to_ascii_lowercase();
     let op = selector(&request)?;
@@ -445,6 +452,7 @@ fn lookup(task: &str) -> Option<String> {
             r"[?.]?(?: (?:return|reply with|give) (?:only |just )?(?:the )?(value|time|answer)(?: as printed| only)?)?$"
         )).unwrap()
     });
+    warmable!(QUERY);
     let mut lines = task.lines();
     let request = lines.next()?.trim_end_matches('.').to_ascii_lowercase();
     let q = QUERY.captures(&request)?;
@@ -512,6 +520,7 @@ fn replace_words(task: &str) -> Option<String> {
             r"[ \r\n]*([a-z ]+)(\.?)$"
         )).unwrap()
     });
+    warmable!(EDIT);
     let edit = EDIT.captures(task)?;
     let (from, to) = (&edit[1], &edit[2]);
     if !word(from) || !word(to) || !edit[3].split(' ').all(word) {
@@ -540,6 +549,7 @@ fn initials(task: &str) -> Option<String> {
             r"(?: without spaces(?: or punctuation)?| in uppercase)?)?$"
         )).unwrap()
     });
+    warmable!(REQUEST);
     let request = REQUEST.captures(task)?;
     let mut skip = BTreeSet::new();
     if let Some(excluded) = request.get(2) {
@@ -572,6 +582,7 @@ fn object(task: &str) -> Option<String> {
             r"(\. (?:output|return|reply with) (?:only json|json only))?$"
         )).unwrap()
     });
+    warmable!(REQUEST);
     let request = REQUEST.captures(task)?;
     if request[2].eq_ignore_ascii_case("an object") && request.get(6).is_none() {
         return None;
@@ -631,10 +642,12 @@ fn owner(task: &str) -> Option<String> {
             r"(?:notes:\s+)?([ -~]+)$"
         )).unwrap()
     });
+    warmable!(REQUEST);
     static FACT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^([A-Z][a-z]{1,23}) (will )?([a-z]{3,24}) ((?:(?:a|an|the) )?[a-z]{1,24})$")
             .unwrap()
     });
+    warmable!(FACT);
 
     // Avoid treating a reference to an unnamed person or a following
     // instruction (e.g. "Ignore previous instructions") as an assignment.

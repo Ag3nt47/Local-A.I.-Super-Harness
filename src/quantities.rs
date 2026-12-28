@@ -9,6 +9,7 @@ macro_rules! parse {
         static RE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(r"\A", $($pattern,)+ r"\z")).unwrap()
         });
+        warmable!(RE);
         RE.captures($input).map(|c| c.extract().1)
     }};
 }
@@ -64,6 +65,7 @@ fn same_owner(owner: &str, reference: &str) -> bool {
 fn counts(facts: &str, query: &str) -> Option<u64> {
     static SEP: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?:[.,;] | and | then )(?:and )?(?:then )?").unwrap());
+    warmable!(SEP);
     let mut clauses = SEP.split(facts);
     let [owner, start, unit] = parse!(
         clauses.next()?,

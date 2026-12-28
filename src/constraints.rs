@@ -17,6 +17,7 @@ fn repair(task: &str) -> Option<String> {
         ))
         .unwrap()
     });
+    warmable!(FORM);
     if !FORM.is_match(form) {
         return None;
     }
@@ -27,6 +28,7 @@ fn repair(task: &str) -> Option<String> {
         ))
         .unwrap()
     });
+    warmable!(BODY);
     let params = BODY.captures(code.trim())?;
     let x = &params[2];
     if !super::trace::identifier(&params[1], false) || !super::trace::identifier(x, false) {
@@ -78,6 +80,7 @@ fn ordering(task: &str) -> Option<String> {
         ))
         .unwrap()
     });
+    warmable!(FORMAT);
     let spec = FORMAT.captures(&format)?;
     if matches!(
         sentences.first()?.to_ascii_lowercase().as_str(),
@@ -92,6 +95,7 @@ fn ordering(task: &str) -> Option<String> {
         r"([A-Za-z][A-Za-z0-9_]{0,23})$"
     )).unwrap()
     });
+    warmable!(EDGE);
     let mut pairs = Vec::new();
     for sentence in sentences {
         let cap = EDGE.captures(sentence)?;
@@ -129,12 +133,14 @@ fn extreme(task: &str) -> Option<String> {
     static FACT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^([A-Z][a-z]{0,19}) is (taller|shorter|older|younger|heavier|lighter|faster|slower|earlier|later) than ([A-Z][a-z]{0,19})$").unwrap()
     });
+    warmable!(FACT);
     static QUERY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)^who is (?:the )?(tallest|shortest|oldest|youngest|heaviest|lightest|fastest|slowest|earliest|latest)\?",
             r"(?: (?:(?:return|give|answer|reply|respond|output)(?: with)? )?(?:only |just )?(?:the |a )?name(?: only)?\.?)?$"
         )).unwrap()
     });
+    warmable!(QUERY);
     let (task, question) = task.rsplit_once(". Who is ")?;
     let query = format!("Who is {question}");
     let q = QUERY.captures(&query)?;

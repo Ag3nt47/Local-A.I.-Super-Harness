@@ -5,6 +5,7 @@ macro_rules! rule {
         static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(||
             regex::Regex::new(concat!(r"(?i)\A", $($pattern,)+ r"\z")).unwrap()
         );
+        warmable!(RE);
         &*RE
     }};
 }

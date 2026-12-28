@@ -10,6 +10,7 @@ macro_rules! fields {
         static RE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(r"\A(?:", $($pattern,)+ r")\z")).unwrap()
         });
+        warmable!(RE);
         RE.captures($input).map(|c| c.extract().1)
     }};
 }
@@ -64,6 +65,7 @@ fn cardinals(text: &str) -> std::borrow::Cow<'_, str> {
         ))
         .unwrap()
     });
+    warmable!(COMPOUND);
     COMPOUND.replace_all(text, |c: &regex::Captures<'_>| c[0].replace(' ', "-"))
 }
 

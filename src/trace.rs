@@ -41,6 +41,7 @@ impl Language {
             )
             .unwrap()
         });
+        warmable!(HEADING);
         if let Some(m) = HEADING.captures(text) {
             self.declare(&m[1])?;
             Some(&text[m.get(0)?.end()..])
@@ -104,6 +105,7 @@ fn question<'a>(text: &'a str, language: &mut Language) -> Option<Goal<'a>> {
         )
         .unwrap()
     });
+    warmable!(CALL);
     if let Some(c) = CALL.captures(text) {
         if !lower.ends_with(" return") && !lower.contains(" return for ") {
             return None;
@@ -119,6 +121,7 @@ fn question<'a>(text: &'a str, language: &mut Language) -> Option<Goal<'a>> {
         )
         .unwrap()
     });
+    warmable!(VARIABLE);
     if let Some(c) = VARIABLE.captures(text) {
         let name = c.get(1)?.as_str();
         if !matches!(
@@ -268,6 +271,7 @@ fn interpret(task: &str, guest: bool) -> Option<String> {
         )(?:[.!:](?:\s+|$)|\r?\n|$)"
     ).unwrap()
     });
+    warmable!(ONLY);
     let instruction = ONLY.captures_iter(task).find(|c| {
         c.get(2).is_none() || c.get(1).is_some() || c.get(4).is_some() || c.get(5).is_some()
     })?;
@@ -314,6 +318,7 @@ fn interpret(task: &str, guest: bool) -> Option<String> {
         r"(?ix-u)^what\s+(?:(?:does|will)\s+([\x20-\x7e\t]+)\s+(print|output|log|evaluate\s+to)|is\s+(?:the\s+output\s+of\s+([\x20-\x7e\t]+)|(`[\x20-\x5f\x61-\x7e\t]+`)))\?$"
     ).unwrap()
     });
+    warmable!(INLINE);
     if goal.is_none() {
         if let Some(q) = INLINE.captures(code) {
             let action = q.get(2).map(|m| m.as_str().to_ascii_lowercase());
@@ -439,11 +444,13 @@ fn function(code: &str, js: bool, name: &str, args: &str) -> Option<Value> {
         r"(?s)^function\s+([a-zA-Z_]\w*)\s*\(([^()]*)\)\s*\{\s*return\b[ \t]*([^\r\n\s;{}][^;{}]*);?\s*\}$"
     ).unwrap()
     });
+    warmable!(JS);
     static PY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
         r"^def[ \t]+([a-zA-Z_]\w*)[ \t]*\(([^()]*)\)[ \t]*:[ \t]*(?:\r?\n[ \t]+)?return\b[ \t]*(.+)$"
     ).unwrap()
     });
+    warmable!(PY);
     let def = if js { &JS } else { &PY }.captures(code)?;
     if name != &def[1] || !identifier(name, js) {
         return None;
@@ -553,6 +560,7 @@ fn tokenize(input: &str) -> Option<Vec<&str>> {
     static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"'[a-zA-Z0-9 _.,/+-]*'|"[a-zA-Z0-9 _.,/+-]*"|[a-zA-Z_]\w*|[0-9]+|===|!==|==|!=|<=|>=|=>|//=|\+=|-=|\*=|%=|//|\*\*|\+\+|--|\S"#).unwrap()
     });
+    warmable!(TOKEN);
     let tokens: Vec<_> = TOKEN
         .find_iter(input)
         .take(257)
@@ -893,11 +901,8 @@ fn split_top<'a>(tokens: Tokens<'a>, seps: &[&str]) -> Option<(Tokens<'a>, Token
             "[" => stack.push("]"),
             "(" => stack.push(")"),
             "{" => stack.push("}"),
-            "]" | ")" | "}" => {
-                if stack.pop() != Some(tok) {
-                    return None;
-                }
-            }
+            // The guard always pops, so a matched closer is consumed too.
+            "]" | ")" | "}" if stack.pop() != Some(tok) => return None,
             _ => (),
         }
     }
@@ -1600,6 +1605,7 @@ fn described_python(task: &str) -> Option<String> {
         )
         .unwrap()
     });
+    warmable!(ARRAY);
     let intro = intro.trim();
     if let Some(c) = ARRAY.captures(intro) {
         if ![" only", " just", " alone", "just "]
@@ -1646,6 +1652,7 @@ fn described_python(task: &str) -> Option<String> {
         )
         .unwrap()
     });
+    warmable!(PRINT);
     let caps = PRINT.captures(intro)?;
     if (caps.get(1).is_none() && caps.get(3).is_none()) || !code.contains("print(") {
         return None;

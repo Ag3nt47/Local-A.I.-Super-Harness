@@ -8,6 +8,7 @@ macro_rules! re {
     ($pattern:literal) => {{
         static PATTERN: std::sync::LazyLock<regex::Regex> =
             std::sync::LazyLock::new(|| regex::Regex::new($pattern).unwrap());
+        warmable!(PATTERN);
         &*PATTERN
     }};
 }

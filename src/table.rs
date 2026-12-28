@@ -266,6 +266,7 @@ fn tokens(query: &str) -> Option<Vec<&str>> {
         Regex::new(
         r#"^[[:space:]]*("[^"]*"|'[^']*'|-?[0-9]+\.[0-9]+|[-a-zA-Z0-9_]+|<=|>=|!=|==|[<>=,.?|])"#).unwrap()
     });
+    warmable!(TOKEN);
     let mut words = Vec::new();
     let mut tail = query.trim_end();
     while !tail.is_empty() {
@@ -1185,6 +1186,7 @@ fn median(query: &str, mut table: Table) -> Option<String> {
         (?:if\s+there\s+are\s+two\s+middle\s+[a-z]+s,\s+average\s+them\.\s*)?
         (?:(?:return|give|output|reply\s+with)\s+(?:just\s+|only\s+)?(?:the\s+)?number(?:\s+only)?\.?)?$").unwrap()
     });
+    warmable!(QUERY);
     let caps = QUERY.captures(query)?;
     let i = table.noun(&caps["field"])?;
     if let Some(group) = caps.name("group") {

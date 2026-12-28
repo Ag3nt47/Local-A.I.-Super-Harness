@@ -1,4 +1,19 @@
 //! Shared, stateless SwitchBlade. No file, model or network access.
+
+/// A pattern that [`warm`] can compile before a question first needs it.
+pub(crate) struct Pattern(pub(crate) fn());
+inventory::collect!(Pattern);
+
+/// Register a `static` lazily compiled pattern for [`warm`]. Use it right
+/// after the declaration. Without it the pattern still compiles on first use.
+macro_rules! warmable {
+    ($name:ident) => {
+        inventory::submit!($crate::harness::Pattern(|| {
+            std::sync::LazyLock::force(&$name);
+        }));
+    };
+}
+
 #[path = "constraints.rs"]
 mod constraints;
 #[path = "discrete.rs"]
@@ -197,6 +212,7 @@ fn concise(t: &str) -> bool {
         ))
         .unwrap()
     });
+    warmable!(SHORT_FORM);
     let spec = t.lines().next().unwrap_or("").trim();
     if SHORT_FORM.is_match(spec)
         && [" only", " just", " alone", "no units", "no currency symbol"]
@@ -214,6 +230,7 @@ fn concise(t: &str) -> bool {
           r"(?: as [a-z:/ ]+| in [a-z:/ ]+)?(?: alone| only)?(?:,? (?:no |without )[a-z ,]+)?[.!]?$"
         )).unwrap()
     });
+    warmable!(SPEC);
     [" only", "only ", " alone", "just ", "no explanation"]
         .iter()
         .any(|s| spec.contains(s))
@@ -440,6 +457,26 @@ pub fn plan(task: &str) -> Plan {
     plan_with_guest(task, true)
 }
 
+/// Prepare the isolated interpreters on a helper thread, then keep unused
+/// instances ready between questions. Call it once from a server or desktop
+/// host. It returns at once and changes no answer. It does raise resident
+/// memory, since the prepared instances and compiled patterns stay loaded.
+pub fn warm() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        vm::warm();
+        // Compiling every pattern takes far longer than matching one. An
+        // early question still compiles whatever it needs by itself.
+        let _ = std::thread::Builder::new()
+            .name("lash-warm".into())
+            .spawn(|| {
+                for pattern in inventory::iter::<Pattern> {
+                    (pattern.0)();
+                }
+            });
+    });
+}
+
 /// Explicit commands always stay local, even when execution is unavailable.
 pub fn python_command(task: &str) -> bool {
     matches!(
@@ -638,6 +675,18 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_registered_pattern_compiles() {
+        // Forcing a pattern panics if its expression is invalid. This also
+        // finds one that no test question happens to reach.
+        let mut patterns = 0;
+        for pattern in inventory::iter::<Pattern> {
+            (pattern.0)();
+            patterns += 1;
+        }
+        assert!(patterns >= 72, "only {patterns} patterns registered");
+    }
     #[test]
     fn decisions() {
         assert_eq!(plan("hi").route, "pass");

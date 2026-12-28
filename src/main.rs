@@ -222,6 +222,8 @@ async fn main() -> Result<()> {
             if listener.local_addr()?.port() == state.port {
                 return Err("Choose a port different from the upstream server".into());
             }
+            // Translate the interpreters while the first client connects.
+            harness::warm();
             eprintln!(
                 "SwitchBlade listening on http://{}/v1",
                 listener.local_addr()?

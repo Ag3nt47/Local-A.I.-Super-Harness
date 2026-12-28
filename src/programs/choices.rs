@@ -1,8 +1,17 @@
 //! Check proposed replacements against the stated behavior. Each candidate
-//! executes in fresh guest memory. A trap or an inconclusive result is not a
-//! vote for another candidate. No generated program is executed on the host.
+//! executes in its own guest memory, at the same time as the others. A trap
+//! or an inconclusive result is not a vote for another candidate. No
+//! generated program is executed on the host.
 use super::*;
-use vm::{evaluate, Output};
+use vm::{Language, Output};
+
+/// A program for one candidate and the output that accepts or rejects it.
+struct Check {
+    lang: Language,
+    source: String,
+    mode: i32,
+    verdict: fn(&str) -> Option<bool>,
+}
 
 pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let h = header.to_ascii_lowercase();
@@ -11,7 +20,8 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let template = code[..first].trim_end();
     let suffix = &code[first..];
     let mut seen = BTreeSet::new();
-    let mut valid = Vec::new();
+    let mut labels = Vec::new();
+    let mut checks = Vec::new();
     let mut cursor = 0;
     for c in matcher.captures_iter(suffix) {
         let span = c.get(0)?;
@@ -28,17 +38,29 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
             return None;
         }
         cursor = span.end();
-        let good = match lang {
+        checks.push(match lang {
             "python" => python(&h, template, option)?,
             "javascript" => js(&h, template, option)?,
             "sqlite" => anti_join(&h, template, option)?,
             _ => return None,
-        };
-        if good {
+        });
+        labels.push(label);
+    }
+    if !suffix[cursor..].trim().is_empty() || seen.len() < 2 {
+        return None;
+    }
+    // Every candidate must reach a verdict before any of them is trusted.
+    let jobs = checks
+        .iter_mut()
+        .map(|c| (c.lang, std::mem::take(&mut c.source), c.mode))
+        .collect::<Vec<_>>();
+    let mut valid = Vec::new();
+    for ((label, check), output) in labels.into_iter().zip(&checks).zip(vm::together(&jobs)?) {
+        if (check.verdict)(&output?)? {
             valid.push(label);
         }
     }
-    if !suffix[cursor..].trim().is_empty() || seen.len() < 2 || valid.is_empty() {
+    if valid.is_empty() {
         return None;
     }
     if h.contains("json array") && h.contains("letters") {
@@ -71,15 +93,33 @@ fn split_pair(text: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn check_python(src: String) -> Option<bool> {
-    match evaluate(&src, Output::Literal)?.as_str() {
-        "True" => Some(true),
-        "False" => Some(false),
-        _ => None,
-    }
+fn check_python(source: String) -> Option<Check> {
+    Some(Check {
+        lang: Language::Python,
+        source,
+        mode: Output::Literal as i32,
+        verdict: |value| match value {
+            "True" => Some(true),
+            "False" => Some(false),
+            _ => None,
+        },
+    })
 }
 
-fn python(h: &str, code: &str, opt: &str) -> Option<bool> {
+fn check_js(source: String, mode: i32) -> Option<Check> {
+    Some(Check {
+        lang: Language::JavaScript,
+        source,
+        mode,
+        verdict: |value| match value {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        },
+    })
+}
+
+fn python(h: &str, code: &str, opt: &str) -> Option<Check> {
     if h.contains("merge")
         && h.contains("overlapping")
         && h.contains("sorted")
@@ -209,7 +249,7 @@ __sb_unique(1) and __sb_unique(3) and __sb_unique(6)"#
     None
 }
 
-fn js(h: &str, code: &str, opt: &str) -> Option<bool> {
+fn js(h: &str, code: &str, opt: &str) -> Option<Check> {
     if code.matches("___").count() != 1 {
         return None;
     }
@@ -294,22 +334,14 @@ const __sbParallel=__sbJobs.length===3;
 __sbResult.then(values=>console.log(__sbParallel && JSON.stringify(values)==='[9,2,5]'));
 __sbJobs.reverse().forEach(f=>f())"#
         );
-        return as_bool(vm::javascript(&src, 1)?);
+        return check_js(src, 1);
     } else {
         return None;
     };
-    as_bool(vm::javascript(&src, 0)?)
+    check_js(src, 0)
 }
 
-fn as_bool(value: String) -> Option<bool> {
-    match value.as_str() {
-        "true" => Some(true),
-        "false" => Some(false),
-        _ => None,
-    }
-}
-
-fn anti_join(h: &str, code: &str, opt: &str) -> Option<bool> {
+fn anti_join(h: &str, code: &str, opt: &str) -> Option<Check> {
     if !h.contains("anti-join") || !h.contains("non-null") {
         return None;
     }
@@ -327,5 +359,10 @@ fn anti_join(h: &str, code: &str, opt: &str) -> Option<bool> {
     }
     // Parent keys with no child, only nonmatches, both kinds, and only matches.
     let query=format!("WITH {parents}({id}) AS (VALUES(1),(2),(3),(4)), {children}({id},{fk},{column}) AS (VALUES (7,2,{no}),(8,3,{no}),(9,3,{yes}),(10,4,{yes})) {} ORDER BY 1",code.trim_end_matches(';').replace("___",opt));
-    Some(vm::sqlite(&query)? == "[1,2]")
+    Some(Check {
+        lang: Language::Sqlite,
+        source: query,
+        mode: 0,
+        verdict: |rows| Some(rows == "[1,2]"),
+    })
 }
