@@ -46,15 +46,18 @@ Each model answered the same questions twice: once on its own, and once with Swi
 | Phi-3 mini 3.8B | Python functions | 5/100 | 100/100 | +1,900% | 885.5 | 0.1 |
 | Phi-3 mini 3.8B | Rewritten harder tasks | 0/100 | 32/100 | from 0 | 1,149.6 | 721.3 |
 | **Phi-3 mini 3.8B** | **All 400** | **11/400** | **332/400** | **+2,918%** | **4,481.2** | **722.1** |
+| Llama 3.2 3B | Harder tasks | 2/100 | 100/100 | +4,900% | 759.5 | 0.5 |
+| Llama 3.2 3B | Mixed tasks | 7/100 | 100/100 | +1,329% | 605.7 | 0.2 |
+| Llama 3.2 3B | Python functions | 4/100 | 100/100 | +2,400% | 268.0 | 0.2 |
+| Llama 3.2 3B | Rewritten harder tasks | 2/100 | 33/100 | +1,550% | 807.5 | 513.4 |
+| **Llama 3.2 3B** | **All 400** | **15/400** | **333/400** | **+2,120%** | **2,440.8** | **514.3** |
 <!-- models:end -->
-
-Llama 3.2 3B is still being measured and its rows will be added.
 
 How to read it:
 
 - **The harness answers; it does not make the model smarter.** On the first three tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
-- **Those three tests are the ones the tools were built on.** The rewritten test is the fairer one: the same kinds of question in other authors' words. There the tools answer about a third and the model answers the rest as it would alone.
-- **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. A model can score far better in ordinary chat than in the "alone" column.
+- **Those three tests are the ones the tools were built on.** The rewritten test is the fairer one: the same kinds of question in other authors' words. There the tools answered 31 of 100, all correctly, and each model answered the other 69 and got one or two right.
+- **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. Between 140 and 254 of each model's 400 replies alone were cut off. A model can score far better in ordinary chat than in the "alone" column.
 - **Times are sums over a test** on a shared four-core CPU with three model threads. Runs alone and with the harness were not interleaved.
 
 Method, model files and saved replies are in [evals/models](evals/models/README.md). Rebuild the table with `python3 -B evals/models.py chart`.
