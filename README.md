@@ -29,6 +29,31 @@ On the first three workloads every reply came from a local tool, with none wrong
 
 The [readiness check](evals/UPDATES.md#release-readiness) requires all 1,000 distinct answers on the completed workloads to pass, and at least 50% less time on the current level. See [llms.txt](llms.txt) for the update rules and [earlier rounds](evals/UPDATES.md#widened-engine) for the history.
 
+## Three models, with and without the harness
+
+Each model answered the same questions twice: once on its own, and once with SwitchBlade in front of it. Both runs use the same request (temperature 0, at most 64 new tokens) and the same grader. Change is the gain in correct answers as a percentage of the model's own score.
+
+<!-- models:start -->
+| Model | Test | Alone | With SwitchBlade | Change | Seconds alone | Seconds with |
+|---|---|---:|---:|---:|---:|---:|
+| Qwen2.5-Coder 0.5B | Harder tasks | 2/100 | 100/100 | +4,900% | 217.1 | 0.5 |
+| Qwen2.5-Coder 0.5B | Mixed tasks | 2/100 | 100/100 | +4,900% | 175.1 | 0.2 |
+| Qwen2.5-Coder 0.5B | Python functions | 0/100 | 100/100 | from 0 | 296.7 | 0.1 |
+| Qwen2.5-Coder 0.5B | Rewritten harder tasks | 1/100 | 32/100 | +3,100% | 229.5 | 130.7 |
+| **Qwen2.5-Coder 0.5B** | **All 400** | **5/400** | **332/400** | **+6,540%** | **918.4** | **131.5** |
+<!-- models:end -->
+
+Phi-3 mini and Llama 3.2 3B are still being measured and their rows will be added.
+
+How to read it:
+
+- **The harness answers; it does not make the model smarter.** On the first three tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
+- **Those three tests are the ones the tools were built on.** The rewritten test is the fairer one: the same kinds of question in other authors' words. There the tools answer about a third and the model answers the rest as it would alone.
+- **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. A model can score far better in ordinary chat than in the "alone" column.
+- **Times are sums over a test** on a shared four-core CPU with three model threads. Runs alone and with the harness were not interleaved.
+
+Method, model files and saved replies are in [evals/models](evals/models/README.md). Rebuild the table with `python3 -B evals/models.py chart`.
+
 ## Speed adapter
 
 SwitchBlade fits its sandbox to the computer it starts on. There is nothing to configure.

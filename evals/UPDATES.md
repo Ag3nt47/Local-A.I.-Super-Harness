@@ -74,6 +74,7 @@ A harness earns the name when the whole system is more reliable than the model i
 | The harness adds little time and is ready before the first question | In place. A [speed adapter](../README.md#speed-adapter) now fits the sandbox to the machine's processors, memory and measured speed |
 | Every claim comes from a frozen, paired and repeatable measurement | In place. This candidate adds a set of rewritten questions to separate what was learned from what was memorized |
 | Coverage grows on unseen prompts, not just known ones | Open, and the main gap. Tools answered 22 of 100 rewritten questions at first sight and defer 255 of the 300 earlier prompts |
+| The harness helps whichever model sits behind it | Measured for three models in [the comparison](../README.md#three-models-with-and-without-the-harness) |
 
 ## Next upgrades
 

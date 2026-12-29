@@ -18,7 +18,8 @@ from pathlib import Path
 import compare
 
 HERE = Path(__file__).parent
-SUITES = {"crucible": "Harder tasks", "gauntlet": "Mixed tasks", "crux": "Python functions"}
+SUITES = {"crucible": "Harder tasks", "gauntlet": "Mixed tasks", "crux": "Python functions",
+          "rewrites": "Rewritten harder tasks"}
 
 
 def collect(base, model, suite, output):
