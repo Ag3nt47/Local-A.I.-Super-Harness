@@ -6,6 +6,7 @@ use std::cell::RefCell;
 
 mod compat;
 mod guard;
+mod shims;
 
 thread_local! {
     static BUFFER: RefCell<[u8; 4352]> = const { RefCell::new([0; 4352]) };
@@ -16,10 +17,51 @@ pub extern "C" fn buffer() -> *mut u8 {
     BUFFER.with(|buf| buf.borrow_mut().as_mut_ptr())
 }
 
+/// The interpreter's `zip` and `enumerate` build a whole list at once. That
+/// differs from Python whenever a program can observe how far a shared
+/// iterator has advanced, so those programs get the lazy definitions.
+const LAZY: &str = r#"def zip(*_sb_a):
+    _sb_a = [iter(_sb_i) for _sb_i in _sb_a]
+    while _sb_a:
+        _sb_r = []
+        for _sb_i in _sb_a:
+            try:
+                _sb_r.append(next(_sb_i))
+            except StopIteration:
+                return
+        yield tuple(_sb_r)
+def enumerate(_sb_a, start=0):
+    for _sb_v in _sb_a:
+        yield start, _sb_v
+        start += 1
+"#;
+
+fn lazy(source: String) -> String {
+    let observes = ["iter(", "next(", "yield"]
+        .iter()
+        .any(|word| source.contains(word));
+    let uses = source.contains("zip(") || source.contains("enumerate(");
+    let binds = [
+        "def zip",
+        "def enumerate",
+        "zip =",
+        "enumerate =",
+        "zip=",
+        "enumerate=",
+    ]
+    .iter()
+    .any(|word| source.contains(word));
+    if observes && uses && !binds && !source.contains("_sb_a") {
+        format!("{LAZY}{source}")
+    } else {
+        source
+    }
+}
+
 fn evaluate(code: &str, mode: u32) -> Option<String> {
     let mut printed = String::new();
     let runner = MontyRun::new(
-        compat::lower(&guard::prepare(code)?)?,
+        lazy(shims::apply(compat::lower(&guard::prepare(code)?)?)),
         "trace.py",
         vec![],
         CompileOptions::default(),

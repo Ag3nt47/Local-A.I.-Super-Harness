@@ -76,7 +76,7 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
     match lang[0] {
         "sqlite" => Some(("sqlite", sql(&h, code)?)),
         "javascript" => Some(("javascript", javascript(header, &h, code)?)),
-        "python" => Some(("python", python::solve(header, &h, code)?)),
+        "python" => Some(("python", python::solve(header, code)?)),
         _ => None,
     }
 }
@@ -116,7 +116,20 @@ fn asked<'a>(header: &str, names: &[&'a str]) -> Option<&'a str> {
     found
 }
 
-fn sql(h: &str, query: &str) -> Option<String> {
+fn sql(h: &str, script: &str) -> Option<String> {
+    // Statements that build tables may come first. The question is about
+    // the last statement, which the guest requires to be read-only.
+    let trimmed = script.trim_end_matches([';', ' ', '\n', '\r', '\t']);
+    let (setup, query) = match trimmed.rfind(';') {
+        Some(end) => (&trimmed[..=end], trimmed[end + 1..].trim()),
+        None => ("", trimmed),
+    };
+    if !setup.is_empty()
+        && !(re!(r"(?i)\b(?:final|last)\b").is_match(h)
+            && re!(r"(?i)^\s*(?:(?:create\s+(?:table|index|view)|insert\s+into|update|delete\s+from)\b[^;]*;\s*)+$").is_match(setup))
+    {
+        return None;
+    }
     if !re!(r"(?i)^(?:with|select)\s").is_match(query)
         || ![
             "query",
@@ -135,7 +148,7 @@ fn sql(h: &str, query: &str) -> Option<String> {
     {
         return None;
     }
-    let results = vm::sqlite(query)?;
+    let results = vm::sqlite(script)?;
     let result: Value = serde_json::from_str(&results).ok()?;
     let rows = result.as_array()?;
     if h.contains("json array") && !h.contains("unique") && !h.contains("sorted") {

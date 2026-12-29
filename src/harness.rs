@@ -34,6 +34,8 @@ mod inference;
 mod multistep;
 #[path = "network.rs"]
 mod network;
+#[path = "pace.rs"]
+mod pace;
 #[path = "plans.rs"]
 mod plans;
 #[path = "programs.rs"]
@@ -491,6 +493,12 @@ pub fn warm() {
     });
 }
 
+/// The settings [`warm`] fits to this machine, as one JSON object. Runs the
+/// calibration loop, which takes a fraction of a second.
+pub fn pace() -> String {
+    vm::paced()
+}
+
 /// Explicit commands always stay local, even when execution is unavailable.
 pub fn python_command(task: &str) -> bool {
     matches!(
@@ -573,7 +581,8 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
         if let Some(answer) = symbolic::solve(task) {
             return direct("symbolic", answer);
         }
-        let deep: [(&'static str, fn(&str) -> Option<String>); 7] = [
+        type Tool = fn(&str) -> Option<String>;
+        let deep: [(&'static str, Tool); 7] = [
             ("figures", figures::solve),
             ("clocks", clocks::solve),
             ("deduce", deduce::solve),

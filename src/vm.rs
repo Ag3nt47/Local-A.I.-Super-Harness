@@ -11,7 +11,8 @@
 //!
 //! A long-lived host can call [`warm`]. A helper thread then prepares the
 //! guests between questions, so a question only pays for its own evaluation.
-use std::sync::atomic::{AtomicBool, Ordering};
+use super::pace;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Condvar, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wasmi::{
@@ -28,7 +29,18 @@ const QUANTUM: u64 = 25_000_000;
 const SLICES: u32 = 4096;
 /// No new slice starts once a program has run this long. Debug builds
 /// interpret every operation without compiler optimizations.
-const ALLOWANCE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 2500 } else { 80 });
+const ALLOWANCE: Duration = if cfg!(debug_assertions) {
+    Duration::from_millis(2500)
+} else {
+    pace::BASE
+};
+/// The allowance in use, in microseconds. [`warm`] replaces the default with
+/// one fitted to this machine.
+static FITTED: AtomicU64 = AtomicU64::new(ALLOWANCE.as_micros() as u64);
+
+fn allowance() -> Duration {
+    Duration::from_micros(FITTED.load(Ordering::Relaxed))
+}
 
 fn compile(bytes: &[u8], small: bool) -> Option<Module> {
     let mut config = Config::default();
@@ -60,7 +72,8 @@ struct Guest {
     samples: &'static [&'static str],
     /// The most instances to keep prepared, and the most that [`together`]
     /// runs at once. Python memory is several times larger than the others.
-    keep: usize,
+    /// [`warm`] fits it to the machine.
+    keep: AtomicUsize,
     /// Memory of the first primed instance.
     image: OnceLock<Vec<u8>>,
     shelf: Mutex<Shelf>,
@@ -141,7 +154,14 @@ impl Language {
 }
 
 pub(super) fn evaluate(code: &str, mode: Output) -> Option<String> {
-    execute(&PYTHON, code, mode as i32)
+    // The printed form of some objects holds a memory address, which
+    // differs between interpreters and runs. It is never an answer.
+    execute(&PYTHON, code, mode as i32).filter(|output| {
+        !output.split(" at 0x").skip(1).any(|rest| {
+            rest.trim_start_matches(|c: char| c.is_ascii_hexdigit())
+                .starts_with('>')
+        })
+    })
 }
 
 pub(super) fn javascript(code: &str, mode: i32) -> Option<String> {
@@ -158,17 +178,77 @@ pub(super) fn warm() {
     if POOLED.swap(true, Ordering::Relaxed) {
         return;
     }
+    if pace::enabled() {
+        let fit = pace::fit(&pace::machine());
+        if !fit.prepare {
+            // Too little memory to hold prepared instances. Each question
+            // builds and drops its own, as a one-shot command does.
+            POOLED.store(false, Ordering::Relaxed);
+            return;
+        }
+        PYTHON.keep.store(fit.heavy, Ordering::Relaxed);
+        JS.keep.store(fit.light, Ordering::Relaxed);
+        SQL.keep.store(fit.light, Ordering::Relaxed);
+        // Measuring takes a few loops. Questions meanwhile use the default.
+        if !cfg!(debug_assertions) {
+            let _ = std::thread::Builder::new()
+                .name("lash-pace".into())
+                .spawn(|| {
+                    let fitted = pace::allowance(measure());
+                    FITTED.store(fitted.as_micros() as u64, Ordering::Relaxed);
+                });
+        }
+    }
     for guest in [&PYTHON, &JS, &SQL] {
         guest.order(Chore::Warm);
         // A restorable guest keeps its full set from the start. All of them
         // then come from the helper thread, and a group of programs never
         // has to build one in the middle of a question.
         if guest.prime.is_some() {
-            for _ in 1..guest.keep {
+            for _ in 1..guest.keep() {
                 guest.order(Chore::Build);
             }
         }
     }
+}
+
+/// The shortest of a few runs of the calibration loop in a private Python
+/// instance, or `None` when no run finished inside the default allowance.
+fn measure() -> Option<Duration> {
+    let mut ready = PYTHON.build(false)?;
+    let (code, expected) = pace::LOOP;
+    (0..5)
+        .filter_map(|_| {
+            let start = Instant::now();
+            let (answer, _) = ready.ask_before(code, Output::Value as i32, None);
+            (answer.as_deref() == Some(expected)).then(|| start.elapsed())
+        })
+        .min()
+}
+
+/// What [`warm`] would choose here: processors, memory in MiB, prepared
+/// Python and other instances, the calibration loop in microseconds and
+/// the fitted allowance in milliseconds.
+pub(super) fn paced() -> String {
+    let machine = pace::machine();
+    let measured = measure();
+    let (fit, fitted) = if pace::enabled() {
+        (pace::fit(&machine), pace::allowance(measured))
+    } else {
+        (pace::FIXED, pace::BASE)
+    };
+    format!(
+        "{{\"adaptive\":{},\"processors\":{},\"memory_mib\":{},\"prepare\":{},\"python_instances\":{},\"other_instances\":{},\"loop_us\":{},\"reference_us\":{},\"allowance_ms\":{}}}",
+        pace::enabled(),
+        machine.cores,
+        machine.memory.map_or("null".into(), |m| m.to_string()),
+        fit.prepare,
+        fit.heavy,
+        fit.light,
+        measured.map_or("null".into(), |m| m.as_micros().to_string()),
+        pace::REFERENCE.as_micros(),
+        fitted.as_millis(),
+    )
 }
 
 /// Hand work to the helper thread. Never blocks the caller.
@@ -199,7 +279,7 @@ impl Guest {
             module: LazyLock::new(module),
             prime,
             samples,
-            keep,
+            keep: AtomicUsize::new(keep),
             image: OnceLock::new(),
             shelf: Mutex::new(Shelf {
                 idle: Vec::new(),
@@ -209,12 +289,16 @@ impl Guest {
         }
     }
 
+    fn keep(&self) -> usize {
+        self.keep.load(Ordering::Relaxed)
+    }
+
     /// Count one more instance as coming and ask the helper for it.
     fn order(&'static self, chore: Chore) {
         let Ok(mut shelf) = self.shelf.lock() else {
             return;
         };
-        if shelf.idle.len() + shelf.coming >= self.keep {
+        if shelf.idle.len() + shelf.coming >= self.keep() {
             return;
         }
         if helper().is_some_and(|h| h.send((self, chore)).is_ok()) {
@@ -449,7 +533,7 @@ impl Ready {
         mode: i32,
         cap: Option<Instant>,
     ) -> (Option<String>, bool) {
-        let own = Instant::now() + ALLOWANCE;
+        let own = Instant::now() + allowance();
         let until = cap.map_or(own, |cap| cap.min(own));
         match self.call(code, mode, until) {
             Some(n) => (self.answer(n), true),
@@ -541,9 +625,9 @@ pub(super) fn together(jobs: &[(Language, String, i32)]) -> Option<Vec<Option<St
         return None;
     }
     let _permit = permit()?;
-    let keep = jobs.iter().map(|(lang, ..)| lang.guest().keep).min()?;
+    let keep = jobs.iter().map(|(lang, ..)| lang.guest().keep()).min()?;
     let width = std::thread::available_parallelism().map_or(1, |n| n.get().min(keep));
-    let cap = Some(Instant::now() + 2 * ALLOWANCE);
+    let cap = Some(Instant::now() + 2 * allowance());
     let mut answers = Vec::with_capacity(jobs.len());
     for wave in jobs.chunks(width) {
         let (first, rest) = wave.split_first()?;

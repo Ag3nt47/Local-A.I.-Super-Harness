@@ -23,100 +23,6 @@ const HEAP: &str = r#"def heappushpop(heap, item):
     return removed
 "#;
 
-// The standard heapq algorithms, statement for statement. Programs can
-// print the list itself, so the layout must match and not just the order
-// in which items leave.
-const HEAPQ: &str = r#"def __sb_siftdown(heap, startpos, pos):
-    newitem = heap[pos]
-    while pos > startpos:
-        parentpos = (pos - 1) >> 1
-        parent = heap[parentpos]
-        if newitem < parent:
-            heap[pos] = parent
-            pos = parentpos
-            continue
-        break
-    heap[pos] = newitem
-def __sb_siftup(heap, pos):
-    endpos = len(heap)
-    startpos = pos
-    newitem = heap[pos]
-    childpos = 2 * pos + 1
-    while childpos < endpos:
-        rightpos = childpos + 1
-        if rightpos < endpos and not heap[childpos] < heap[rightpos]:
-            childpos = rightpos
-        heap[pos] = heap[childpos]
-        pos = childpos
-        childpos = 2 * pos + 1
-    heap[pos] = newitem
-    __sb_siftdown(heap, startpos, pos)
-def __sb_heappush(heap, item):
-    heap.append(item)
-    __sb_siftdown(heap, 0, len(heap) - 1)
-def __sb_heappop(heap):
-    lastelt = heap.pop()
-    if heap:
-        returnitem = heap[0]
-        heap[0] = lastelt
-        __sb_siftup(heap, 0)
-        return returnitem
-    return lastelt
-def __sb_heapreplace(heap, item):
-    returnitem = heap[0]
-    heap[0] = item
-    __sb_siftup(heap, 0)
-    return returnitem
-def __sb_heappushpop(heap, item):
-    if heap and heap[0] < item:
-        item, heap[0] = heap[0], item
-        __sb_siftup(heap, 0)
-    return item
-def __sb_heapify(x):
-    for i in reversed(range(len(x) // 2)):
-        __sb_siftup(x, i)
-def __sb_nlargest(n, iterable, key=None):
-    return sorted(iterable, key=key, reverse=True)[:n]
-def __sb_nsmallest(n, iterable, key=None):
-    return sorted(iterable, key=key)[:n]
-"#;
-
-/// Bind the heapq functions a program imports to the definitions above.
-/// Every mention of the module must be an import or a call that is rewritten.
-fn heap(code: &str) -> Option<String> {
-    const NAMES: [&str; 7] = [
-        "heappush",
-        "heappop",
-        "heapify",
-        "heapreplace",
-        "heappushpop",
-        "nlargest",
-        "nsmallest",
-    ];
-    let call =
-        re!(r"\bheapq\.(heappush|heappop|heapify|heapreplace|heappushpop|nlargest|nsmallest)\(");
-    let mut source = String::from(HEAPQ);
-    let mut imports = 0;
-    for line in code.lines() {
-        if line == "import heapq" {
-            imports += 1;
-        } else if let Some(list) = line.strip_prefix("from heapq import ") {
-            for name in list.split(',').map(str::trim) {
-                if !NAMES.contains(&name) {
-                    return None;
-                }
-                source += &format!("{name} = __sb_{name}\n");
-            }
-            imports += 1;
-        } else {
-            source += &call.replace_all(line, "__sb_$1(");
-            source.push('\n');
-        }
-    }
-    (imports > 0 && code.matches("heapq").count() == imports + call.find_iter(code).count())
-        .then_some(source)
-}
-
 const SUB: &str = r#"def __sb_sub(pattern, fn, text, count=0):
     parts = []
     start = 0
@@ -140,8 +46,6 @@ fn compatible(code: &str) -> Option<String> {
     if code.starts_with("from heapq import heappushpop\n") {
         source.push_str(HEAP);
         source.push_str(code.split_once('\n')?.1);
-    } else if code.contains("heapq") {
-        source = heap(code)?;
     } else if code.starts_with("import re\n") {
         let (body, expr) = code.rsplit_once('\n')?;
         let args = expr.strip_prefix("print(re.sub(")?.strip_suffix("))")?;
@@ -188,7 +92,12 @@ fn compatible(code: &str) -> Option<String> {
     Some(source)
 }
 
-pub(super) fn solve(header: &str, h: &str, code: &str) -> Option<String> {
+pub(super) fn solve(header: &str, code: &str) -> Option<String> {
+    // A bracketed aside about the reply form is not part of the question.
+    let aside = re!(r"\s*\((?:keep|include|with|without|no|omit|drop)\b[^()]*\)");
+    let plain = aside.replace_all(header, "");
+    let lower = plain.to_ascii_lowercase();
+    let (header, h) = (plain.as_ref(), lower.as_str());
     if h.contains("chunk") && h.contains("fill in") && h.contains("no short") {
         let c = re!(r"(?i)\b(?:exactly|length|size)\s+(\d+)\s+(?:bytes|items|elements|characters)")
             .captures(h)?;

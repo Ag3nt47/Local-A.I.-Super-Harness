@@ -10,8 +10,11 @@ struct Check {
     lang: Language,
     source: String,
     mode: i32,
-    verdict: fn(&str) -> Option<bool>,
+    verdict: Verdict,
 }
+
+/// Whether a candidate's output meets the check, if the output decides it.
+type Verdict = Box<dyn Fn(&str) -> Option<bool>>;
 
 pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let h = header.to_ascii_lowercase();
@@ -21,7 +24,7 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let suffix = &code[first..];
     let mut seen = BTreeSet::new();
     let mut labels = Vec::new();
-    let mut checks = Vec::new();
+    let mut options = Vec::new();
     let mut cursor = 0;
     for c in matcher.captures_iter(suffix) {
         let span = c.get(0)?;
@@ -38,17 +41,34 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
             return None;
         }
         cursor = span.end();
-        checks.push(match lang {
-            "python" => python(&h, template, option)?,
-            "javascript" => js(&h, template, option)?,
-            "sqlite" => anti_join(&h, template, option)?,
-            _ => return None,
-        });
+        options.push(option);
         labels.push(label);
     }
     if !suffix[cursor..].trim().is_empty() || seen.len() < 2 {
         return None;
     }
+    // One kind of check judges every candidate. A known family has its own
+    // generated cases. Otherwise the examples the question states decide.
+    let family = options
+        .iter()
+        .map(|option| match lang {
+            "python" => python(&h, template, option),
+            "javascript" => js(&h, template, option),
+            "sqlite" => anti_join(&h, template, option),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    let stated = family.is_none();
+    let mut checks = match family {
+        Some(checks) => checks,
+        None => {
+            let examples = examples(lang, header, template)?;
+            options
+                .iter()
+                .map(|option| by_example(lang, &examples, template, option))
+                .collect::<Option<Vec<_>>>()?
+        }
+    };
     // Every candidate must reach a verdict before any of them is trusted.
     let jobs = checks
         .iter_mut()
@@ -72,7 +92,176 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     if valid.len() != 1 || h.contains("json") {
         return None;
     }
+    // Stated examples single out a candidate only when the others fail them.
+    if stated && !re!(r"(?i)\b(?:which|what|pick|choose|select|only one)\b").is_match(header) {
+        return None;
+    }
     Some(valid[0].into())
+}
+
+/// What a question says the finished code must do.
+enum Examples {
+    /// Calls with the value each must produce, in the program's language.
+    Calls(Vec<(String, String)>),
+    /// The rows a query must return, in order.
+    Rows(Vec<String>),
+}
+
+/// A complete value at the start of `text`: a bracketed value with balanced
+/// brackets, a quoted string, a number or a keyword.
+fn literal(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
+    match *bytes.first()? {
+        b'[' | b'(' | b'{' | b'\'' | b'"' => {
+            let (mut depth, mut quote, mut i) = (0usize, None, 0);
+            while let Some(&b) = bytes.get(i) {
+                match quote {
+                    Some(_) if b == b'\\' => i += 1,
+                    Some(q) if b == q => quote = None,
+                    Some(_) => (),
+                    None => match b {
+                        b'\'' | b'"' => quote = Some(b),
+                        b'[' | b'(' | b'{' => depth += 1,
+                        b']' | b')' | b'}' => depth = depth.checked_sub(1)?,
+                        _ => (),
+                    },
+                }
+                if depth == 0 && quote.is_none() {
+                    return text.get(..=i);
+                }
+                i += 1;
+            }
+            None
+        }
+        _ => re!(r"^(?:-?\d+(?:\.\d+)?|True|False|None|true|false|null)\b")
+            .find(text)
+            .map(|m| m.as_str()),
+    }
+}
+
+/// Read the examples a question states for its one function or query.
+fn examples(lang: &str, header: &str, template: &str) -> Option<Examples> {
+    if template.matches("___").count() != 1 {
+        return None;
+    }
+    if lang == "sqlite" {
+        let c =
+            re!(r"(?i)\b(?:must|should)\s+return\s+(?:exactly\s+)?(.+?),?\s+in\s+that\s+order\b")
+                .captures(header)?;
+        let rows = re!(r",\s*(?:and\s+)?|\s+and\s+")
+            .split(&c[1])
+            .map(|item| item.trim_matches(['\'', '"', '`', ' ']).to_owned())
+            .collect::<Vec<_>>();
+        let plain = rows
+            .iter()
+            .all(|row| !row.is_empty() && re!(r"^[\w.-]+$").is_match(row));
+        return (plain && rows.len() <= 32).then_some(Examples::Rows(rows));
+    }
+    let definition = if lang == "python" {
+        re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:")
+    } else {
+        re!(r"(?m)^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)")
+    };
+    let mut definitions = definition.captures_iter(template);
+    let first = definitions.next()?;
+    if definitions.next().is_some() {
+        return None;
+    }
+    let (name, parameters) = (&first[1], first[2].trim());
+    let mut found = Vec::new();
+    // "name(arguments) must be VALUE"
+    let verb =
+        re!(r"^\s+(?:(?:must|should)\s+(?:be|equal|return|give|yield)|is|returns|gives|equals)\s+");
+    let needle = format!("{name}(");
+    let mut at = 0;
+    while let Some(offset) = header.get(at..).and_then(|rest| rest.find(&needle)) {
+        let start = at + offset;
+        at = start + needle.len();
+        let joined = header[..start]
+            .bytes()
+            .last()
+            .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'$'));
+        let Some(arguments) = literal(&header[start + name.len()..]).filter(|_| !joined) else {
+            continue;
+        };
+        let rest = &header[start + name.len() + arguments.len()..];
+        // A description in words, such as "must equal the true quotient", is
+        // no example.
+        if let Some(value) = verb.find(rest).and_then(|v| literal(&rest[v.end()..])) {
+            found.push((format!("{name}{arguments}"), value.to_owned()));
+        }
+    }
+    if !parameters.is_empty() && !parameters.contains(',') {
+        // "For INPUT it must return VALUE"
+        let follows = re!(r"^,?\s+it\s+(?:must|should)\s+(?:return|give|be|yield)\s+");
+        for lead in re!(r"(?i)\bfor\s+").find_iter(header) {
+            let Some(input) = literal(&header[lead.end()..]) else {
+                continue;
+            };
+            let rest = &header[lead.end() + input.len()..];
+            if let Some(value) = follows.find(rest).and_then(|v| literal(&rest[v.end()..])) {
+                found.push((format!("{name}({input})"), value.to_owned()));
+            }
+        }
+        // "INPUT must become VALUE"
+        for v in re!(r"\s+(?:must|should)\s+(?:become|turn\s+into)\s+").find_iter(header) {
+            let before = &header[..v.start()];
+            let input = (0..before.len())
+                .rev()
+                .filter(|i| before.is_char_boundary(*i))
+                .find(|i| literal(&before[*i..]).is_some_and(|l| l.len() == before.len() - i))
+                .map(|i| &before[i..])?;
+            let value = literal(&header[v.end()..])?;
+            found.push((format!("{name}({input})"), value.to_owned()));
+        }
+    }
+    (!found.is_empty() && found.len() <= 8).then_some(Examples::Calls(found))
+}
+
+/// A check that one candidate meets every stated example. A candidate that
+/// stops with an error reaches no verdict, so the question stays undecided.
+fn by_example(lang: &str, examples: &Examples, template: &str, option: &str) -> Option<Check> {
+    let patched = template.replace("___", option);
+    match (lang, examples) {
+        ("python", Examples::Calls(calls)) => {
+            let tests = calls
+                .iter()
+                .map(|(call, value)| format!("({call}) == ({value})"))
+                .collect::<Vec<_>>();
+            check_python(format!("{patched}\n{}", tests.join(" and ")))
+        }
+        ("javascript", Examples::Calls(calls)) => {
+            let (got, want): (Vec<_>, Vec<_>) = calls
+                .iter()
+                .map(|(call, value)| (call.as_str(), format!("({value})")))
+                .unzip();
+            check_js(
+                format!(
+                    "{patched}\n;JSON.stringify([{}]) === JSON.stringify([{}])",
+                    got.join(","),
+                    want.join(",")
+                ),
+                0,
+            )
+        }
+        ("sqlite", Examples::Rows(rows)) => {
+            let rows = rows.clone();
+            Some(Check {
+                lang: Language::Sqlite,
+                source: patched,
+                mode: 0,
+                verdict: Box::new(move |output| {
+                    let found: Vec<Value> = serde_json::from_str(output).ok()?;
+                    let found = found
+                        .iter()
+                        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+                        .collect::<Vec<_>>();
+                    Some(found == rows)
+                }),
+            })
+        }
+        _ => None,
+    }
 }
 
 fn split_pair(text: &str) -> Option<(&str, &str)> {
@@ -98,11 +287,11 @@ fn check_python(source: String) -> Option<Check> {
         lang: Language::Python,
         source,
         mode: Output::Literal as i32,
-        verdict: |value| match value {
+        verdict: Box::new(|value| match value {
             "True" => Some(true),
             "False" => Some(false),
             _ => None,
-        },
+        }),
     })
 }
 
@@ -111,15 +300,41 @@ fn check_js(source: String, mode: i32) -> Option<Check> {
         lang: Language::JavaScript,
         source,
         mode,
-        verdict: |value| match value {
+        verdict: Box::new(|value| match value {
             "true" => Some(true),
             "false" => Some(false),
             _ => None,
-        },
+        }),
     })
 }
 
 fn python(h: &str, code: &str, opt: &str) -> Option<Check> {
+    if h.contains("window")
+        && h.contains("every")
+        && (h.contains("maximum") != h.contains("minimum"))
+        && code.matches("___").count() == 1
+    {
+        // The largest or smallest value of each run of `k` neighbours, checked
+        // against the definition on lists with ties, runs and negatives.
+        let [name, items, _] = re!(r"(?m)^def\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*:")
+            .captures(code)?
+            .extract()
+            .1;
+        if !h.contains(&format!("{}([", name.to_ascii_lowercase())) || items.starts_with("__sb") {
+            return None;
+        }
+        let pick = if h.contains("maximum") { "max" } else { "min" };
+        let body = code.replace("___", opt);
+        return check_python(format!(
+            r#"{body}
+def __sb_same(a, k):
+    try:
+        return {name}(list(a), k) == [{pick}(a[i:i + k]) for i in range(len(a) - k + 1)]
+    except Exception:
+        return False
+all([__sb_same(a, k) for a in ([4, 2, 2, 5, 1, 3], [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], [2, 2, 2], [7], [3, -1, -4, 1, -5, 9, 2, -6], [0, 5, 0, 5, 0], [9, 1, 9, 1, 1, 9]) for k in range(1, len(a) + 1)])"#
+        ));
+    }
     if h.contains("merge")
         && h.contains("overlapping")
         && h.contains("sorted")
@@ -363,6 +578,6 @@ fn anti_join(h: &str, code: &str, opt: &str) -> Option<Check> {
         lang: Language::Sqlite,
         source: query,
         mode: 0,
-        verdict: |rows| Some(rows == "[1,2]"),
+        verdict: Box::new(|rows| Some(rows == "[1,2]")),
     })
 }

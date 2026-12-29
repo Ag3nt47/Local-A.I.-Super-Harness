@@ -73,10 +73,53 @@ fn narrative_questions_that_stay_undecided() {
         "What does this Python 3 code print? Reply with the printed line only.\nprint(1)\nprint(2)",
         // A hypothetical run.
         "What would this Python 3 code print if n were 3? Reply with digits only.\nn = 2\nprint(n)",
-        // A module mention that is neither an import nor a supported call.
+        // An object whose printed form includes a memory address.
         "What does this Python 3 code print? Reply with the printed line only.\nimport heapq\nprint(heapq.merge([1], [2]))",
         // No stated reply form.
         "Here is a Python 3 loop that prints a total.\nprint(sum(range(4)))",
+    ] {
+        assert_eq!(solve(task), None, "{task}");
+    }
+}
+
+#[test]
+fn stated_examples_single_out_one_candidate() {
+    answer("This Python 3 helper must clamp a reading to a range. For instance clamp(12, 0, 10) is 10, clamp(-3, 0, 10) is 0 and clamp(4, 0, 10) is 4. Which body replaces ___? Reply with the letter only.\ndef clamp(v, lo, hi):\n    return ___\nA) min(lo, max(v, hi))\nB) max(lo, min(v, hi))\nC) max(v, min(lo, hi))\nD) min(v, hi)", "B");
+    answer("My Python 3 function should total the even numbers only. For [3, 4, 7, 10] it must return 14. Which condition replaces ___? Answer with the single letter.\ndef evens(xs):\n    return sum(x for x in xs if ___)\nP) x % 2\nQ) x % 2 == 0\nR) x > 3\nS) not x", "Q");
+    answer("In Python 3 I strip repeated spaces: 'a  b   c' must become 'a b c'. Only one of these replaces ___ correctly. Give just the letter.\ndef squeeze(s):\n    return ___\nA) s.replace('  ', ' ')\nB) ' '.join(s.split())\nC) s.strip()", "B");
+    answer("This JavaScript helper must group words by length: byLen(['a', 'bb', 'c']) must give {1: ['a', 'c'], 2: ['bb']}. Which statement replaces ___? Reply with the letter only.\nfunction byLen(words) {\n  return words.reduce((acc, w) => { ___; return acc; }, {});\n}\nA) acc[w.length] = [w]\nB) (acc[w.length] ||= []).push(w)\nC) acc[w] = w.length", "B");
+    answer("With this SQLite data the query must return exactly 30, 20 in that order. Which keyword replaces ___? Reply with the letter only.\nWITH t(v) AS (VALUES (10), (30), (20)) SELECT v FROM t WHERE v > 10 ORDER BY v ___;\nA) ASC\nB) DESC", "B");
+    answer("This Python 3 function should return the minimum of every length-k window of a, for example low([5, 1, 4, 2], 2) must be [1, 1, 2]. Which condition belongs in the blank? Give the single letter.\nfrom collections import deque\n\ndef low(a, k):\n    q, out = deque(), []\n    for i, x in enumerate(a):\n        while q and ___:\n            q.pop()\n        q.append(i)\n        if q[0] <= i - k:\n            q.popleft()\n        if i >= k - 1:\n            out.append(a[q[0]])\n    return out\nA) a[q[0]] >= x\nB) a[q[-1]] >= x\nC) a[q[-1]] <= x", "B");
+}
+
+#[test]
+fn stated_examples_that_do_not_decide() {
+    for task in [
+        // Two candidates meet the only example.
+        "This Python 3 function doubles a number. For instance twice(2) is 4. Which body replaces ___? Reply with the letter only.\ndef twice(n):\n    return ___\nA) n * 2\nB) n + 2\nC) n - 1",
+        // No candidate meets it.
+        "This Python 3 function doubles a number. For instance twice(3) is 6. Which body replaces ___? Reply with the letter only.\ndef twice(n):\n    return ___\nA) n + 2\nB) n - 1",
+        // The requirement is described in words only.
+        "This Python 3 function must equal the sum of squares. Which body replaces ___? Reply with the letter only.\ndef sq(xs):\n    return ___\nA) sum(x * x for x in xs)\nB) sum(xs)",
+        // A candidate that stops with an error leaves the question open.
+        "This Python 3 function halves a number. For instance half(8) is 4. Which body replaces ___? Reply with the letter only.\ndef half(n):\n    return ___\nA) n // 2\nB) n // 0",
+    ] {
+        assert_eq!(solve(task), None, "{task}");
+    }
+}
+
+#[test]
+fn set_up_statements_and_reply_notes() {
+    answer("A shop keeps stock in one table. Which names does the last SQLite statement return? Give a JSON array in output order only.\nCREATE TABLE stock(name TEXT, qty INT);\nINSERT INTO stock VALUES ('nut', 4), ('bolt', 0), ('cog', 9);\nUPDATE stock SET qty = qty + 1 WHERE name = 'bolt';\nSELECT name FROM stock WHERE qty < 5 ORDER BY qty, name;", "[\"bolt\",\"nut\"]");
+    answer("What single integer is printed by this Python 3 code? Reply with the integer only (keep the minus sign if there is one).\nprint(-7 // 2 + 7 % -3)", "-6");
+    answer("Which clean-up steps run? What does this Python 3 program print? Reply with the printed line only.\nlog = []\ndef src():\n    try:\n        yield 'a'\n        yield 'b'\n    finally:\n        log.append('shut')\ng = src()\nlog.append(next(g))\ng.close()\nprint(log)", "['a', 'shut']");
+    for task in [
+        // A question about anything but the last statement.
+        "What does the first SQLite statement return? Give a JSON array only.\nCREATE TABLE t(v INT);\nSELECT 1;",
+        // A set-up statement the guest does not allow.
+        "Which numbers does the last SQLite statement return? Give a JSON array only.\nCREATE TABLE t(v INT);\nDROP TABLE t;\nSELECT 1;",
+        // The last statement changes data.
+        "Which numbers does the final SQLite statement return? Give a JSON array only.\nCREATE TABLE t(v INT);\nINSERT INTO t VALUES (1) RETURNING v;",
     ] {
         assert_eq!(solve(task), None, "{task}");
     }

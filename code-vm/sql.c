@@ -1,6 +1,7 @@
 // Standalone, in-memory SQLite with no file operations or extension loader.
-// Each invocation gets a fresh instance. Only a single read-only statement
-// with one output column is supported. JSON output is limited to 1 KiB.
+// Each invocation gets a fresh instance. Statements that build tables in
+// that private memory database may come first. The last statement must be
+// read-only with one output column. JSON output is limited to 1 KiB.
 #include "sqlite3.h"
 #include <string.h>
 
@@ -29,6 +30,13 @@ static int allow(void *u, int kind, const char *a, const char *b, const char *db
     case SQLITE_SELECT:
     case SQLITE_RECURSIVE:
     case SQLITE_READ:
+    // Writes reach only the private memory database of this instance.
+    case SQLITE_CREATE_TABLE:
+    case SQLITE_CREATE_INDEX:
+    case SQLITE_CREATE_VIEW:
+    case SQLITE_INSERT:
+    case SQLITE_UPDATE:
+    case SQLITE_DELETE:
         return SQLITE_OK;
     case SQLITE_FUNCTION: {
         static const char *names[] = {
@@ -58,10 +66,21 @@ int solve(int len, int mode) {
     sqlite3_limit(db, SQLITE_LIMIT_ATTACHED, 0);
     if (sqlite3_set_authorizer(db, allow, NULL)) return 0;
     sqlite3_stmt *stmt = NULL;
-    const char *tail = NULL;
-    if (sqlite3_prepare_v2(db, source, len, &stmt, &tail) || !stmt ||
-        !sqlite3_stmt_readonly(stmt) || sqlite3_column_count(stmt)!=1) return 0;
-    if (tail && tail != source+len) return 0;
+    const char *next = source, *end = source+len;
+    for (int count=0;; count++) {
+        const char *tail = NULL;
+        if (count > 32 || sqlite3_prepare_v2(db, next, (int)(end-next), &stmt, &tail) || !stmt)
+            return 0;
+        while (tail && tail < end && (*tail==' ' || *tail=='\n' || *tail=='\r' || *tail=='\t' || *tail==';'))
+            tail++;
+        if (!tail || tail >= end) break;
+        // A statement before the last one only prepares data and returns nothing.
+        if (sqlite3_stmt_readonly(stmt) || sqlite3_column_count(stmt)!=0) return 0;
+        if (sqlite3_step(stmt)!=SQLITE_DONE || sqlite3_finalize(stmt)) return 0;
+        stmt = NULL;
+        next = tail;
+    }
+    if (!sqlite3_stmt_readonly(stmt) || sqlite3_column_count(stmt)!=1) return 0;
     static char result[1024];
     int n=0, rows=0, rc;
     result[n++]='[';

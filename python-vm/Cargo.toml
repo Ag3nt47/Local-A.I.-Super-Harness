@@ -9,8 +9,8 @@ rust-version = "1.98"
 crate-type = ["cdylib"]
 
 [dependencies]
-monty = "=1.7.0"
-monty-types = "=1.7.0"
+monty = "=1.8.0-beta.4"
+monty-types = "=1.8.0-beta.4"
 ruff_python_ast = "=0.0.21"
 ruff_python_parser = "=0.0.21"
 ruff_text_size = "=0.0.21"

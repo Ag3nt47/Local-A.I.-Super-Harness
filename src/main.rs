@@ -81,11 +81,17 @@ enum Command {
     Licenses,
     /// Measure the warm router without inference
     Bench,
+    /// Show the sandbox settings fitted to this machine
+    Pace,
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    if matches!(args.command, Command::Pace) {
+        println!("{}", harness::pace());
+        return Ok(());
+    }
     if matches!(args.command, Command::Licenses) {
         println!(
             "{}\n{}\n{}\n{}\n{}\n{}",
