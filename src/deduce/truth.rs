@@ -1,168 +1,212 @@
-//! Islanders who always tell the truth or always lie, sorted out from
-//! what they say about each other; also the claims shared with the
-//! single-culprit tool.
+//! People who always tell the truth or always lie, sorted out from what
+//! they say about each other.
 
-use super::text::{self, group, Sentence};
+use super::claim::{joined, speaker, Claim};
+use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use std::sync::LazyLock;
 
-/// What a statement claims. People and statements are numbered from zero.
-pub(super) enum Claim {
-    /// The person is of the truthful kind (or, with `false`, the lying kind).
-    Kind(usize, bool),
-    /// The person did it.
-    Did(usize),
-    /// The statement at this index is true.
-    True(usize),
-    /// How many of the listed people are truthful lies in the range.
-    Count(Vec<usize>, usize, usize),
-    Not(Box<Claim>),
-    All(Vec<Claim>),
-    Any(Vec<Claim>),
-    /// A spoken "or", which may or may not allow both sides at once.
-    Or(Vec<Claim>),
-}
+// How the two kinds are introduced: what each kind's statements are like.
+const KINDS: Table = &[
+    ("true|truth|truthful|truthfully|honest|honestly", "T"),
+    (
+        "false|lie|lies|lying|falsely|untrue|falsehood|falsehoods|untruths",
+        "F",
+    ),
+    (
+        "always|every|all|only|ever|only ever|everything|invariably|any|anything|whatever|nothing but|each|each one|every one|each of|everyone|everybody|each of them",
+        "U",
+    ),
+    ("never|not|cannot|no", "N"),
+    ("either", "either"),
+    ("or", "or"),
+    ("and|while|whereas|but", "&"),
+    ("one or the other|or the other|some|the rest|the others|rest|others", ""),
+    ("one of two|one of the two|one of these two|either of two", "either"),
+    (
+        "two sorts of|two kinds of|two types of|two sorts|two kinds|two types|two tribes|two clans|two groups|two classes|two castes",
+        "either",
+    ),
+    (
+        "who|whose|that|which|statement|statements|says|say|said|tells|tell|speaks|speak|makes|make|utters|utter|thing|things|sentence|sentences|is|are|the|a|an|they|he|she|of|can",
+        "",
+    ),
+];
 
-impl Claim {
-    pub(super) fn when(self, negated: bool) -> Claim {
-        if negated {
-            Claim::Not(Box::new(self))
+const WORDS: Table = &[
+    ("i|me|myself", "me"),
+    ("same|alike", "same"),
+    ("different|differ|opposite|unlike", "diff"),
+    ("us|we|them|here|present", "us"),
+    ("both", "both"),
+    ("all|everyone|everybody", "all"),
+    ("none|nobody|no one", "none"),
+    ("only", "="),
+    (
+        "lying|lies|lie|always lies|always lie|lied|liar|liars|a liar|dishonest|untruthful",
+        "F",
+    ),
+    (
+        "telling the truth|tells the truth|tell the truth|truthful|honest|always tells the truth|always tell the truth|truth-teller|truth-tellers",
+        "T",
+    ),
+    ("statement|statements|claim", "stmt"),
+    (
+        "is|are|am|of|kind|kinds|type|types|sort|sorts|as|from|to|than|each other|one another|there|among|tribe|tribes|clan|clans|group|groups|class|classes|side|sides|camp|camps",
+        "",
+    ),
+];
+
+static SETUP: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[KINDS]));
+static CLAIMS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[WORDS, text::BASE]));
+static REPLIES: LazyLock<Lexicon> =
+    LazyLock::new(|| Lexicon::new(&[text::REPLY, WORDS, text::BASE]));
+
+pub(super) fn kinds(sentences: &[text::Sentence]) -> Option<String> {
+    let doc = Doc::new(sentences, &CLAIMS)?;
+    let n = doc.people.len();
+    if !(2..=8).contains(&n) {
+        return None;
+    }
+    // The opening names the two kinds and says which one tells the truth.
+    let setup = Reader {
+        people: &doc.people,
+        values: &[],
+        extra: &[],
+        lexicon: &SETUP,
+    };
+    let opening = doc.body.iter().take_while(|line| line.quote.is_none());
+    // Each kind found: whether it is truthful, the word in front of its noun, its noun.
+    let mut found: Vec<(bool, String, String)> = Vec::new();
+    let mut nouns: Vec<String> = Vec::new();
+    let mut lead = text::Lead::default();
+    for line in opening {
+        let said = setup.read(&line.words);
+        if !lead.admits(&said, &[]) {
+            return None;
+        }
+        // "The Truthful, who always speak the truth" names a kind with
+        // no noun at all. These are taken out first, so that the word
+        // before them is not mistaken for a kind.
+        let bare = re!(r"\b(T|F)()( ,| \(| -| :| &) ((?:[UN] )+[TF](?: [TFUN])*)(?: \))?");
+        // Otherwise a kind is a noun, perhaps with a describing word in
+        // front, followed by what its statements are like. "Truthful
+        // folk" is looked for first: in "two sorts of people: truthful
+        // folk, who ..." the word belongs to the noun after it.
+        // "A knave's statements are all false" has the noun own them.
+        let fronted =
+            re!(r"(T|F) \?([a-z-]+)( ,| \(| -| :| 's| &)? ((?:[UN] )*[TF](?: [TFUN])*)(?: \))?");
+        let kind = re!(
+            r"(?:(\?[a-z-]+) )?\?([a-z-]+)( ,| \(| -| :| 's| &)? ((?:[UN] )*[TF](?: [TFUN])*)(?: \))?"
+        );
+        let said = {
+            let mut left = said;
+            for pattern in [bare, fronted, kind] {
+                for caps in pattern.captures_iter(&left) {
+                    let has =
+                        |mark: &str| group(&caps, 4).split(' ').filter(|t| *t == mark).count();
+                    let honest = match (has("T"), has("F")) {
+                        (1.., 0) => has("N") % 2 == 0,
+                        (0, 1..) => has("N") % 2 == 1,
+                        _ => return None,
+                    };
+                    found.push((
+                        honest,
+                        group(&caps, 1).to_string(),
+                        group(&caps, 2).to_string(),
+                    ));
+                }
+                left = pattern.replace_all(&left, "").into_owned();
+            }
+            left
+        };
+        let rest = said;
+        text::scene(&rest, n, &["U", "either"])?;
+        nouns.extend(text::unknown(&rest).map(str::to_string));
+    }
+    let [(first, ..), (second, ..)] = found.as_slice() else {
+        return None;
+    };
+    if first == second || nouns.len() > 8 {
+        return None;
+    }
+    found.sort_by_key(|(honest, ..)| !*honest);
+    // Role words become `#0.0` for the truthful kind and `#0.1` for the
+    // lying kind. Two kinds that share a noun ("honest robots" and "faulty
+    // robots") are told apart by the word in front, and the noun is dropped.
+    let shared = text::same_noun(&found.first()?.2, &found.last()?.2);
+    let mut values = vec![Vec::new()];
+    let mut extra: Vec<(String, String)> = Vec::new();
+    for (honest, front, noun) in &found {
+        let word = front.strip_prefix('?');
+        // A kind called "truthful" must be the one that tells the truth.
+        let misnamed = word.is_none() && !front.is_empty() && (front == "T") != *honest;
+        let named = [Some(noun.as_str()), word]
+            .into_iter()
+            .flatten()
+            .all(text::harmless);
+        if misnamed || !named || (shared && front.is_empty()) {
+            return None;
+        }
+        let role = if shared {
+            word.unwrap_or("")
         } else {
-            self
+            noun.as_str()
+        };
+        values.first_mut()?.push(role.to_string());
+        if shared {
+            // Every form of the shared noun the prompt uses is dropped.
+            let used = doc
+                .body
+                .iter()
+                .flat_map(|line| line.quote.iter().flatten().chain(&line.words));
+            let asked = doc.question.iter().flatten().chain(&doc.reply);
+            let forms = used.chain(asked).map(|word| word.to_ascii_lowercase());
+            let forms = forms.filter(|word| text::same_noun(word, noun));
+            extra.extend(forms.map(|form| (form, "kin".to_string())));
+        } else {
+            nouns.extend(word.map(str::to_string));
         }
     }
-
-    // `bits` holds the truthful people, or the true statements. With
-    // `strict` a spoken "or" means exactly one side.
-    pub(super) fn holds(&self, bits: u32, culprit: usize, strict: bool) -> bool {
-        match self {
-            Claim::Kind(who, honest) => (bits >> who & 1 == 1) == *honest,
-            Claim::Did(who) => *who == culprit,
-            Claim::True(at) => bits >> at & 1 == 1,
-            Claim::Count(group, lo, hi) => {
-                let honest = group.iter().filter(|who| bits >> **who & 1 == 1).count();
-                (*lo..=*hi).contains(&honest)
-            }
-            Claim::Not(inner) => !inner.holds(bits, culprit, strict),
-            Claim::All(list) => list.iter().all(|c| c.holds(bits, culprit, strict)),
-            Claim::Any(list) => list.iter().any(|c| c.holds(bits, culprit, strict)),
-            Claim::Or(list) => {
-                let held = list
-                    .iter()
-                    .filter(|c| c.holds(bits, culprit, strict))
-                    .count();
-                if strict {
-                    held == 1
-                } else {
-                    held >= 1
-                }
-            }
+    // The opening's other words ("monks", "belong", "order") say nothing
+    // in a claim.
+    for noun in &nouns {
+        let role = |(_, front, kind): &(bool, String, String)| {
+            text::same_noun(noun, kind) || front.strip_prefix('?') == Some(noun.as_str())
+        };
+        if found.iter().any(role) {
+            continue;
         }
+        extra.extend(
+            text::forms(noun)
+                .into_iter()
+                .map(|form| (form, "kin".to_string())),
+        );
     }
-}
-
-// `Name says: "..."` gives the speaker and the words without the full stop.
-pub(super) fn spoken<'a>(sentence: &'a Sentence) -> Option<(&'a str, &'a str)> {
-    let caps = re!(r#"^([A-Z][a-z]+)(?: (?:says|said|claims|states|declares|replies|adds))?[:,] "([^"]+?)[.!]?"$"#).captures(sentence.text)?;
-    Some((caps.get(1)?.as_str(), caps.get(2)?.as_str()))
-}
-
-// "A and B" or "A or B" over claims, never a mixture of the two.
-pub(super) fn joined(said: &str, atom: &dyn Fn(&str) -> Option<Claim>) -> Option<Claim> {
-    if let Some(claim) = atom(said) {
-        return Some(claim);
-    }
-    // "A but B" claims both, like "A and B".
-    let said = &said.replace(" but ", " and ");
-    let chain = |word: &str| -> Option<Vec<Claim>> {
-        fn walk(
-            said: &str,
-            word: &str,
-            atom: &dyn Fn(&str) -> Option<Claim>,
-            depth: usize,
-        ) -> Option<Vec<Claim>> {
-            if let Some(claim) = atom(said) {
-                return Some(vec![claim]);
-            }
-            for (at, _) in said.match_indices(word).take(6) {
-                let (left, right) = (said.get(..at)?, said.get(at + word.len()..)?);
-                if let (Some(first), true) = (atom(left), depth > 0) {
-                    if let Some(mut rest) = walk(right, word, atom, depth - 1) {
-                        rest.insert(0, first);
-                        return Some(rest);
-                    }
-                }
-            }
-            None
-        }
-        walk(said, word, atom, 3)
-    };
-    match (chain(" and "), chain(" or ")) {
-        (Some(all), None) => Some(Claim::All(all)),
-        (None, Some(any)) => Some(Claim::Or(any)),
-        _ => None,
-    }
-}
-
-pub(super) fn kinds(sentences: &[Sentence]) -> Option<String> {
-    let (first, rest) = sentences.split_first()?;
-    let lower = first.text.to_ascii_lowercase();
-    let caps = re!(
-        r"^each of (?:the |these )?(\w+) [a-z]+ is either an? ([a-z-]+), ([a-z ]+), or an? ([a-z-]+), ([a-z ]+)$"
-    )
-    .captures(&lower)?;
-    let n = text::count(group(&caps, 1))?;
-    let honest = |said: &str| {
-        let truth = re!("^(?:whose every statement is true|who always tells the truth|who only tells the truth|whose statements are (?:all|always) true)$");
-        let lie = re!("^(?:whose every statement is false|who always lies|who only tells lies|whose statements are (?:all|always) false)$");
-        match (truth.is_match(said), lie.is_match(said)) {
-            (true, false) => Some(true),
-            (false, true) => Some(false),
-            _ => None,
-        }
-    };
-    let roles = match (honest(group(&caps, 3))?, honest(group(&caps, 5))?) {
-        (true, false) => [group(&caps, 2), group(&caps, 4)],
-        (false, true) => [group(&caps, 4), group(&caps, 2)],
-        _ => return None,
-    };
-    let [truthful, lying] = roles;
-    if truthful == lying {
+    let both = values.first()?;
+    if both.first() == both.last() && !shared {
         return None;
     }
-    // Role words become `#0.k` (one person) and `#1.k` (several);
-    // k is 0 for the truthful kind and 1 for the lying kind.
-    let values = [
-        roles.map(str::to_string).to_vec(),
-        roles.map(|r| format!("{r}s")).to_vec(),
-    ];
+    let reader = |lexicon| Reader {
+        people: &doc.people,
+        values: &values,
+        extra: &extra,
+        lexicon,
+    };
 
-    let talk: Vec<(&str, &str)> = rest.iter().map_while(spoken).collect();
-    let mut people: Vec<String> = Vec::new();
-    for (speaker, _) in &talk {
-        if !people.iter().any(|p| p == speaker) {
-            people.push(speaker.to_string());
-        }
-    }
-    let quotes: Vec<Sentence> = talk
-        .iter()
-        .map(|(_, said)| Sentence {
-            text: said,
-            ask: false,
-        })
-        .collect();
-    for name in text::gather_names(&quotes) {
-        if !people.contains(&name) {
-            people.push(name);
-        }
-    }
-    if people.len() != n || !(2..=8).contains(&n) || talk.is_empty() {
-        return None;
-    }
+    let talk = doc.body.iter().skip_while(|line| line.quote.is_none());
     let mut rules = Vec::new();
-    for (speaker, said) in &talk {
-        let me = people.iter().position(|p| p == speaker)?;
-        let line = text::canon(said, &people, &values);
-        let claim = joined(&line, &|said| kind_claim(said, me, n))?;
-        rules.push((me, claim));
+    for line in talk {
+        let me = speaker(line, &doc.people)?;
+        let said = reader(&CLAIMS).read(line.quote.as_ref()?);
+        // "A is a robot" says nothing; it must not lend A to what follows.
+        if re!(r"(?:^| )(?:@\d|me|us) kin(?: (?:&|,|;|or|nor) |$)").is_match(&said) {
+            return None;
+        }
+        let said = unkinned(&said);
+        rules.push((me, joined(&said, &|said| kind_claim(said, me, n))?));
+    }
+    if rules.is_empty() {
+        return None;
     }
     // Exactly one way of sorting the people may fit, under either reading of "or".
     let sorted = |strict: bool| {
@@ -176,97 +220,129 @@ pub(super) fn kinds(sentences: &[Sentence]) -> Option<String> {
     };
     let bits = sorted(false).filter(|bits| sorted(true) == Some(*bits))?;
 
-    let ask: Vec<String> = rest
-        .get(talk.len()..)?
-        .iter()
-        .map(|s| text::canon(s.text, &people, &values))
-        .collect();
-    let [question, reply] = ask.as_slice() else {
-        return None;
-    };
-    let side = |token: &str| {
-        token
-            .strip_prefix("#1.")
-            .and_then(text::digit)
-            .filter(|k| *k < 2)
-    };
-    let pick = |role: usize| -> Vec<&str> {
-        let of_role = |who: &usize| (bits >> who & 1 == 1) == (role == 0);
-        (0..n)
-            .filter(of_role)
-            .filter_map(|who| people.get(who).map(String::as_str))
-            .collect()
-    };
-    // "of the five", "of the five islanders", "of the islanders": a number
-    // that is given must be the number of people.
-    let scoped = |caps: &regex::Captures| {
-        let first = caps.get(1).map(|m| text::count(m.as_str()));
-        match (first, caps.get(2)) {
-            (Some(stated), Some(_)) => stated == Some(n),
-            (Some(Some(stated)), None) => stated == n,
-            _ => true,
+    let reply = unkinned(&reader(&REPLIES).read(&doc.reply));
+    let question = match &doc.question {
+        Some(question) => unkinned(&reader(&CLAIMS).read(question)),
+        // "List the knaves": the instruction itself names one kind.
+        None => {
+            let kinds = ["#0.0", "#0.1", "T", "F"];
+            // It may name the kind again: "the knaves' names".
+            let mut named = reply.split(' ').filter(|t| kinds.contains(t));
+            let kind = named
+                .next()
+                .filter(|kind| named.all(|other| other == *kind))?;
+            format!("who {kind}")
         }
     };
-    if let Some(caps) =
-        re!(r"^how many (?:of (?:them|us|(?:the |these )?(\w+)(?: ([a-z]+))?) )?are (#1\.\d)$")
-            .captures(question)
-            .filter(scoped)
-    {
-        let size = pick(side(group(&caps, 3))?).len();
-        return text::digits_only(reply).then(|| size.to_string());
-    }
     let caps = re!(
-        r"^(?:who|which [a-z]+|which of (?:them|us|(?:the |these )?(\w+)(?: ([a-z]+))?)) are (#1\.\d)$"
+        r"^(who|which|howmany)(?: (\d))?(?: \?([a-z]+))?(?: us)? (?:#0\.(\d)|(T)|(F))(?: us)?$"
     )
-    .captures(question)
-    .filter(scoped)?;
-    let role = side(group(&caps, 3))?;
-    let caps = re!(
-        say!(),
-        r"a json array of (?:(#1\.\d)' names|their names|the names(?: of (#1\.\d))?)",
-        "(?:,? in alphabetical order|,? sorted alphabetically|,? alphabetically)$"
-    )
-    .captures(reply)?;
-    let named = caps.get(1).or(caps.get(2)).map(|m| side(m.as_str()));
-    if named.is_some_and(|other| other != Some(role)) {
+    .captures(&question)?;
+    let counted = caps
+        .get(2)
+        .is_none_or(|m| text::count(m.as_str()) == Some(n));
+    if !counted || !text::harmless(group(&caps, 3)) {
         return None;
     }
-    let mut chosen = pick(role);
+    let lying = match (caps.get(4), caps.get(5)) {
+        (Some(role), _) => text::digit(role.as_str()).filter(|k| *k < 2)? == 1,
+        (None, honest) => honest.is_none(),
+    };
+    let mut chosen: Vec<&str> = (0..n)
+        .filter(|who| (bits >> who & 1 == 0) == lying)
+        .filter_map(|who| doc.people.get(who).map(String::as_str))
+        .collect();
+    let asked_kind = if lying { "#0.1" } else { "#0.0" };
+    if group(&caps, 1) == "howmany" {
+        // The instruction may name the kind being counted once more.
+        let plain = reply.replace(&format!(" {asked_kind}"), "");
+        return text::digits_only(&plain).then(|| chosen.len().to_string());
+    }
+    // The names as an array in alphabetical order; a kind named in the
+    // instruction must be the kind asked about.
+    let (mut array, mut names, mut sorted) = (false, false, false);
+    for token in reply.split(' ') {
+        match token {
+            "arr" => array = true,
+            "names" => names = true,
+            "alpha" => sorted = true,
+            "order" | "," | "'s" | "us" | "who" | "that" | "all" => {}
+            _ if token == asked_kind => {}
+            "T" if !lying => {}
+            "F" if lying => {}
+            _ if token
+                .strip_prefix('?')
+                .is_some_and(|word| text::member(word, &nouns)) => {}
+            _ => return None,
+        }
+    }
+    let kind_named = reply
+        .split(' ')
+        .any(|t| ["#0.0", "#0.1", "T", "F"].contains(&t));
+    if !(array && sorted && (names || kind_named)) {
+        return None;
+    }
     chosen.sort_unstable();
     text::json_array(&chosen)
 }
 
 // One statement about kinds, said by `me` among `n` people.
+// The line without the noun both kinds share.
+fn unkinned(line: &str) -> String {
+    let kept: Vec<&str> = line.split(' ').filter(|token| *token != "kin").collect();
+    kept.join(" ")
+}
+
 fn kind_claim(said: &str, me: usize, n: usize) -> Option<Claim> {
+    // "Alike: both knights or both knaves" says "alike" twice over.
+    let twice = re!(
+        r" same (?::|,|-) both (?:T|#0\.0) or both (?:F|#0\.1)$",
+        r"| same (?::|,|-) both (?:F|#0\.1) or both (?:T|#0\.0)$"
+    )
+    .replace(said, " same");
+    let said = twice.as_ref();
     let person = |token: &str| match token {
-        "i" | "me" | "i am" | "mine" => Some(me),
+        "me" => Some(me),
         _ => token
             .strip_prefix('@')
             .and_then(text::digit)
             .filter(|p| *p < n),
     };
-    let honest = |token: &str| match token {
-        "0" => Some(true),
-        "1" => Some(false),
-        _ => None,
+    let people = |list: &str| -> Option<Vec<usize>> {
+        let all: Option<Vec<usize>> = list
+            .split(' ')
+            .filter(|t| !["&", ",", "nor", "or"].contains(t))
+            .map(person)
+            .collect();
+        all.filter(|list| text::distinct(list))
     };
-    if let Some(caps) = re!(r"^(@\d|i) (?:is|am) (not )?#0\.(\d)$").captures(said) {
-        let claim = Claim::Kind(person(group(&caps, 1))?, honest(group(&caps, 3))?);
+    let honest = |caps: &regex::Captures, role: usize, truth: usize| match caps.get(role) {
+        Some(role) => Some(role.as_str() == "0"),
+        None => Some(caps.get(truth)?.as_str() == "T"),
+    };
+    if let Some(caps) = re!(r"^(@\d|me)(?: 's stmt)? (not )?(?:#0\.([01])|(T|F))$").captures(said) {
+        let claim = Claim::Kind(person(group(&caps, 1))?, honest(&caps, 3, 4)?);
         return Some(claim.when(caps.get(2).is_some()));
     }
-    if let Some(caps) = re!(r"^(@\d) (?:(is lying|always lies|lies)|is telling the truth|always tells the truth|tells the truth)$").captures(said) {
-        return Some(Claim::Kind(person(group(&caps, 1))?, caps.get(2).is_none()));
-    }
-    if let Some(caps) = re!(r"^(@\d|i) and (@\d|i) are (not )?(both )?#1\.(\d)$").captures(said) {
-        let side = honest(group(&caps, 5))?;
-        let pair = [1, 2].map(|at| person(group(&caps, at)));
-        let [Some(a), Some(b)] = pair else {
+    if let Some(caps) = re!(
+        r"^(neither |both )?((?:@\d|me)(?: (?:, |& |, & |nor )(?:@\d|me))+) (not )?(both |all )?(?:#0\.([01])|(T|F))$"
+    )
+    .captures(said)
+    {
+        // "A and B are not knights" could deny both or just one of them.
+        if caps.get(3).is_some() && caps.get(4).is_none() {
             return None;
+        }
+        let side = honest(&caps, 5, 6)?;
+        let list = group(&caps, 2);
+        let each = |side: bool| -> Option<Vec<Claim>> {
+            Some(people(list)?.into_iter().map(|p| Claim::Kind(p, side)).collect())
         };
-        return Some(
-            Claim::All(vec![Claim::Kind(a, side), Claim::Kind(b, side)])
-                .when(caps.get(3).is_some()),
-        );
+        return match (group(&caps, 1), list.contains("nor"), caps.get(3)) {
+            ("neither ", true, None) if !list.contains('&') => Some(Claim::All(each(!side)?)),
+            ("" | "both ", false, negated) => Some(Claim::All(each(side)?).when(negated.is_some())),
+            _ => None,
+        };
     }
     let alike = |a: usize, b: usize, differ: bool| {
         let same = Claim::Any(vec![
@@ -275,61 +351,83 @@ fn kind_claim(said: &str, me: usize, n: usize) -> Option<Claim> {
         ]);
         (a != b).then(|| same.when(differ))
     };
-    if let Some(caps) = re!(
-        r"^(@\d|i) and (@\d|i) are (?:(not )?(?:of )?the same (?:kind|type|sort)(?: as each other)?",
-        "|(?:of )?(different) (?:kinds|types|sorts)(?: from each other)?)$"
-    )
-    .captures(said)
+    if let Some(caps) = re!(r"^(@\d|me) & (@\d|me) (not )?(?:both )?(same|diff)$")
+        .captures(said)
+        .or_else(|| re!(r"^(@\d|me) ()(not )?(same|diff) (@\d|me)$").captures(said))
     {
-        let differ = caps.get(3).is_some() || caps.get(4).is_some();
-        return alike(person(group(&caps, 1))?, person(group(&caps, 2))?, differ);
+        let (a, b) = match group(&caps, 2) {
+            "" => (group(&caps, 1), group(&caps, 5)),
+            b => (group(&caps, 1), b),
+        };
+        let differ = caps.get(3).is_some() != (group(&caps, 4) == "diff");
+        return alike(person(a)?, person(b)?, differ);
     }
-    if let Some(caps) = re!(
-        r"^(@\d|i) (?:is|am) (?:(not )?(?:of )?the same (?:kind|type|sort) as",
-        r"|(?:of )?a (different) (?:kind|type|sort) (?:from|than|to)) (@\d|me|i am)$"
-    )
-    .captures(said)
+    // "A and B are both knights or both knaves."
+    if let Some(caps) =
+        re!(r"^(@\d|me) & (@\d|me) (?:either )?both #0\.([01]) or both #0\.([01])$").captures(said)
     {
-        let differ = caps.get(2).is_some() || caps.get(3).is_some();
-        return alike(person(group(&caps, 1))?, person(group(&caps, 4))?, differ);
+        let two_kinds = group(&caps, 3) != group(&caps, 4);
+        return alike(person(group(&caps, 1))?, person(group(&caps, 2))?, false)
+            .filter(|_| two_kinds);
     }
     let everyone: Vec<usize> = (0..n).collect();
+    // "Among the five of us there are exactly two ..." names the group first.
+    let group_first = re!(r"^(\d us|us)(?: ,)? (=|>=|<=) (\d) (\S+)$").replace(said, "$2 $3 $1 $4");
+    // "There are exactly two ... among the five of us" names it last.
+    let group_last =
+        re!(r"^(=|>=|<=) (\d) (\S+) (\d us|us \d)$").replace(&group_first, "$1 $2 $4 $3");
+    let said = group_last.as_ref();
+    // "Exactly two of us five are ...", "at least one of A and B is ...".
     if let Some(caps) = re!(
-        r"^(exactly|only|at least|at most) (\w+) of (us(?: \w+)?|the \w+ of us|@\d(?:, @\d)*,? and @\d) (?:is|are) #[01]\.(\d)$"
+        r"^(=|>=|<=) (\d) (?:(\d) us|us(?: (\d))?|((?:@\d|me)(?: (?:, |& |, & )(?:@\d|me))+)) (?:#0\.([01])|(T|F))$"
     )
     .captures(said)
-    .or_else(|| re!(r"^there (?:is|are) (exactly|only|at least|at most) (\w+) ()#[01]\.(\d) among us$").captures(said))
+    .or_else(|| re!(r"^(=|>=|<=) (\d) ()()()#0\.([01])() us$").captures(said))
     {
+        let counts_honest = honest(&caps, 6, 7)?;
         let k = text::count(group(&caps, 2))?;
-        let whom = group(&caps, 3);
-        let among = if whom.is_empty() || whom.contains("us") {
-            // "of us five" must agree with the number of people.
-            let mut extra = whom.split(' ').filter(|w| !["", "us", "the", "of"].contains(w));
-            if extra.any(|word| text::count(word) != Some(n)) {
-                return None;
-            }
-            everyone
-        } else {
-            let list: Option<Vec<usize>> = text::split_list(whom).into_iter().map(person).collect();
-            list?
+        let stated = caps.get(3).or(caps.get(4)).filter(|m| !m.as_str().is_empty());
+        if stated.is_some_and(|m| text::count(m.as_str()) != Some(n)) {
+            return None;
+        }
+        let among = match group(&caps, 5) {
+            "" => everyone,
+            list => people(list)?,
         };
         let size = among.len();
-        if k > size || among.iter().enumerate().any(|(i, a)| among.iter().skip(i + 1).any(|b| a == b)) {
+        if k > size {
             return None;
         }
         // The count is of truthful people, so a count of liars is turned round.
         let (lo, hi) = match group(&caps, 1) {
-            "exactly" | "only" => (k, k),
-            "at least" => (k, size),
+            "=" => (k, k),
+            ">=" => (k, size),
             _ => (0, k),
         };
-        let (lo, hi) = if honest(group(&caps, 4))? { (lo, hi) } else { (size - hi, size - lo) };
+        let (lo, hi) = if counts_honest {
+            (lo, hi)
+        } else {
+            (size - hi, size - lo)
+        };
         return Some(Claim::Count(among, lo, hi));
     }
-    let caps = re!(r"^(?:(all|none|both) of us are|we are (all|both)) #1\.(\d)$").captures(said)?;
-    let side = honest(group(&caps, 3))?;
-    let word = caps.get(1).or(caps.get(2))?.as_str();
-    if word == "both" && n != 2 {
+    // "I am the only knight."
+    if let Some(caps) = re!(r"^me = #0\.([01])$").captures(said) {
+        let side = group(&caps, 1) == "0";
+        let wanted = if side { 1 } else { n - 1 };
+        return Some(Claim::All(vec![
+            Claim::Kind(me, side),
+            Claim::Count(everyone, wanted, wanted),
+        ]));
+    }
+    let caps = re!(r"^(?:(all|none|both)(?: (\d))?(?: us)?|us (all|both)) (?:#0\.([01])|(T|F))$")
+        .captures(said)?;
+    let side = honest(&caps, 4, 5)?;
+    let word = caps.get(1).or(caps.get(3))?.as_str();
+    let stated = caps
+        .get(2)
+        .is_none_or(|m| text::count(m.as_str()) == Some(n));
+    if (word == "both" && n != 2) || !stated {
         return None;
     }
     let wanted = if (word == "none") != side { n } else { 0 };

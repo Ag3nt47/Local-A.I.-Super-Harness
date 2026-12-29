@@ -14,8 +14,18 @@ macro_rules! re {
     }};
 }
 
+#[path = "figures/blend.rs"]
+mod blend;
 #[path = "figures/chain.rs"]
 mod chain;
+#[path = "figures/free.rs"]
+mod free;
+#[path = "figures/journey.rs"]
+mod journey;
+#[path = "figures/kinds.rs"]
+mod kinds;
+#[path = "figures/markup.rs"]
+mod markup;
 #[path = "figures/mixture.rs"]
 mod mixture;
 #[path = "figures/ratio.rs"]
@@ -24,8 +34,12 @@ mod ratio;
 mod search;
 #[path = "figures/sequence.rs"]
 mod sequence;
+#[path = "figures/shares.rs"]
+mod shares;
 #[path = "figures/system.rs"]
 mod system;
+#[path = "figures/terms.rs"]
+mod terms;
 #[path = "figures/trip.rs"]
 mod trip;
 
@@ -222,7 +236,21 @@ fn multiple(s: &str) -> Option<Q> {
 
 // Words that change the meaning of a clause. A free slot in a sentence form
 // (a subject, a trailing phrase) must not contain any of them.
-const STOP: [&str; 74] = [
+const STOP: &[&str] = &[
+    "again",
+    "also",
+    "later",
+    "earlier",
+    "initially",
+    "originally",
+    "previously",
+    "formerly",
+    "or",
+    "still",
+    "already",
+    "meanwhile",
+    "afterwards",
+    "one",
     "to",
     "will",
     "last",
@@ -303,7 +331,7 @@ const STOP: [&str; 74] = [
 fn free(slot: &str) -> bool {
     slot.split_whitespace().all(|w| {
         let w = w.trim_end_matches("'s");
-        !STOP.contains(&w) && count(w).is_none()
+        !STOP.contains(&w) && count(w).is_none() && !free::unsure(w)
     })
 }
 
@@ -431,32 +459,17 @@ const HYPOTHETICAL: [&str; 7] = [
     "hypothetical",
 ];
 
-pub(super) fn solve(task: &str) -> Option<String> {
-    if task.len() > 4096
-        || !task.is_ascii()
-        || !task.contains('?')
-        || !task.bytes().any(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    let cues = ["ow many", "ratio", " term", "%", "percent", " hour"];
-    if !cues.iter().any(|cue| task.contains(cue)) {
-        return None;
-    }
-    let text = task.split_whitespace().collect::<Vec<_>>().join(" ");
-    let lower = text.to_ascii_lowercase();
-    if HYPOTHETICAL.iter().any(|w| lower.contains(w)) {
-        return None;
-    }
+/// The answer of the readers that accept only complete sentence forms.
+fn exact(text: &str, lower: &str) -> Option<String> {
     // The last sentence is the reply form, the one before it the question.
-    let mut cut = sentences(&lower)?;
+    let mut cut = sentences(lower)?;
     let (last, _) = cut.pop()?;
     let (ask, mark) = cut.pop()?;
     if mark != b'?' || cut.is_empty() || cut.len() > 12 || cut.iter().any(|&(_, m)| m != b'.') {
         return None;
     }
     // Keys keep the capitals they were written with.
-    let tail = text.strip_suffix('.').unwrap_or(&text);
+    let tail = text.strip_suffix('.').unwrap_or(text);
     let written = tail.get(tail.len().checked_sub(last.len())?..)?;
     if !written.eq_ignore_ascii_case(last) {
         return None;
@@ -480,6 +493,73 @@ pub(super) fn solve(task: &str) -> Option<String> {
     tools
         .into_iter()
         .find_map(|(likely, tool)| likely.then(|| tool(&problem)).flatten())
+}
+
+/// The answer of the readers that work by role. Each demands its own whole
+/// structure; should two ever disagree, neither is trusted.
+fn loose(text: &str, lower: &str) -> Option<String> {
+    // These stories run to a few hundred bytes; a far longer text is not
+    // one of them, and striking parts from it one by one would be slow.
+    if text.len() > 1200 {
+        return None;
+    }
+    let problem = free::Loose::read(text)?;
+    let has = |word: &str| lower.contains(word);
+    let percent = has("%") || has("percent") || has("per cent");
+    let hourly = has(" hour") || has("mph") || has("km/h");
+    type Tool = fn(&free::Loose) -> Option<String>;
+    let tools: [(bool, Tool); 6] = [
+        (has("ratio"), shares::solve),
+        (hourly, journey::solve),
+        (has("how many") || has("number of"), kinds::solve),
+        (percent, markup::solve),
+        (percent, blend::solve),
+        (has(" term") || has("sequence"), terms::solve),
+    ];
+    let mut answers = tools
+        .into_iter()
+        .filter_map(|(likely, tool)| likely.then(|| tool(&problem)).flatten());
+    let first = answers.next()?;
+    answers.all(|other| other == first).then_some(first)
+}
+
+/// The answers of both readers, the exact one first.
+fn answers(task: &str) -> Option<(Option<String>, Option<String>)> {
+    if task.len() > 4096 || !task.bytes().any(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let cues = [
+        "ow many",
+        "number of",
+        "ratio",
+        " term",
+        "sequence",
+        "%",
+        "percent",
+        " hour",
+        "mph",
+        "km/h",
+    ];
+    if !cues.iter().any(|cue| task.contains(cue)) {
+        return None;
+    }
+    let text = free::plain(task);
+    if !text.is_ascii() {
+        return None;
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = text.to_ascii_lowercase();
+    if HYPOTHETICAL.iter().any(|w| lower.contains(w)) {
+        return None;
+    }
+    Some((exact(&text, &lower), loose(&text, &lower)))
+}
+
+pub(super) fn solve(task: &str) -> Option<String> {
+    match answers(task)? {
+        (Some(a), Some(b)) if a != b => None,
+        (a, b) => a.or(b),
+    }
 }
 
 #[cfg(test)]

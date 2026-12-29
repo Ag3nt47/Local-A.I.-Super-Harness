@@ -45,7 +45,7 @@ impl Search<'_> {
     /// `None` when the search is too large to finish.
     fn walk(&mut self, x: &mut Vec<i128>, depth: usize) -> Option<()> {
         self.steps += 1;
-        if self.steps > 60_000 {
+        if self.steps > 30_000 {
             return None;
         }
         let last = x.len().checked_sub(1)?;

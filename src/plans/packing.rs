@@ -1,6 +1,7 @@
 //! Choosing and packing whole items: fewest containers for a set of sizes,
 //! fewest coins for an amount, and the most valuable load under a limit.
-use super::{agree, count, denied, numbers, once, reply_form, same_noun, wants_digits, Sentence};
+use super::read::{eat_bare, instructs, reply, ruled, Piece, Reply, Taken};
+use super::{numbers, once, same_noun, Sentence};
 
 const MAX_PACKED: usize = 15;
 const MAX_AMOUNT: usize = 10_000;
@@ -8,72 +9,120 @@ const MAX_COINS: usize = 12;
 const MAX_GOODS: usize = 24;
 const MAX_LIMIT: usize = 2_000;
 
-fn last_word(phrase: &str) -> &str {
-    phrase.rsplit(' ').next().unwrap_or(phrase)
+/// Words that may stand in any instruction to reply with a JSON array.
+const ARRAY_WORDS: &[&str] = &[
+    "please", "reply", "respond", "answer", "give", "write", "output", "return", "provide",
+    "state", "list", "with", "in", "as", "only", "just", "the", "a", "an", "single", "your", "me",
+    "is", "should", "be", "must", "to", "and", "it", "that", "of", "json", "array", "nothing",
+    "else", "form", "sorted", "ordered", "arranged", "order", "them", "are", "which", "you",
+];
+
+/// Rule words of loading: what may not share a container, and what
+/// comes first.
+#[rustfmt::skip]
+const LOADING: &[&str] = &[
+    "alone", "separate", "separately", "apart", "fragile", "incompatible", "compatible", "mix",
+    "mixed", "paired", "reserved", "priority", "urgent", "stack", "stacked", "upright", "fee",
+    "spare", "toll", "exceeding", "exceed", "exceeds", "beyond", "overload", "overloading",
+    "overloaded", "over",
+];
+
+// "A file cannot be split between cards", "No parcel may be divided", "Each
+// parcel is either taken whole or left behind": every item stays whole.
+fn kept_whole(piece: &mut Piece) -> bool {
+    piece.eat_all(re!(
+        r"\b(?:no [a-z]+ (?:may|can|is to|should|must) be|(?:cannot|can't|can not|may not|must not|must never|is not to|are not to|should not|will not|is never to|are never to) be|(?:is|are) never) (?:split|divided|spread|shared|broken|cut|separated|chopped|distributed)(?: up| in two| in half| into pieces| into parts| apart)?(?: (?:between|across|over|among|amongst) (?:two |several |different |more than one |multiple )?[a-z]+)?\b|\b(?:must|has to|have to|should) (?:stay|remain|be kept|go|be loaded|fit|be stored|sit|travel)(?: entirely| wholly| completely)? (?:whole|intact|in one piece|(?:on|in|onto|into|aboard) (?:one|a single)(?: [a-z]+)?)(?: (?:on|in|onto|into|aboard) (?:one|a single|the same)(?: [a-z]+)?)?(?: or (?:is |it is |be )?(?:left behind|left out|left|not at all|not taken|stays behind|omitted))?\b|\b(?:either )?(?:taken |loaded |packed |carried |chosen |bought |included |goes |go )?(?:whole|entire|in full|complete|entirely|as a whole) or (?:is |it is |be )?(?:left behind|left out|left|not at all|not taken|stays behind|omitted)\b|\bat most once\b|\bonly once\b|\bonce at most\b|\bno more than once\b|\ball or nothing\b|\bin one piece\b|\bindivisible\b|\b(?:stays?|kept|remains?) (?:whole|intact)\b"
+    )) > 0
 }
 
-// "A file cannot be split between cards", "No parcel may be divided" and
-// "Each parcel is either taken whole or left behind": the noun kept whole.
-fn kept_whole(sentence: &str) -> Option<&str> {
-    let found = re!(
-        r"(?i)^(?:(?:an?|each|any|one) ([a-z]+) (?:cannot|can not|can't|may not|must not|must never) be (?:split|divided|spread)(?: up)?|no ([a-z]+) (?:may|can|is to) be (?:split|divided|spread)(?: up)?|([a-z]+) (?:cannot|can not|can't|may not|must not|must never) be (?:split|divided|spread)(?: up)?)(?: (?:between|across|over|among) (?:two |several |different |more than one )?[a-z]+)?$"
+/// A number with the word after it, such as "80 GB" or "15-kg".
+fn measure() -> &'static regex::Regex {
+    re!(
+        r"\b(?:(exactly|precisely|at most|at the most|up to|no more than|not more than|a maximum of|maximum of|as much as|a limit of|a capacity of|a total of|only|just|at least|at the least|a minimum of|minimum of|no less than|not less than|more than|less than|fewer than|over|under|above|below|about|around|roughly|nearly|almost|approximately) )?(\d{1,7})[ -]?([a-z]+)\b( exactly| precisely| at most| at the most)?"
     )
-    .captures(sentence)
-    .or_else(|| {
-        re!(
-            r"(?i)^each ([a-z]+) (?:(?:is|must be|can only be|may only be)(?: either)? taken (?:whole|entire|complete|in full) or (?:left behind|left|not at all|not taken)|(?:can|may) be (?:taken|chosen|packed|used|carried|picked) (?:at most once|only once|once at most|no more than once))$"
-        )
-        .captures(sentence)
-    })?;
-    let noun = [1, 2, 3].into_iter().find_map(|group| found.get(group))?;
-    Some(noun.as_str())
 }
 
-struct Load<'a> {
-    sizes: Vec<u64>,
-    items: &'a str,
-    containers: &'a str,
-    room: u64,
-}
-
-// "Ten video files of 47, 43 and 12 GB must be copied onto memory cards
-// that each hold exactly 80 GB", or the same with someone doing the packing.
-fn load(sentence: &str) -> Option<Load<'_>> {
-    let found = re!(
-        r"(?i)^(?:(?P<n>[a-z]+|\d+) )?(?P<items>(?:[a-z]+ ){0,2}[a-z]+) (?:of|with sizes of|of sizes|sized|weighing|measuring|lasting) (?P<sizes>(?:\d+(?:, and | and |, ))+\d+) (?P<u>[a-z]+)(?: each)? (?:must|need to|have to|are to|should|will) be (?:copied|stored|packed|loaded|put|placed|saved|fitted|written|shipped|moved|carried|recorded) (?:onto|on|into|in|to) (?P<bins>(?:[a-z]+ ){0,2}[a-z]+) that (?:each )?(?:hold|can hold|take|can take|carry|can carry|have room for)(?: each)?(?: exactly| at most| up to| no more than| a maximum of)? (?P<room>\d{1,7}) (?P<v>[a-z]+)(?: each)?$"
-    )
-    .captures(sentence)
-    .or_else(|| {
-        re!(
-            r"(?i)^(?:an? (?:[a-z]+ ){0,2}[a-z]+|we|you|i) (?:must|needs? to|has to|have to|wants? to|is to|are to) (?:pack|load|store|copy|put|fit|place|ship|record|save|move) (?:(?P<n>[a-z]+|\d+) )?(?P<items>(?:[a-z]+ ){0,2}[a-z]+) (?:of|with sizes of|of sizes|sized|weighing|measuring|lasting) (?P<sizes>(?:\d+(?:, and | and |, ))+\d+) (?P<u>[a-z]+)(?: each)? (?:onto|on|into|in|to) (?P<bins>(?:[a-z]+ ){0,2}[a-z]+) that (?:each )?(?:hold|can hold|take|can take|carry|can carry|have room for)(?: each)?(?: exactly| at most| up to| no more than| a maximum of)? (?P<room>\d{1,7}) (?P<v>[a-z]+)(?: each)?$"
-        )
-        .captures(sentence)
-    })?;
-    if denied(sentence) {
-        return None;
-    }
-    let sizes = numbers(found.name("sizes")?.as_str())?;
-    // A leading word that is not a count only describes the items.
-    let stated = found.name("n").and_then(|word| count(word.as_str()));
-    let same = same_noun(found.name("u")?.as_str(), found.name("v")?.as_str());
-    (same && stated.is_none_or(|stated| stated == sizes.len())).then_some(Load {
-        sizes,
-        items: found.name("items")?.as_str(),
-        containers: found.name("bins")?.as_str(),
-        room: found.name("room")?.as_str().parse().ok()?,
+/// Whether the words before a measure make it an upper limit or an exact
+/// amount, and not a lower limit or a rough figure.
+fn firm(cue: Option<&str>) -> bool {
+    #[rustfmt::skip]
+    const LOOSE: [&str; 18] = [
+        "at least", "at the least", "a minimum of", "minimum of", "no less than", "not less
+        than", "more than", "less than", "fewer than", "over", "under", "above", "below",
+        "about", "around", "roughly", "nearly", "almost",
+    ];
+    cue.is_none_or(|cue| {
+        let cue = cue.to_ascii_lowercase();
+        !LOOSE.contains(&cue.as_str()) && cue != "approximately"
     })
 }
 
-/// The container noun and, when given, the words naming what is held.
-fn fewest_containers(sentence: &str) -> Option<(&str, Option<&str>)> {
-    let found = re!(
-        r"(?i)^(?:what is the (?:smallest|least|minimum|fewest|lowest) number of ([a-z]+)|how many ([a-z]+)(?: at (?:the )?(?:least|minimum))?) (?:(?:that (?:can|will|could) hold|(?:that are |are )?(?:needed|required)(?: at (?:the )?(?:least|minimum))? (?:to hold|for|to store|to take)) (?:all )?(?:of )?(?:the )?((?:[a-z0-9]+ ){0,3}[a-z]+)|(?:that are |are )?(?:needed|required)(?: at (?:the )?(?:least|minimum))?)$"
-    )
-    .captures(sentence)?;
-    Some((
-        found.get(1).or(found.get(2))?.as_str(),
-        found.get(3).map(|held| held.as_str()),
-    ))
+/// The one measure in the question, outside any list, that carries
+/// `unit`, with the number of the sentence it stands in.
+fn single<'a>(pieces: &mut [Piece<'a>], unit: &str) -> Option<(Taken<'a>, usize)> {
+    let mut found = None;
+    for (at, piece) in pieces.iter_mut().enumerate() {
+        let same = |taken: &Taken| taken.get(3).is_some_and(|word| same_noun(word, unit));
+        for taken in piece.take_where(measure(), same) {
+            once(&mut found, (taken, at))?;
+        }
+    }
+    found
+}
+
+/// A list of plain numbers with its unit and the few words before it,
+/// which say what the numbers measure.
+struct Listed<'a> {
+    /// The sentence the list stands in.
+    home: usize,
+    numbers: Vec<u64>,
+    unit: &'a str,
+    of: Vec<String>,
+}
+
+/// "weights in kg: 4, 5 and 6": the unit named just before a list that
+/// carries none itself.
+fn unit_before(lead: &str) -> Option<&str> {
+    let mut words = lead
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|word| !word.is_empty())
+        .rev();
+    let unit = words.next()?;
+    (words.next()?.eq_ignore_ascii_case("in")).then_some(unit)
+}
+
+/// The one list of plain numbers in the question.
+fn number_list<'a>(pieces: &mut [Piece<'a>]) -> Option<Listed<'a>> {
+    let list = re!(r"\b((?:\d{1,6}(?:, and |, or | and | or |, ))+\d{1,6})(?:[ -]?([a-z]+)\b)?");
+    let mut found = None;
+    for (home, piece) in pieces.iter_mut().enumerate() {
+        let mut from = 0;
+        while let Some((taken, end)) = piece.take_from(list, from) {
+            from = end;
+            let listed = taken.get(1)?.replace(" or ", " and ");
+            // The few words before the list say what it measures; they
+            // stay standing for the later checks.
+            let start = end.checked_sub(taken.get(0)?.len())?;
+            let lead = piece.original(0..start);
+            let of: Vec<String> = lead
+                .split(|c: char| !c.is_ascii_alphabetic())
+                .filter(|word| !word.is_empty())
+                .rev()
+                .take(4)
+                .map(str::to_ascii_lowercase)
+                .collect();
+            once(
+                &mut found,
+                Listed {
+                    home,
+                    numbers: numbers(&listed)?,
+                    unit: taken.get(2).or_else(|| unit_before(lead))?,
+                    of,
+                },
+            )?;
+        }
+    }
+    found
 }
 
 /// Fewest containers by trying every subset of items: each set of items is
@@ -108,86 +157,100 @@ fn pack(sizes: &[u64], room: u64) -> Option<u64> {
 }
 
 pub(super) fn bins(sentences: &[Sentence]) -> Option<String> {
-    let (mut cargo, mut whole, mut ask, mut digits) = (None, None, None, None);
-    for sentence in sentences {
-        let text = sentence.text;
-        if sentence.question {
-            once(&mut ask, fewest_containers(text)?)?;
-        } else if wants_digits(text) {
-            once(&mut digits, ())?;
-        } else if let Some(noun) = kept_whole(text) {
-            once(&mut whole, noun)?;
-        } else {
-            once(&mut cargo, load(text)?)?;
+    let mut pieces = Piece::all(sentences, LOADING);
+    let Listed {
+        numbers: sizes,
+        unit,
+        of: items,
+        ..
+    } = number_list(&mut pieces)?;
+    let (room, home) = single(&mut pieces, unit)?;
+    if !firm(room.get(1)) {
+        return None;
+    }
+    let room: u64 = room.get(2)?.parse().ok()?;
+    // The limit belongs to something that holds or carries.
+    if !pieces.get(home)?.has(re!(
+        r"\b(?:holds?|takes?|carry|carries|fits?|fit|capacity|room|loads?|limit|stores?|contains?|bears?|accommodates?|space|maximum)\b"
+    )) {
+        return None;
+    }
+    let (mut whole, mut answer, mut container) = (false, None, None);
+    let mut counted: Vec<Vec<String>> = Vec::new();
+    for piece in pieces.iter_mut() {
+        if let Some(found) = reply(piece, &[]) {
+            once(&mut answer, found)?;
+            continue;
+        }
+        whole |= kept_whole(piece);
+        // What is asked for: the fewest containers.
+        let at_least = piece.eat_all(re!(r"\bat (?:the )?(?:very )?(?:least|minimum)\b")) > 0;
+        if let Some(found) = piece.take(re!(
+            r"\b(?:the )?(?:(?:smallest|least|minimum|fewest|lowest|minimal)(?: possible)? number of|fewest|minimum) ([a-z]+)\b"
+        )) {
+            once(&mut container, found.get(1)?.to_ascii_lowercase())?;
+        } else if let Some(found) = piece.take(re!(r"\bhow many ([a-z]+)\b")) {
+            // "How many boxes are needed" asks for no more than are needed.
+            if !at_least
+                && !piece.has(re!(
+                    r"\b(?:needed|required|necessary|need|needs)\b|\bmust be used\b|\bdoes it take\b"
+                ))
+            {
+                return None;
+            }
+            once(&mut container, found.get(1)?.to_ascii_lowercase())?;
+        }
+        piece.eat_all(re!(
+            r"\bat the same time\b|\bat once\b|\bwhat(?:'s| is| will be)\b"
+        ));
+        for (value, after) in piece.counts() {
+            if value != sizes.len() {
+                return None;
+            }
+            counted.push(after);
         }
     }
-    let (cargo, (containers, held)) = (cargo?, ask?);
-    digits?;
-    let item = last_word(cargo.items);
-    if whole.is_some_and(|whole| !same_noun(whole, item))
-        || !same_noun(containers, last_word(cargo.containers))
+    let container = container?;
+    // The containers asked about are the ones the items go into, and every
+    // stated count is a count of items.
+    let known = pieces.iter().any(|piece| {
+        !piece.question
+            && piece.words().iter().any(|(_, word)| {
+                same_noun(word, &container)
+                    || word.ends_with(container.as_str())
+                    || container
+                        .strip_suffix('s')
+                        .is_some_and(|one| word.ends_with(one))
+            })
+    });
+    let of_items = counted
+        .iter()
+        .chain([&items])
+        .all(|after| !after.iter().any(|noun| same_noun(noun, &container)));
+    const ALLOW: &[&str] = &[
+        "must", "each", "can", "may", "all", "only", "which", "every", "needed", "required",
+        "need", "that", "some",
+    ];
+    if !known
+        || !of_items
+        || same_noun(&container, unit)
+        || !matches!(answer, Some(Reply::Digits))
+        || pieces.iter().any(|piece| !piece.clean(ALLOW))
     {
         return None;
     }
-    if let Some(held) = held {
-        // "all ten files": the item noun, perhaps with the count and the
-        // describing words used before.
-        let mut words = held.rsplit(' ');
-        let known = |word: &str| {
-            count(word) == Some(cargo.sizes.len())
-                || cargo
-                    .items
-                    .split(' ')
-                    .any(|own| own.eq_ignore_ascii_case(word))
-        };
-        if !same_noun(words.next()?, item) || !words.all(known) {
-            return None;
-        }
-    }
-    let fewest = pack(&cargo.sizes, cargo.room)?;
-    if whole.is_none() {
+    let fewest = pack(&sizes, room)?;
+    if !whole {
         // Nothing says the items stay whole, so the answer must be the
         // same when they may be divided.
-        let sum = cargo
-            .sizes
+        let sum = sizes
             .iter()
             .try_fold(0u64, |sum, size| sum.checked_add(*size))?;
-        if sum.div_ceil(cargo.room) != fewest {
+        if sum.div_ceil(room) != fewest {
             return None;
         }
     }
     Some(fewest.to_string())
-}
-
-// "The kingdom of Vell mints only coins worth 1, 9, 12 and 25 grots."
-fn mint(sentence: &str) -> Option<(Vec<u64>, &str)> {
-    let found = re!(
-        r"(?i)^(?:(?:the )?(?:[a-z']+ ){0,4}?[a-z']+ (?:mints|issues|uses|makes|strikes|accepts)(?: only)? coins (?:worth|of|valued at|with values of|in denominations of)|(?:in (?:[a-z']+ ){0,3}?[a-z']+,? )?(?:the only coins|coins|the coins)(?: in use| available| in circulation)? (?:are worth|come(?: only)? in (?:values|denominations) of|have (?:values|denominations) of)) ((?:\d+(?:, and | and |, ))+\d+) ([a-z]+)(?: each)?$"
-    )
-    .captures(sentence)?;
-    (!denied(sentence)).then_some((numbers(found.get(1)?.as_str())?, found.get(2)?.as_str()))
-}
-
-struct Due<'a> {
-    amount: usize,
-    unit: &'a str,
-    exact: bool,
-}
-
-// "A toll of exactly 83 grots must be paid with the fewest coins possible,
-// and no change is given."
-fn due(sentence: &str) -> Option<Due<'_>> {
-    let found = re!(
-        r"(?i)^an? [a-z]+ of (exactly )?(\d{1,6}) ([a-z]+) (?:must|has to|is to|needs to|should) be paid( exactly)? (?:with|using|in) (?:the fewest(?: possible)? coins(?: possible)?|as few coins as possible|the smallest(?: possible)? number of coins)(,? (?:and|with|as|since|because) no change(?: is| can be| will be)? given)?$"
-    )
-    .captures(sentence)?;
-    Some(Due {
-        amount: found.get(2)?.as_str().parse().ok()?,
-        unit: found.get(3)?.as_str(),
-        exact: [1, 4, 5]
-            .into_iter()
-            .any(|group| found.get(group).is_some()),
-    })
 }
 
 /// The fewest coins that make the amount, and that choice when no other
@@ -243,152 +306,131 @@ fn change(values: &[u64], amount: usize) -> Option<(u32, Option<Vec<u64>>)> {
     (left == 0 && chosen.len() == coins as usize).then_some((coins, Some(chosen)))
 }
 
+/// "largest first", "from smallest to largest", "in descending order":
+/// whether the largest value comes first.
+fn largest_first(piece: &mut Piece) -> Option<bool> {
+    let down = piece.eat_all(re!(
+        r"\b(?:the )?(?:largest|highest|biggest|greatest) (?:value |coin |one )?first\b|\b(?:from |going from )?(?:the )?(?:largest|highest|biggest|greatest)(?: value| coin)? (?:down )?to (?:the )?(?:smallest|lowest|least)\b|\b(?:in )?(?:descending|decreasing|falling)(?: order)?(?: of value)?\b|\b(?:the )?(?:smallest|lowest|least) (?:value |coin |one )?last\b|\bhigh to low\b"
+    ));
+    let up = piece.eat_all(re!(
+        r"\b(?:the )?(?:smallest|lowest|least) (?:value |coin |one )?first\b|\b(?:from |going from )?(?:the )?(?:smallest|lowest|least)(?: value| coin)? (?:up )?to (?:the )?(?:largest|highest|biggest|greatest)\b|\b(?:in )?(?:ascending|increasing|rising)(?: order)?(?: of value)?\b|\b(?:the )?(?:largest|highest|biggest|greatest) (?:value |coin |one )?last\b|\blow to high\b"
+    ));
+    match (down, up) {
+        (1, 0) => Some(true),
+        (0, 1) => Some(false),
+        _ => None,
+    }
+}
+
+// "A JSON array of the coin values as numbers, largest first, repeating a
+// value once for each coin of that value": the order, when the sentence is
+// such an instruction and says that every coin gets its own entry.
+fn coin_array(piece: &mut Piece) -> Option<bool> {
+    if !instructs(piece) || !piece.has(re!(r"\bjson (?:array|list)\b")) {
+        return None;
+    }
+    let each = piece.eat_all(re!(
+        r"\b(?:once|one time|one entry|one item|one element|one number|an entry|an item) (?:for|per) (?:each |every )?(?:coin|one)(?: of that value| with that value| of that kind)?(?: used| handed over| paid| given)?\b|\b(?:per|for each|for every) coin(?: of that value)?(?: used| handed over| paid)?\b|\bas many times as (?:it is|that value is|the coin is|there are coins of that value)(?: used| handed over| paid)?\b|\beach time it is used\b|\bwith (?:repeats|repetition|repetitions|duplicates)\b"
+    ));
+    let coins = piece.eat_all(re!(
+        r"\b(?:the )?(?:coins?|coin values|values of the coins|denominations)(?: used| handed over| paid| chosen| given)?\b"
+    ));
+    let order = largest_first(piece)?;
+    eat_bare(piece);
+    #[rustfmt::skip]
+    const WORDS: &[&str] = &[
+        "numbers", "number", "integers", "values", "value", "repeating", "repeated", "repeat",
+        "listing", "listed", "including", "included", "include", "used", "so", "appears",
+        "each", "every", "written", "given", "for", "once",
+    ];
+    let read = each > 0 && coins > 0 && piece.within(&[ARRAY_WORDS, WORDS]);
+    read.then(|| {
+        piece.cross_all();
+        order
+    })
+}
+
 pub(super) fn coins(sentences: &[Sentence]) -> Option<String> {
-    let (mut minted, mut owed, mut which, mut digits, mut largest_first) =
-        (None, None, None, None, None);
-    let mut exact = false;
-    for sentence in sentences {
-        let text = sentence.text;
-        if sentence.question {
-            if let Some(found) = re!(
-                r"(?i)^(?:(which coins)|how many coins) (?:are|should be|must be|get|will be) (?:handed over|used|paid|given|needed)$"
-            )
-            .captures(text)
-            {
-                once(&mut which, found.get(1).is_some())?;
-                continue;
-            }
-            // The question itself may name the amount.
-            let found = re!(
-                r"(?i)^what is the (?:fewest|smallest|least|minimum|lowest) number of coins (?:needed |required |that are needed |it takes )?(?:to|that) (?:(make|make up|total|add up to)|pay|give) (exactly )?(\d{1,6}) ([a-z]+)( exactly)?(,? (?:with|and) no change(?: given)?| without change)?$"
-            )
-            .captures(text)?;
-            once(&mut which, false)?;
-            once(
-                &mut owed,
-                Due {
-                    amount: found.get(3)?.as_str().parse().ok()?,
-                    unit: found.get(4)?.as_str(),
-                    exact: [1, 2, 5, 6].into_iter().any(|group| found.get(group).is_some()),
-                },
-            )?;
-        } else if wants_digits(text) {
-            once(&mut digits, ())?;
-        } else if let Some(found) = re!(
-            r"(?i)^a json array of the coin values(?: as numbers)?,? (?:(largest|highest|biggest|greatest) first|in (descending|decreasing) order|(?:smallest|lowest|least) first|in (?:ascending|increasing) order),? (?:repeating a value once for each coin of that value|repeating each value once per coin|with one entry (?:for each|per) coin|with a value repeated once for each coin of that value)$"
-        )
-        .captures(reply_form(text).unwrap_or(text))
-        {
-            once(
-                &mut largest_first,
-                found.get(1).or(found.get(2)).is_some(),
-            )?;
-        } else if re!(r"(?i)^no change (?:is|can be|will be) given$").is_match(text) {
-            if exact {
-                return None;
-            }
-            exact = true;
-        } else if let Some(found) = due(text) {
-            once(&mut owed, found)?;
-        } else {
-            once(&mut minted, mint(text)?)?;
+    let mut pieces = Piece::all(sentences, &[]);
+    let mut order = None;
+    for piece in pieces.iter_mut() {
+        if let Some(found) = coin_array(piece) {
+            once(&mut order, found)?;
         }
     }
-    let ((values, unit), owed) = (minted?, owed?);
+    let Listed {
+        home,
+        numbers: values,
+        unit,
+        ..
+    } = number_list(&mut pieces)?;
+    // "coins of just four values: ...": a count beside the list is of it.
+    for (value, _) in pieces.get_mut(home)?.counts() {
+        if value != values.len() {
+            return None;
+        }
+    }
+    let (owed, _) = single(&mut pieces, unit)?;
+    let amount: usize = owed.get(2)?.parse().ok()?;
+    let near = |group: usize| {
+        owed.get(group).is_some_and(|word| {
+            ["exactly", "precisely"].contains(&word.trim().to_ascii_lowercase().as_str())
+        })
+    };
     // Without "exactly" or "no change" overpaying might be meant.
-    if !same_noun(unit, owed.unit) || !(owed.exact || exact) {
+    let mut exact = near(1) || near(4);
+    if owed.get(1).is_some() && !near(1) {
+        return None;
+    }
+    let (mut fewest, mut which, mut answer) = (0, None, None);
+    for piece in pieces.iter_mut() {
+        if let Some(found) = reply(piece, &["coins"]) {
+            once(&mut answer, found)?;
+            continue;
+        }
+        exact |= piece.eat_all(re!(
+            r"\bno change(?: is| can be| will be| may be)?(?: given| available| offered| returned| possible| due)?\b|\bwithout (?:any )?change\b|\bexact (?:amount|sum|money|fare|payment)\b|\bexactly\b|\bprecisely\b"
+        )) > 0;
+        fewest += piece.eat_all(re!(
+            r"\b(?:the )?(?:fewest|smallest|least|minimum|lowest|minimal)(?: possible)?(?: number of)? coins(?: possible)?\b|\bas few coins as (?:possible|can be|you can|one can)\b|\bas few as possible\b"
+        ));
+        piece.eat_all(re!(
+            r"\bany number of (?:each|every|any)(?: coin| kind| type| value| denomination)?\b|\bas many (?:coins )?(?:of (?:each|any) (?:kind|value|type|coin) )?as (?:needed|you like|required|necessary|wanted)\b|\bunlimited (?:supply|numbers?|quantities)\b"
+        ));
+        // What is asked for: the coins themselves or how many there are.
+        let named = piece.eat(re!(
+            r"\b(?:which|what) (?:coins|(?:set|combination|selection|collection) of coins)\b"
+        )) || piece.eat(re!(
+            r"^(?:list|name|give|state|identify|find|show) (?:the|those) coins(?: used| needed| paid| handed over)?$"
+        ));
+        let numbered = !named
+            && (piece.eat(re!(r"\bhow many coins\b"))
+                || (piece.question && piece.eat(re!(r"\bwhat(?:'s| is| will be)\b"))));
+        if named || numbered {
+            once(&mut which, named)?;
+        }
+    }
+    const ALLOW: &[&str] = &[
+        "only", "must", "can", "may", "all", "each", "needed", "required", "should",
+    ];
+    if !exact || fewest != 1 || pieces.iter().any(|piece| !piece.clean(ALLOW)) {
         return None;
     }
     let mut sorted = values;
     sorted.sort_unstable();
-    let (fewest, chosen) = change(&sorted, owed.amount)?;
-    if !which? {
-        return (digits.is_some() && largest_first.is_none()).then(|| fewest.to_string());
-    }
-    if digits.is_some() {
-        return None;
-    }
-    let mut chosen = chosen?;
-    chosen.sort_unstable();
-    if largest_first? {
-        chosen.reverse();
-    }
-    serde_json::to_string(&chosen).ok()
-}
-
-struct Good<'a> {
-    name: &'a str,
-    weight: usize,
-    /// The unit written after the weight.
-    unit: &'a str,
-    worth: u64,
-}
-
-// "Seven parcels are waiting: stove, 4 kg, worth 19 credits; tent, 7 kg,
-// worth 31; ..." or "...: tent (4 kg, value 12), stove (3 kg, value 9)".
-// Returns the item noun and the goods.
-fn stock<'a>(sentence: &'a str) -> Option<(&'a str, Vec<Good<'a>>)> {
-    let found = re!(
-        r"(?i)^(?:(?P<n>[a-z]+|\d+) (?P<a>[a-z]+) are (?:waiting|available|on offer|ready|on hand|on the shelf|in the queue)(?: to be [a-z]+| for [a-z]+)?|the (?:available |possible |waiting )?(?P<b>[a-z]+)(?: available| on offer)? are): (?P<list>.+)$"
-    )
-    .captures(sentence)?;
-    let list = found.name("list")?.as_str();
-    let mut goods = Vec::new();
-    let mut worths = Vec::new();
-    let mut add = |item: regex::Captures<'a>| {
-        goods.push(Good {
-            name: item.get(1)?.as_str(),
-            weight: item.get(2)?.as_str().parse().ok()?,
-            unit: item.get(3)?.as_str(),
-            worth: item.get(4)?.as_str().parse().ok()?,
-        });
-        worths.push(item.get(5).map(|unit| unit.as_str()));
-        Some(())
-    };
-    if list.contains(';') {
-        for entry in list.split(';') {
-            let entry = entry.trim();
-            let entry = entry.strip_prefix("and ").unwrap_or(entry);
-            let item = re!(
-                r"(?i)^(?:an? |the )?([a-z][a-z0-9' -]*?),? \(?(\d{1,6}) ?([a-z]+)\)?,? (?:and )?(?:worth|valued at|value) (\d{1,6})(?: ([a-z]+))?$"
-            )
-            .captures(entry)
-            .or_else(|| {
-                re!(
-                    r"(?i)^(?:an? |the )?([a-z][a-z0-9' -]*?) \((\d{1,6}) ?([a-z]+), (?:worth|value|valued at) (\d{1,6})(?: ([a-z]+))?\)$"
-                )
-                .captures(entry)
-            })?;
-            add(item)?;
-        }
-    } else {
-        // Without semicolons only bracketed entries can be told apart,
-        // and they must follow one another without gaps.
-        let mut end = 0;
-        for item in re!(
-            r"(?i)(?:^|, (?:and )?| and )(?:an? |the )?([a-z][a-z0-9' -]*?) \((\d{1,6}) ?([a-z]+), (?:worth|value|valued at) (\d{1,6})(?: ([a-z]+))?\)"
-        )
-        .captures_iter(list)
-        {
-            let all = item.get(0)?;
-            if all.start() != end {
-                return None;
+    let (fewest, chosen) = change(&sorted, amount)?;
+    match (which?, answer, order) {
+        (false, Some(Reply::Digits), None) => Some(fewest.to_string()),
+        (true, None, Some(largest_first)) => {
+            let mut chosen = chosen?;
+            chosen.sort_unstable();
+            if largest_first {
+                chosen.reverse();
             }
-            end = all.end();
-            add(item)?;
+            serde_json::to_string(&chosen).ok()
         }
-        if end != list.len() {
-            return None;
-        }
+        _ => None,
     }
-    let stated = found.name("n").map(|word| count(word.as_str()));
-    if stated.is_some_and(|stated| stated != Some(goods.len()))
-        || goods.len() > MAX_GOODS
-        || !agree(&worths)
-    {
-        return None;
-    }
-    Some((found.name("a").or(found.name("b"))?.as_str(), goods))
 }
 
 /// The greatest total worth within the limit, and the goods that reach it
@@ -445,68 +487,228 @@ fn fill(goods: &[Good], limit: usize) -> Option<(u64, Option<Vec<usize>>)> {
     (weight == 0).then_some((best, Some(chosen)))
 }
 
-pub(super) fn knapsack(sentences: &[Sentence]) -> Option<String> {
-    let (mut limit, mut shelf, mut whole, mut ask, mut digits, mut listed) =
-        (None, None, None, None, None, None);
-    for sentence in sentences {
-        let text = sentence.text;
-        if sentence.question {
-            let found = re!(
-                r"(?i)^(?:which (?:set|selection|choice|combination|group|collection|subset) of ([a-z]+) has|which ([a-z]+) (?:should be|must be|are) (?:taken|chosen|carried|loaded|picked) (?:to get|for|to reach|to achieve)|(what is)) the (?:greatest|highest|largest|maximum|most|biggest) total (?:worth|value)(?: that can be (?:taken|carried|lifted|loaded|packed)| (?:it|he|she|they|you|the [a-z ]+?) can (?:take|carry|lift|pack))?(?: without (?:exceeding|going over|breaking|passing) (?:the|that|its) (?:[a-z]+ )?limit)?$"
-            )
-            .captures(text)?;
-            once(&mut ask, found.get(1).or(found.get(2)).map(|noun| noun.as_str()))?;
-        } else if wants_digits(text) {
-            once(&mut digits, ())?;
-        } else if let Some(found) = re!(
-            r"(?i)^a json array of the (?:(?:chosen |selected |taken )?(?:([a-z]+) )?names?|names of the (?:chosen |selected |taken )?([a-z]+)),? (?:in alphabetical order|sorted alphabetically|alphabetically)$"
-        )
-        .captures(reply_form(text).unwrap_or(text))
-        {
-            once(&mut listed, found.get(1).or(found.get(2)).map(|noun| noun.as_str()))?;
-        } else if let Some(noun) = kept_whole(text) {
-            once(&mut whole, noun)?;
-        } else if let Some(found) = re!(
-            r"(?i)^(?:(?:an?|the) (?:[a-z]+ ){0,2}[a-z]+ can (?:lift|carry|hold|take|haul|bear)(?: at most| up to| no more than| a maximum of)?|the (?:weight |load |size |volume |carrying )?limit is) (\d{1,6}) ?([a-z]+)(?: in total| at a time| at once)?$"
-        )
-        .captures(text)
-        {
-            if denied(text) {
+struct Good {
+    name: String,
+    weight: usize,
+    worth: u64,
+}
+
+// The goods after the colon: "stove, 4 kg, worth 19 credits; tent, 7 kg,
+// worth 31" or "tent (4 kg, value 12), stove (3 kg, value 9)". An entry
+// has a name and two numbers, and the weight is the number that carries
+// the unit of the limit.
+fn stock(list: &str, unit: &str) -> Option<Vec<Good>> {
+    const FILL: [&str; 24] = [
+        "a", "an", "the", "and", "worth", "value", "valued", "at", "weighs", "weighing", "weight",
+        "of", "is", "with", "selling", "for", "which", "that", "it", "its", "has", "mass",
+        "weighing", "but",
+    ];
+    // Entries end at semicolons; without them, at the comma or "and"
+    // after the second number.
+    let mut groups: Vec<String> = Vec::new();
+    for hard in list.split(';') {
+        let mut group = String::new();
+        for soft in hard.split(", ").flat_map(|part| part.split(" and ")) {
+            let numbers = |text: &str| re!(r"\b\d+\b").find_iter(text).count();
+            if numbers(&group) >= 2 && !group.is_empty() {
+                groups.push(std::mem::take(&mut group));
+            }
+            group.push(' ');
+            group.push_str(soft);
+            if numbers(&group) > 2 {
                 return None;
             }
-            let size: usize = found.get(1)?.as_str().parse().ok()?;
-            once(&mut limit, (size, found.get(2)?.as_str()))?;
-        } else {
-            once(&mut shelf, stock(text)?)?;
+        }
+        groups.push(group);
+    }
+    let mut goods: Vec<Good> = Vec::new();
+    let mut worth_units: Vec<String> = Vec::new();
+    for group in groups {
+        let measures: Vec<(u64, Option<&str>)> = re!(r"\b(\d{1,6})\b[ -]?([a-z]+)?")
+            .captures_iter(&group)
+            .filter_map(|found| {
+                Some((
+                    found.get(1)?.as_str().parse().ok()?,
+                    found.get(2).map(|word| word.as_str()),
+                ))
+            })
+            .collect();
+        let [first, second] = measures.as_slice() else {
+            return None;
+        };
+        let weighs = |measure: &(u64, Option<&str>)| {
+            measure
+                .1
+                .is_some_and(|word| same_noun(&word.to_ascii_lowercase(), unit))
+        };
+        let (weight, worth) = match (weighs(first), weighs(second)) {
+            (true, false) => (first, second),
+            (false, true) => (second, first),
+            _ => return None,
+        };
+        let worth_unit = worth
+            .1
+            .map(str::to_ascii_lowercase)
+            .filter(|word| !FILL.contains(&word.as_str()));
+        // What is left besides numbers, units and filler is the name.
+        let mut name: Vec<&str> = Vec::new();
+        let mut closed = false;
+        for word in group.split(|c: char| !c.is_ascii_alphanumeric() && c != '\'') {
+            let low = word.to_ascii_lowercase();
+            let other = low.is_empty()
+                || low.bytes().all(|b| b.is_ascii_digit())
+                || FILL.contains(&low.as_str())
+                || same_noun(&low, unit)
+                || worth_unit.as_deref() == Some(low.as_str());
+            match (other, name.is_empty()) {
+                (true, false) => closed = true,
+                (true, true) => {}
+                (false, _) if closed || ruled(&low) || name.len() >= 3 => return None,
+                (false, _) => name.push(word),
+            }
+        }
+        if name.is_empty() || goods.len() >= MAX_GOODS {
+            return None;
+        }
+        worth_units.extend(worth_unit);
+        goods.push(Good {
+            name: name.join(" "),
+            weight: usize::try_from(weight.0).ok()?,
+            worth: worth.0,
+        });
+    }
+    let alike = worth_units
+        .iter()
+        .all(|other| worth_units.first() == Some(other));
+    alike.then_some(goods)
+}
+
+pub(super) fn knapsack(sentences: &[Sentence]) -> Option<String> {
+    let mut pieces = Piece::all(sentences, LOADING);
+    // The goods stand after a colon; the limit is the one measure elsewhere.
+    let home = pieces.iter().position(|piece| {
+        piece
+            .low()
+            .split_once(": ")
+            .is_some_and(|(_, list)| re!(r"\d+[^\d]+\d+[^\d]+\d+[^\d]+\d+").is_match(list))
+    })?;
+    let mut limit = None;
+    for (at, piece) in pieces.iter_mut().enumerate() {
+        if at != home {
+            for taken in piece.take_where(measure(), |_| true) {
+                once(&mut limit, taken)?;
+            }
         }
     }
-    let ((limit, unit), (noun, goods), whole) = (limit?, shelf?, whole?);
-    let named_once = goods.iter().enumerate().all(|(at, good)| {
-        goods
+    let limit = limit?;
+    let unit = limit.get(3)?.to_ascii_lowercase();
+    let capped = firm(limit.get(1))
+        && limit.get(1).is_none_or(|cue| {
+            let cue = cue.to_ascii_lowercase();
+            !cue.starts_with("exactly") && !cue.starts_with("precisely")
+        });
+    let room: usize = limit.get(2)?.parse().ok()?;
+    let piece = pieces.get_mut(home)?;
+    let start = piece.low().find(": ")? + 2;
+    let end = piece.low().len();
+    let goods = stock(piece.original(start..end), &unit)?;
+    piece.cross(start..end);
+    let names: Vec<String> = goods.iter().map(|good| good.name.clone()).collect();
+    let (mut whole, mut answer, mut listed) = (false, None, false);
+    let (mut best, mut which, mut heads) = (0, None, 0);
+    let mut nouns: Vec<String> = Vec::new();
+    for pass in [false, true] {
+        for piece in pieces.iter_mut() {
+            if instructs(piece) != pass {
+                continue;
+            }
+            if pass {
+                // A JSON array of the chosen names in alphabetical order.
+                if piece.has(re!(r"\bjson (?:array|list)\b"))
+                    && piece.has(re!(r"\bnames?\b"))
+                    && piece.eat(re!(
+                        r"\b(?:in |into |by )?alphabetical(?:ly)?(?: order)?\b|\bsorted alphabetically\b|\balphabetically\b"
+                    ))
+                {
+                    eat_bare(piece);
+                    const WORDS: &[&str] = &[
+                        "names", "name", "chosen", "selected", "taken", "picked", "loaded",
+                        "their", "strings", "items", "ones", "carried", "packed", "included",
+                    ];
+                    let own: Vec<&str> = nouns.iter().map(String::as_str).collect();
+                    if listed || !piece.within(&[ARRAY_WORDS, WORDS, &own]) {
+                        return None;
+                    }
+                    listed = true;
+                    piece.cross_all();
+                } else if let Some(found) = reply(piece, &[]) {
+                    once(&mut answer, found)?;
+                }
+                continue;
+            }
+            whole |= kept_whole(piece);
+            // What is asked for: the selection worth the most.
+            best += piece.eat_all(re!(
+                r"\b(?:the )?(?:greatest|highest|largest|maximum|most|biggest|best)(?: possible)?(?: total| combined| overall)? (?:worth|value)\b|\b(?:is |are |be )?worth (?:the )?most(?: in total| overall| altogether)?\b|\b(?:the )?most valuable\b|\bmaximi[sz]es? (?:the )?(?:total )?(?:worth|value)\b"
+            ));
+            if let Some(found) = piece.take(re!(
+                r"\bwhich (?:(?:set|selection|choice|combination|group|collection|subset|bundle|mix) of )?([a-z]+)\b"
+            )) {
+                let noun = found.get(1)?.to_ascii_lowercase();
+                nouns.push(noun.clone());
+                nouns.push(noun.trim_end_matches('s').to_string());
+                once(&mut which, true)?;
+            }
+            heads += piece.eat_all(re!(r"\bwhat(?:'s| is| will be)\b|\bhow much\b"));
+            piece.eat_all(re!(
+                r"\b(?:without|while not|and not|not) (?:the [a-z]+ |it |its weight )?(?:exceeding|going over|breaking|passing|overloading|going beyond|being over)\b|\b(?:while |and |yet )?(?:staying|keeping|remaining|fitting|stays|keeps|fits|stay|keep|fit) (?:within|under|inside)\b|\b(?:the|that|its|this|[a-z]+'s) (?:weight |load |carrying |size )?(?:limit|capacity|allowance|maximum)\b|\bin total\b|\btotal\b"
+            ));
+            for (value, after) in piece.counts() {
+                if value != goods.len() {
+                    return None;
+                }
+                nouns.extend(after.into_iter().take(1));
+            }
+        }
+    }
+    const ALLOW: &[&str] = &[
+        "can", "must", "each", "every", "all", "only", "may", "either", "that", "which", "should",
+    ];
+    let named_once = names.iter().enumerate().all(|(at, name)| {
+        names
             .iter()
             .skip(at + 1)
-            .all(|other| !other.name.eq_ignore_ascii_case(good.name))
+            .all(|other| !other.eq_ignore_ascii_case(name))
     });
-    // Every weight carries the unit of the limit.
-    let weighed_alike = goods.iter().all(|good| same_noun(good.unit, unit));
-    if !weighed_alike || !same_noun(whole, noun) || !named_once {
+    let quoted = pieces.iter().any(|piece| {
+        piece
+            .words()
+            .iter()
+            .any(|(_, word)| names.iter().any(|name| name.eq_ignore_ascii_case(word)))
+    });
+    if !capped
+        || !whole
+        || best != 1
+        || !named_once
+        || quoted
+        || pieces.iter().any(|piece| !piece.clean(ALLOW))
+    {
         return None;
     }
-    let (best, chosen) = fill(&goods, limit)?;
-    let Some(asked) = ask? else {
-        return (digits.is_some() && listed.is_none()).then(|| best.to_string());
-    };
-    let listed = listed?;
-    if digits.is_some() || !same_noun(asked, noun) || listed.is_some_and(|l| !same_noun(l, noun)) {
-        return None;
+    let (most, chosen) = fill(&goods, room)?;
+    match (which, answer, listed) {
+        (None, Some(Reply::Digits), false) if heads == 1 => Some(most.to_string()),
+        (Some(true), None, true) if heads == 0 => {
+            let mut chosen: Vec<&str> = chosen?
+                .into_iter()
+                .filter_map(|at| goods.get(at).map(|good| good.name.as_str()))
+                .collect();
+            if chosen.is_empty() {
+                return None;
+            }
+            chosen.sort_by_key(|name| name.to_ascii_lowercase());
+            serde_json::to_string(&chosen).ok()
+        }
+        _ => None,
     }
-    let mut chosen: Vec<&str> = chosen?
-        .into_iter()
-        .filter_map(|at| goods.get(at).map(|good| good.name))
-        .collect();
-    if chosen.is_empty() {
-        return None;
-    }
-    chosen.sort_by_key(|name| name.to_ascii_lowercase());
-    serde_json::to_string(&chosen).ok()
 }

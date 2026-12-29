@@ -1,255 +1,478 @@
 //! Two vehicles on one line between two places, with timed halts on the way.
 
-use super::common::{clock, form, hhmm, plain, quantity, span, Form, Q};
+use super::common::{hhmm, Form, Q};
+use super::motion::{passing, Path, Train};
+use super::read::{
+    grounded, named, names, scan, timed, Found, Item, Kind, Line, Problem, Val, EVERYDAY,
+};
 
-struct Train {
-    name: String,
-    from: usize,
-    leaves: i128,
-    /// Distance covered per minute.
-    speed: Q,
-    /// Distance from its own start, minutes stopped, new speed if one is given.
-    halts: Vec<(Q, Q, Option<Q>)>,
+/// Roles: `L` sets out, `H` halts, `z` never stops, `s` the same speed,
+/// `m` meet, `a` arrive.
+const ROLES: &[(&str, char)] = &[
+    ("leaves", 'L'),
+    ("leave", 'L'),
+    ("departs", 'L'),
+    ("depart", 'L'),
+    ("sets out", 'L'),
+    ("sets off", 'L'),
+    ("set out", 'L'),
+    ("set off", 'L'),
+    ("pulls out", 'L'),
+    ("starts out", 'L'),
+    ("starts", 'L'),
+    ("heads out", 'L'),
+    ("heads off", 'L'),
+    ("moves off", 'L'),
+    ("is dispatched", 'L'),
+    ("halts", 'H'),
+    ("halt", 'H'),
+    ("stops", 'H'),
+    ("stop", 'H'),
+    ("waits", 'H'),
+    ("wait", 'H'),
+    ("pauses", 'H'),
+    ("pause", 'H'),
+    ("is held", 'H'),
+    ("held", 'H'),
+    ("rests", 'H'),
+    ("stands", 'H'),
+    ("stationary", 'H'),
+    ("without stopping", 'z'),
+    ("without a stop", 'z'),
+    ("without any stops", 'z'),
+    ("without any stop", 'z'),
+    ("with no stops", 'z'),
+    ("with no stop", 'z'),
+    ("with no halts", 'z'),
+    ("without halting", 'z'),
+    ("without a halt", 'z'),
+    ("non-stop", 'z'),
+    ("nonstop", 'z'),
+    ("does not stop", 'z'),
+    ("never stops", 'z'),
+    ("makes no stops", 'z'),
+    ("no stops", 'z'),
+    ("the same speed", 's'),
+    ("same speed", 's'),
+    ("its original speed", 's'),
+    ("its previous speed", 's'),
+    ("its earlier speed", 's'),
+    ("its former speed", 's'),
+    ("the speed it had before", 's'),
+    ("pass", 'm'),
+    ("passes", 'm'),
+    ("meet", 'm'),
+    ("meets", 'm'),
+    ("cross", 'm'),
+    ("crosses", 'm'),
+    ("reach", 'a'),
+    ("reaches", 'a'),
+    ("arrive", 'a'),
+    ("arrives", 'a'),
+    ("get to", 'a'),
+    ("gets to", 'a'),
+    ("pull into", 'a'),
+    ("pulls into", 'a'),
+    ("get into", 'a'),
+    ("gets into", 'a'),
+    ("one track for each direction", ' '),
+    ("a separate track for each direction", ' '),
+    ("a track for each direction", ' '),
+    ("separate tracks", ' '),
+    ("its own track", ' '),
+    ("two tracks", ' '),
+    ("each other", ' '),
+    ("one another", ' '),
+    ("the two", ' '),
+    ("apart", ' '),
+    ("and then", ' '),
+    ("then", ' '),
+];
+
+const VOUCHED: &[&str] = &["after", "before", "double-track", "twin-track"];
+const TRACKS: &[&str] = &["track", "tracks", "double-track", "twin-track"];
+/// Words that would make the line more than two free-running vehicles.
+const UNSOUND: &[&str] = &[
+    "single",
+    "single-track",
+    "slows",
+    "speeds",
+    "accelerates",
+    "returns",
+    "back",
+];
+
+struct Rail {
+    places: Vec<Vec<String>>,
+    /// The words that name each vehicle, in the order they set out.
+    titles: Vec<Vec<String>>,
+    trains: Vec<Train>,
+    length: Option<Q>,
+    metric: Option<bool>,
 }
 
-/// Where a vehicle is from each moment its speed changes, and when it arrives.
-struct Path {
-    steps: Vec<(Q, Q, Q)>,
-    arrives: Q,
+/// The words between an article and the verb of setting out: "a freight train leaves".
+fn title(line: &Line) -> Option<Vec<String>> {
+    let verb = (0..line.toks.len()).find(|i| {
+        ROLES
+            .iter()
+            .any(|(words, kind)| *kind == 'L' && words.split(' ').next() == Some(line.text(*i)))
+    })?;
+    let mut words = Vec::new();
+    for i in (0..verb).rev() {
+        let tok = line.toks.get(i)?;
+        let text = tok.text.as_str();
+        if !tok.word()
+            || tok.stop
+            || EVERYDAY.contains(&text)
+            || matches!(text, "another" | "second")
+        {
+            break;
+        }
+        words.insert(0, text.to_string());
+    }
+    let plain = !words.iter().any(|w| super::read::risky(w));
+    (words.len() <= 3 && plain).then_some(words)
 }
 
-impl Path {
-    fn of(train: &Train, length: Q) -> Option<Path> {
-        let mut halts = train.halts.clone();
-        halts.sort();
-        let (mut at, mut covered, mut speed) = (Q::int(train.leaves)?, Q::ZERO, train.speed);
-        let mut steps = vec![(at, covered, speed)];
-        for (mark, pause, onward) in halts {
-            if mark <= covered || mark >= length {
+impl Rail {
+    fn vehicle(&self, line: &Line, at: usize) -> Found {
+        let (index, name) = self
+            .titles
+            .iter()
+            .enumerate()
+            .find(|(_, name)| name.first().is_some_and(|w| w == line.text(at)))?;
+        let mut len = 1;
+        while name.get(len).is_some_and(|w| w == line.text(at + len)) {
+            len += 1;
+        }
+        if len == name.len()
+            && name.last().is_some_and(|w| w != "train")
+            && line.text(at + len) == "train"
+        {
+            len += 1;
+        }
+        Some(('N', len, Val::N(i128::try_from(index).ok()?)))
+    }
+
+    fn scan(&self, line: &Line) -> super::read::Scan {
+        scan(line, ROLES, |at| {
+            if let Some((index, len)) = named(line, at, &self.places) {
+                return Some(('P', len, Val::N(i128::try_from(index).ok()?)));
+            }
+            if line.text(at) == "it" {
+                return Some(('I', 1, Val::None));
+            }
+            // "One track in each direction" counts tracks, and means two.
+            let tracks = matches!(line.toks.get(at).map(|t| &t.kind), Some(Kind::Num(_)))
+                && matches!(line.text(at + 1), "track" | "tracks" | "line" | "lines")
+                && matches!(line.text(at + 2), "in" | "for" | "per" | "each");
+            if tracks {
+                return Some((' ', 1, Val::None));
+            }
+            self.vehicle(line, at).or_else(|| timed(line, at))
+        })
+    }
+
+    /// Checks that a distance or speed is in the units used so far.
+    fn unit(&mut self, line: &Line, item: &Item) -> Option<Q> {
+        let metric = match line.toks.get(item.at).map(|t| &t.kind)? {
+            Kind::Dist(_, metric) | Kind::Speed(_, metric) => *metric,
+            _ => return None,
+        };
+        if *self.metric.get_or_insert(metric) != metric {
+            return None;
+        }
+        item.q().filter(|q| q.positive())
+    }
+
+    /// A stop on the way: how long, where, and the speed afterwards.
+    fn halt(&mut self, line: &Line, items: &[Item], who: usize) -> Option<()> {
+        let kinds: String = items
+            .iter()
+            .filter(|m| !"HNI".contains(m.kind))
+            .map(|m| m.kind)
+            .collect();
+        let halted = items.iter().any(|m| m.kind == 'H');
+        if !halted || !re!(r"^(?:dkP?|kP?d)[vs]?$").is_match(&kinds) {
+            return None;
+        }
+        let pick = |kind: char| items.iter().position(|m| m.kind == kind);
+        let pause = items.get(pick('d')?)?.q().filter(|q| q.positive())?;
+        let at = pick('k')?;
+        let mark = self.unit(line, items.get(at)?)?;
+        let from = self.trains.get(who)?.from;
+        let near = match items.get(at + 1).filter(|m| m.kind == 'P') {
+            Some(place) => {
+                // "90 km from Alder", "30 km short of Dunsfold".
+                let between: Vec<&str> = (items.get(at)?.at + 1..place.at)
+                    .map(|i| line.text(i))
+                    .collect();
+                let tied = matches!(
+                    between.as_slice(),
+                    ["from"]
+                        | ["out", "of"]
+                        | ["short", "of"]
+                        | ["before"]
+                        | ["beyond"]
+                        | ["past"]
+                        | ["outside"]
+                );
+                tied.then_some(())?;
+                place.index()?
+            }
+            None => {
+                // "After 135 km" is measured from where the vehicle set out,
+                // "20 km short of its destination" from the far end.
+                let token = items.get(at)?.at;
+                let far = line.has_any(&["destination", "short", "remaining", "terminus"]);
+                let covered = [
+                    "covering",
+                    "covered",
+                    "travelling",
+                    "travelled",
+                    "traveling",
+                    "traveled",
+                ];
+                let own = line.before(token) == "after"
+                    || matches!(line.text(token + 1), "into" | "along" | "out")
+                    || line.has_any(&covered);
+                match (far, own) {
+                    (true, false) => usize::from(from == 0),
+                    (false, true) => from,
+                    _ => return None,
+                }
+            }
+        };
+        let onward = match pick('v') {
+            Some(v) => Some(self.unit(line, items.get(v)?)?),
+            None => None,
+        };
+        let mark = if near == from {
+            mark
+        } else {
+            self.length?.minus(mark)?
+        };
+        let train = self.trains.get_mut(who)?;
+        if train.halts.len() >= 6 {
+            return None;
+        }
+        train.halts.push((mark, pause, onward));
+        Some(())
+    }
+
+    /// A vehicle setting out: where from, which way, when and how fast.
+    fn departure(&mut self, line: &Line, items: &[Item]) -> Option<()> {
+        let cut = items
+            .iter()
+            .position(|m| "Hdk".contains(m.kind))
+            .unwrap_or(items.len());
+        let (head, tail) = items.split_at(cut);
+        let kinds: String = head
+            .iter()
+            .filter(|m| m.kind != 'N')
+            .map(|m| m.kind)
+            .collect();
+        let mut sorted: Vec<char> = kinds.chars().collect();
+        sorted.sort_unstable();
+        let sorted: String = sorted.into_iter().collect();
+        if !matches!(sorted.as_str(), "@LPPv" | "@LPv") {
+            return None;
+        }
+        let (mut from, mut to) = (None, None);
+        for place in head.iter().filter(|m| m.kind == 'P') {
+            let lead = line.before(place.at);
+            let after_verb = head.iter().any(|m| m.kind == 'L' && m.at < place.at)
+                && (lead != "from" && lead != "of")
+                && line
+                    .toks
+                    .get(place.at.wrapping_sub(1))
+                    .is_some_and(|t| t.word())
+                && ROLES
+                    .iter()
+                    .any(|(w, k)| *k == 'L' && w.split(' ').next_back() == Some(lead));
+            let slot = match lead {
+                "from" | "of" => &mut from,
+                "for" | "to" | "towards" | "toward" => &mut to,
+                _ if after_verb => &mut from,
+                _ => return None,
+            };
+            if slot.is_some() {
                 return None;
             }
-            at = at.plus(mark.minus(covered)?.over(speed)?)?;
-            steps.push((at, mark, Q::ZERO));
-            at = at.plus(pause)?;
-            (covered, speed) = (mark, onward.unwrap_or(speed));
-            steps.push((at, mark, speed));
+            *slot = Some(place.index()?);
         }
-        let arrives = at.plus(length.minus(covered)?.over(speed)?)?;
-        Some(Path { steps, arrives })
-    }
-
-    /// Distance from the start at a moment before arrival.
-    fn covered(&self, at: Q) -> Option<Q> {
-        let mut place = Q::ZERO;
-        for &(from, mark, speed) in &self.steps {
-            if from > at {
-                break;
-            }
-            place = mark.plus(speed.times(at.minus(from)?)?)?;
+        let from = from.or(to.map(|t| 1 - t))?;
+        if to.is_some_and(|t| t == from) || from > 1 {
+            return None;
         }
-        Some(place)
+        let pick = |kind: char| head.iter().find(|m| m.kind == kind);
+        let speed = self.unit(line, pick('v')?)?;
+        self.trains.push(Train {
+            from,
+            leaves: pick('@')?.n()?,
+            speed,
+            halts: Vec::new(),
+            nonstop: false,
+        });
+        if !tail.is_empty() {
+            self.halt(line, tail, self.trains.len() - 1)?;
+        }
+        Some(())
     }
-
-    fn moving(&self, at: Q) -> bool {
-        let current = self.steps.iter().rev().find(|s| s.0 <= at);
-        current.is_some_and(|s| s.2.positive())
-    }
-}
-
-fn family(unit: &str) -> bool {
-    unit.starts_with('k')
 }
 
 /// When two vehicles heading towards each other pass, or when one arrives.
-pub(super) fn line(lines: &[String]) -> Option<String> {
-    let mut ends: Option<(Vec<String>, Q, bool)> = None;
-    let mut rest = Vec::new();
-    for s in lines {
-        let found = re!(
-            r"^(?P<a>.+?) and (?P<b>.+?) are (?P<len>\S+) (?P<unit>km|kilometres|kilometers|miles) apart(?: by (?:rail|road|train))?(?:,? (?:with|on) (?:a |its own )?(?:separate|parallel|double|twin) tracks?(?: for each direction| in each direction| each way)?)?$"
-        )
-        .captures(s)
-        .or_else(|| {
-            re!(
-                r"^the (?:distance|line|railway|route|road|track)(?: by rail| by road)? (?:from|between) (?P<a>.+?) (?:to|and) (?P<b>.+?) is (?P<len>\S+) (?P<unit>km|kilometres|kilometers|miles)(?: long)?$"
-            )
-            .captures(s)
-        })
-        .or_else(|| {
-            re!(
-                r"^(?P<a>.+?) is (?P<len>\S+) (?P<unit>km|kilometres|kilometers|miles) from (?P<b>.+?)(?: by (?:rail|road|train))?$"
-            )
-            .captures(s)
-        });
-        let Some(c) = found else {
-            rest.push(s.as_str());
-            continue;
-        };
-        let (a, b) = (c.name("a")?.as_str(), c.name("b")?.as_str());
-        let length = quantity(c.name("len")?.as_str())?;
-        if ends.is_some() || a == b || !plain(a, 3) || !plain(b, 3) || !length.positive() {
+pub(super) fn line(problem: &Problem) -> Option<String> {
+    let lines = &problem.lines;
+    let far = |l: &Line| l.toks.iter().any(|t| matches!(t.kind, Kind::Dist(..)));
+    if problem.form != Form::Clock || !lines.iter().any(far) {
+        return None;
+    }
+    let mut rail = Rail {
+        places: names(lines, None),
+        titles: lines
+            .iter()
+            .filter(|l| l.clocks() == 1 && !l.asks)
+            .filter_map(title)
+            .collect(),
+        trains: Vec::new(),
+        length: None,
+        metric: None,
+    };
+    let firsts: Vec<&String> = rail.titles.iter().filter_map(|t| t.first()).collect();
+    let distinct = firsts
+        .iter()
+        .enumerate()
+        .all(|(i, w)| !firsts.iter().skip(i + 1).any(|v| v == w));
+    if rail.places.len() != 2 || !distinct || !(1..=2).contains(&rail.titles.len()) {
+        return None;
+    }
+    // The length of the line is needed to place a stop measured from the far end.
+    let mut asked = None;
+    let mut claims = Vec::new();
+    let mut order: Vec<usize> = (0..lines.len()).collect();
+    order.sort_by_key(|i| {
+        lines
+            .get(*i)
+            .is_some_and(|l| l.clocks() > 0 || l.spans() > 0 || l.asks)
+    });
+    for index in order {
+        let line = lines.get(index)?;
+        let found = rail.scan(line);
+        if !found.safe(line, VOUCHED) || found.rest(line).any(|w| UNSOUND.contains(&w)) {
             return None;
         }
-        ends = Some((
-            vec![a.to_string(), b.to_string()],
-            length,
-            family(c.name("unit")?.as_str()),
-        ));
-    }
-    let (places, length, metric) = ends?;
-    let place = |s: &str| places.iter().position(|p| p == s);
-    let speed = |amount: &str, unit: &str| {
-        let pace = quantity(amount)?.over(Q::int(60)?)?;
-        (pace.positive() && family(unit) == metric).then_some(pace)
-    };
-    let mut trains: Vec<Train> = Vec::new();
-    let (mut asked, mut layout) = (None, false);
-    for s in rest {
-        if let Some(found) = form(s) {
-            if found != Form::Clock || layout {
+        let mut items = found.items.clone();
+        let nonstop = items.iter().any(|m| m.kind == 'z');
+        items.retain(|m| m.kind != 'z');
+        let shape: String = items.iter().map(|m| m.kind).collect();
+        if line.asks {
+            let wh = line.has("when") || (line.has("what") && line.has_any(&["time", "moment"]));
+            if asked.is_some()
+                || !wh
+                || !grounded(lines, line, &found, &["trains", "train", "vehicles"])
+            {
                 return None;
             }
-            layout = true;
-        } else if re!(
-            r"^(?:(?:the (?:two )?[a-z]+|they) (?:run|travel) on (?:separate|parallel|different) tracks|there is a separate track for each direction|each direction has its own track)$"
-        )
-        .is_match(s)
-        {
-        } else if let Some(c) = re!(
-            r"^(?:an?|the|another) (.+?) (?:leaves|departs from|departs|sets off from|sets out from|pulls out of) (.+?)(?: for (.+?))? at (\d{1,2}:\d\d)(?: for (.+?))?(?:,| and)? (?:at|(?:runs|travels|goes|moves|running|travelling|traveling) at) (?:a (?:constant|steady) (?:speed of )?|a speed of )?(\S+) (km/h|kph|mph|kilometres per hour|kilometers per hour|miles per hour)(?:,? (?:without stopping|with no stops|non-stop|and does not stop|and never stops))?$"
-        )
-        .captures(s)
-        {
-            let name = c.get(1)?.as_str();
-            let from = place(c.get(2)?.as_str())?;
-            let to = match (c.get(3), c.get(5)) {
-                (Some(m), None) | (None, Some(m)) => place(m.as_str())?,
-                (None, None) => 1 - from,
-                _ => return None,
-            };
-            if from == to || !plain(name, 3) || trains.iter().any(|t| t.name == name) {
+            let who: Vec<usize> = items
+                .iter()
+                .filter(|m| m.kind == 'N')
+                .filter_map(Item::index)
+                .collect();
+            asked = Some(if re!(r"^(?:m|NmN|NNm)$").is_match(&shape) {
+                (who, None)
+            } else if re!(r"^NaP$").is_match(&shape) {
+                (who, items.last()?.index())
+            } else if shape == "IaP" && rail.titles.len() == 1 {
+                // "When does it arrive?" of the only vehicle there is.
+                (vec![0], items.last()?.index())
+            } else {
                 return None;
-            }
-            trains.push(Train {
-                name: name.to_string(),
-                from,
-                leaves: clock(c.get(4)?.as_str())?,
-                speed: speed(c.get(6)?.as_str(), c.get(7)?.as_str())?,
-                halts: Vec::new(),
             });
-        } else if let Some(c) = re!(
-            r"^(?:it|the (?P<who>.+?)) (?:halts|stops|waits|pauses|is held|rests) for (?P<pause>.+?) at (?:an? |the )?(?P<site>.+?) (?P<mark>\S+) (?P<unit>km|kilometres|kilometers|miles) (?:from|out of|short of|before) (?P<near>.+?)(?:(?:,? and then|,? then| and) (?:carries on|continues|resumes|goes on|sets off again|proceeds|runs on)(?: at (?:the same speed|(?P<pace>\S+) (?P<per>km/h|kph|mph|kilometres per hour|kilometers per hour|miles per hour)))?)?$"
-        )
-        .captures(s)
-        .or_else(|| {
-            re!(
-                r"^after (?P<mark>\S+) (?P<unit>km|kilometres|kilometers|miles),? (?:it|the (?P<who>.+?)) (?:halts|stops|waits|pauses|is held|rests) for (?P<pause>.+?)(?: at (?:an? |the )?(?P<site>.+?))?(?:(?:,? and then|,? then| and) (?:carries on|continues|resumes|goes on|sets off again|proceeds|runs on)(?: at (?:the same speed|(?P<pace>\S+) (?P<per>km/h|kph|mph|kilometres per hour|kilometers per hour|miles per hour)))?)?$"
-            )
-            .captures(s)
-        }) {
+        } else if line.clocks() > 0 {
+            if rail.trains.len() >= rail.titles.len() {
+                return None;
+            }
+            // "... bound for Jarl, 200 miles away": the length of the line.
+            let away = items
+                .iter()
+                .position(|m| m.kind == 'k' && line.text(m.at + 1) == "away");
+            if let Some(at) = away {
+                let after_place = at
+                    .checked_sub(1)
+                    .and_then(|i| items.get(i))
+                    .is_some_and(|m| m.kind == 'P');
+                if rail.length.is_some() || !after_place {
+                    return None;
+                }
+                rail.length = Some(rail.unit(line, items.get(at)?)?);
+                items.remove(at);
+            }
+            rail.departure(line, &items)?;
+            rail.trains.last_mut()?.nonstop = nonstop;
+        } else if matches!(shape.as_str(), "PPk" | "PkP" | "kPP" | "#PPk") {
+            // "Two towns, ..." must be two.
+            let count = items.iter().find(|m| m.kind == '#');
+            count.is_none_or(|m| m.n() == Some(2)).then_some(())?;
+            let ends: Vec<usize> = items
+                .iter()
+                .filter(|m| m.kind == 'P')
+                .filter_map(Item::index)
+                .collect();
+            let length = rail.unit(line, items.iter().find(|m| m.kind == 'k')?)?;
+            if rail.length.is_some() || ends.first() == ends.last() {
+                return None;
+            }
+            rail.length = Some(length);
+        } else if shape.contains('d') {
             // "It" is the vehicle described just before.
-            let index = match c.name("who") {
-                Some(m) => trains.iter().position(|t| t.name == m.as_str())?,
-                None => trains.len().checked_sub(1)?,
+            let who = match items.iter().find(|m| m.kind == 'N') {
+                Some(name) => name.index()?,
+                None => rail.trains.len().checked_sub(1)?,
             };
-            let pause = span(c.name("pause")?.as_str())?;
-            let mark = quantity(c.name("mark")?.as_str())?;
-            let train = trains.get_mut(index)?;
-            // "After 90 km" is measured from where the vehicle set out.
-            let near = match c.name("near") {
-                Some(m) => place(m.as_str())?,
-                None => train.from,
-            };
-            let onward = match (c.name("pace"), c.name("per")) {
-                (Some(amount), Some(unit)) => Some(speed(amount.as_str(), unit.as_str())?),
-                _ => None,
-            };
-            let mark = if near == train.from { mark } else { length.minus(mark)? };
-            let sited = c.name("site").is_none_or(|m| plain(m.as_str(), 3));
-            let fits = sited && family(c.name("unit")?.as_str()) == metric;
-            if !fits || !pause.positive() || train.halts.len() >= 6 {
-                return None;
-            }
-            train.halts.push((mark, pause, onward));
-        } else if let Some(c) = re!(
-            r"^(?:at what time|what time|when) (?:do (?:the (?:two )?[a-z]+|they|the (.+?) and the (.+?)) (?:pass each other|pass one another|meet each other|cross each other|meet|cross|pass)|does the (.+?) (?:pass|meet|cross) the (.+))$"
-        )
-        .captures(s)
-        {
-            if asked.is_some() {
-                return None;
-            }
-            asked = Some(match (c.get(1).or(c.get(3)), c.get(2).or(c.get(4))) {
-                (Some(a), Some(b)) => (Some((a.as_str(), b.as_str())), None),
-                _ => (None, None),
-            });
+            (!nonstop).then_some(())?;
+            rail.halt(line, &items, who)?;
+        } else if nonstop && shape == "N" {
+            // "The express does not stop": checked against its halts later.
+            claims.push(items.first()?.index()?);
         } else {
-            let c = re!(
-                r"^(?:at what time|what time|when) does the (.+?) (?:reach|arrive at|arrive in|get to|pull into|get into) (.+)$"
-            )
-            .captures(s)?;
-            if asked.is_some() {
-                return None;
-            }
-            asked = Some((None, Some((c.get(1)?.as_str(), place(c.get(2)?.as_str())?))));
+            let idle = shape.bytes().all(|b| b"NI".contains(&b)) && !nonstop;
+            (idle && (index == 0 || line.has_any(TRACKS))).then_some(())?;
         }
     }
-    if !layout {
+    for who in claims {
+        rail.trains.get_mut(who)?.nonstop = true;
+    }
+    let length = rail.length?;
+    if rail.trains.len() != rail.titles.len()
+        || rail.trains.iter().any(|t| t.nonstop && !t.halts.is_empty())
+    {
         return None;
     }
     let moment = match asked? {
-        (_, Some((name, to))) => {
-            let train = trains.iter().find(|t| t.name == name)?;
-            if trains.len() > 2 || to == train.from {
+        (who, Some(to)) => {
+            let train = rail.trains.get(*who.first()?)?;
+            if to == train.from {
                 return None;
             }
             Path::of(train, length)?.arrives
         }
-        (named, None) => {
-            let [one, other] = trains.as_slice() else {
+        (who, None) => {
+            let [one, other] = rail.trains.as_slice() else {
                 return None;
             };
-            let known = |n: &str| n == one.name || n == other.name;
             if one.from == other.from
-                || named.is_some_and(|(a, b)| a == b || !known(a) || !known(b))
+                || who.first() != who.last() && who.len() != 2
+                || who.len() == 1
             {
+                return None;
+            }
+            if who.len() == 2 && who.first() == who.last() {
                 return None;
             }
             passing(&Path::of(one, length)?, &Path::of(other, length)?, length)?
         }
     };
     hhmm(moment.whole()?)
-}
-
-/// The one moment at which two vehicles from opposite ends are at the same spot.
-fn passing(one: &Path, other: &Path, length: Q) -> Option<Q> {
-    let begin = one.steps.first()?.0.max(other.steps.first()?.0);
-    let end = one.arrives.min(other.arrives);
-    let gap = |at: Q| length.minus(one.covered(at)?)?.minus(other.covered(at)?);
-    if begin >= end || !gap(begin)?.positive() {
-        return None;
-    }
-    let mut marks: Vec<Q> = one.steps.iter().chain(&other.steps).map(|s| s.0).collect();
-    marks.push(end);
-    marks.retain(|m| *m > begin && *m <= end);
-    marks.sort();
-    let mut before = begin;
-    for mark in marks {
-        let (open, shut) = (gap(before)?, gap(mark)?);
-        if shut.positive() {
-            before = mark;
-            continue;
-        }
-        // Between two marks both speeds are fixed, so the gap closes evenly.
-        let closing = open.minus(shut)?.over(mark.minus(before)?)?;
-        let at = before.plus(open.over(closing)?)?;
-        let (a, b) = (one.covered(at)?, other.covered(at)?);
-        // Two vehicles standing at the same spot have no single passing moment.
-        let stuck = !one.moving(at) && !other.moving(at);
-        if !a.positive() || !b.positive() || at >= end || stuck {
-            return None;
-        }
-        return Some(at);
-    }
-    None
 }

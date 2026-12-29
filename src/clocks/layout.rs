@@ -13,10 +13,15 @@ pub(super) enum Form {
     DayClock,
 }
 
-const LEADS: [&str; 13] = [
+const LEADS: [&str; 19] = [
     "give", "reply", "answer", "use", "respond", "write", "state", "express", "return", "output",
-    "provide", "report", "format",
+    "provide", "report", "format", "show", "present", "put", "enter", "supply", "submit",
 ];
+
+/// Whether a word can open an instruction about the reply.
+pub(super) fn leads(word: &str) -> bool {
+    LEADS.contains(&word)
+}
 const FILLERS: &[&str] = &[
     "the",
     "your",
@@ -56,6 +61,37 @@ const FILLERS: &[&str] = &[
     "instance",
     "formatted",
     "written",
+    "out",
+    "style",
+    "shape",
+    "pattern",
+    "layout",
+    "expressed",
+    "given",
+    "shown",
+    "spelled",
+    "spelt",
+    "local",
+    "its",
+    "be",
+    "should",
+    "must",
+    "that",
+    "this",
+    "way",
+    "precisely",
+    "strictly",
+    "solely",
+    "purely",
+    "simply",
+    "nothing",
+    "more",
+    "but",
+    "zero-padded",
+    "final",
+    "response",
+    "to",
+    "me",
 ];
 
 /// The layout a closing instruction asks for, when it is one of ours.
@@ -70,11 +106,20 @@ pub(super) fn form(s: &str) -> Option<Form> {
         .map(|w| w.trim_matches(|c| matches!(c, ',' | '(' | ')' | ':')))
         .filter(|w| !w.is_empty())
         .collect();
+    // "Your answer should be a time written as HH:MM" leads with its subject.
+    let subject = matches!(
+        words.as_slice(),
+        [
+            "your" | "the" | "my",
+            "answer" | "reply" | "response" | "result" | "output",
+            ..
+        ]
+    );
     let lead = match words.as_slice() {
         ["please", lead, ..] | [lead, ..] => lead,
         [] => return None,
     };
-    if !LEADS.contains(lead) {
+    if !subject && !LEADS.contains(lead) {
         return None;
     }
     let (mut clocks, mut dates, mut time, mut date_word) = (0, 0, None, false);

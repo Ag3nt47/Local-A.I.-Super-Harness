@@ -1,6 +1,9 @@
 //! A chain of timetabled services with changes between them.
 
-use super::common::{clauses, clock, count, form, hhmm, plain, span, Form, Q};
+use super::common::{hhmm, Form, Q};
+use super::read::{
+    grounded, named, names, risky, scan, timed, Item, Kind, Line, Problem, Val, EVERYDAY,
+};
 
 enum Times {
     /// First departure and the gap between departures, in minutes.
@@ -10,11 +13,10 @@ enum Times {
 }
 
 struct Service {
-    name: String,
     from: usize,
     to: usize,
     times: Times,
-    ride: Q,
+    ride: Option<Q>,
 }
 
 impl Service {
@@ -31,197 +33,418 @@ impl Service {
     }
 }
 
-/// "at 07:05 and every 25 minutes after that" and its relatives.
-fn times(s: &str) -> Option<Times> {
-    let found = re!(
-        r"^at (\d{1,2}:\d\d),? and (?:then )?every (\S+) minutes (?:after that|thereafter|afterwards|from then on)$"
-    )
-    .captures(s)
-    .map(|c| (c.get(1), c.get(2)))
-    .or_else(|| {
-        re!(r"^every (\S+) minutes (?:from|starting at|starting from|beginning at) (\d{1,2}:\d\d)(?: onwards)?$")
-            .captures(s)
-            .map(|c| (c.get(2), c.get(1)))
-    });
-    if let Some((first, gap)) = found {
-        let gap = count(gap?.as_str())?;
-        return (1..=1440)
-            .contains(&gap)
-            .then_some(Times::Every(clock(first?.as_str())?, gap));
+const ROLES: &[(&str, char)] = &[
+    ("after that", ' '),
+    ("thereafter", ' '),
+    ("afterwards", ' '),
+    ("from then on", ' '),
+    ("after the first", ' '),
+    ("one another", ' '),
+];
+
+const CHANGING: &[&str] = &[
+    "change",
+    "changes",
+    "changing",
+    "transfer",
+    "transfers",
+    "transferring",
+    "switch",
+    "switching",
+    "interchange",
+    "connection",
+    "connections",
+    "connecting",
+];
+const RIDING: &[&str] = &[
+    "take", "takes", "lasts", "last", "ride", "crossing", "journey", "trip", "run", "leg",
+];
+
+/// The singular of a vehicle word: "ferries" and "ferry" are one service.
+fn singular(word: &str) -> String {
+    if let Some(stem) = word.strip_suffix("ies") {
+        return format!("{stem}y");
     }
-    if re!(r"^(?:every hour )?on the hour(?: every hour)?$").is_match(s) {
-        return Some(Times::Past(vec![0]));
-    }
-    let c = re!(r"^at (.+?) (?:minutes? )?past (?:every|each|the) hour$").captures(s)?;
-    let mut minutes = Vec::new();
-    for word in clauses(c.get(1)?.as_str()) {
-        let minute = count(word).filter(|m| *m < 60)?;
-        if minutes.contains(&minute) {
-            return None;
-        }
-        minutes.push(minute);
-    }
-    Some(Times::Past(minutes))
+    let hissing = ["ses", "xes", "ches", "shes"]
+        .iter()
+        .any(|end| word.ends_with(end));
+    let cut = if hissing {
+        2
+    } else {
+        usize::from(word.ends_with('s') && !word.ends_with("ss"))
+    };
+    word.get(..word.len() - cut).unwrap_or(word).to_string()
 }
 
-/// Whether a plural service name and a singular word name the same vehicle.
-fn same_vehicle(plural: &str, single: &str) -> bool {
-    let ies = single.strip_suffix('y').map(|stem| format!("{stem}ies"));
-    plural == format!("{single}s")
-        || plural == format!("{single}es")
-        || ies.as_deref() == Some(plural)
+struct Net {
+    places: Vec<Vec<String>>,
+    /// The singular vehicle word of each service, in the order they are given.
+    vehicles: Vec<String>,
+    services: Vec<Service>,
+    changes: Vec<(usize, usize, Q)>,
+    every_change: Option<Q>,
+    ties: bool,
+    begin: Option<(usize, i128)>,
+    goal: Option<usize>,
+    /// Where the traveller is said to be heading, before the question.
+    wanted: Option<usize>,
+    /// The traveller's name, when the story gives one.
+    traveller: Option<String>,
+}
+
+impl Net {
+    fn scan(&self, line: &Line) -> super::read::Scan {
+        scan(line, ROLES, |at| {
+            if let Some((index, len)) = named(line, at, &self.places) {
+                return Some(('P', len, Val::N(i128::try_from(index).ok()?)));
+            }
+            let tok = line.toks.get(at)?;
+            let name = tok.text.strip_suffix("'s").unwrap_or(&tok.text);
+            if tok.cap && self.traveller.as_deref() == Some(name) {
+                return Some((' ', 1, Val::None));
+            }
+            if let Kind::Ord(n) = tok.kind {
+                // "The second is a train ..." counts off the services, and
+                // "the first at 06:30" is the first departure.
+                let counts = usize::try_from(n).ok() == Some(self.services.len() + 1);
+                let opening = at <= 1 && counts && scheduled(line, &self.places);
+                if opening || (n == 1 && line.text(at + 1) == "at") {
+                    return Some((' ', 1, Val::None));
+                }
+            }
+            if tok.word() {
+                let one = singular(&tok.text);
+                if let Some(index) = self
+                    .vehicles
+                    .iter()
+                    .position(|v| *v == one || *v == tok.text)
+                {
+                    return Some(('V', 1, Val::N(i128::try_from(index).ok()?)));
+                }
+            }
+            // "every 25 minutes", "every hour".
+            if matches!(tok.text.as_str(), "every" | "each") {
+                match line.toks.get(at + 1).map(|t| (&t.kind, t.text.as_str())) {
+                    Some((Kind::Span(q), _)) => return Some(('e', 2, Val::Q(*q))),
+                    Some((Kind::Word, "hour")) => return Some(('e', 2, Val::N(60))),
+                    _ => {}
+                }
+            }
+            timed(line, at)
+        })
+    }
+
+    /// "Buses from Ashby to Brill leave at 07:05 and every 25 minutes, and take 40 minutes."
+    fn service(&mut self, line: &Line, items: &[Item], index: usize) -> Option<()> {
+        let pick = |kind: char| items.iter().find(|m| m.kind == kind);
+        let (mut from, mut to) = (None, None);
+        for place in items.iter().filter(|m| m.kind == 'P') {
+            let slot = match line.before(place.at) {
+                "from" | "leave" | "leaves" | "depart" | "departs" => &mut from,
+                "to" | "for" | "towards" | "toward" => &mut to,
+                _ => return None,
+            };
+            // A place may be named twice: "from Hythe ..., which leaves Hythe at".
+            let index = place.index()?;
+            if slot.is_some_and(|p| p != index) {
+                return None;
+            }
+            *slot = Some(index);
+        }
+        let (from, to) = (from?, to?);
+        let times = match (pick('@').or(pick('<')), pick('e'), pick('h')) {
+            (Some(first), Some(gap), None) => {
+                let gap = gap.q()?.whole().filter(|g| (1..=1440).contains(g))?;
+                Times::Every(first.n()?, gap)
+            }
+            (
+                None,
+                None,
+                Some(Item {
+                    val: Val::List(minutes),
+                    ..
+                }),
+            ) => Times::Past(minutes.clone()),
+            _ => return None,
+        };
+        let ride = match pick('d') {
+            Some(ride) => Some(ride.q().filter(|q| q.positive())?),
+            None => None,
+        };
+        let fresh = self.services.iter().all(|v| v.from != from && v.to != to);
+        if !fresh || from == to || self.services.len() != index {
+            return None;
+        }
+        self.services.push(Service {
+            from,
+            to,
+            times,
+            ride,
+        });
+        Some(())
+    }
+}
+
+/// Whether a sentence says that a service leaving at the very minute you
+/// are ready can still be caught.
+fn inclusive(line: &Line) -> bool {
+    let mut text = String::new();
+    let mut starts = Vec::new();
+    for tok in &line.toks {
+        starts.push(text.len());
+        text.push_str(&tok.text);
+        text.push(' ');
+    }
+    let rule = re!(
+        r"\b(?:at|on) or before (?:its|the|that|their|it|a|an|any|each)\b|\bor later\b|\b(?:no|not) later than (?:its|the|that|their|it|a|an|any|each)\b|\b(?:exact|same|very) (?:minute|moment|time|instant)\b|\bat the (?:minute|moment|instant|time) (?:that )?you are ready\b|\bat or after the (?:minute|moment|instant|time) you\b"
+    );
+    let spans: Vec<(usize, usize)> = rule
+        .find_iter(&text)
+        .map(|m| (m.start(), m.end()))
+        .collect();
+    let ready = line.has_any(&["ready", "arrive", "there", "waiting"]);
+    // Outside the phrase itself no word may deny or limit.
+    let plain = line.toks.iter().zip(&starts).all(|(tok, at)| {
+        let covered = spans.iter().any(|(from, to)| from <= at && at < to);
+        tok.word() && (covered || !risky(&tok.text) || matches!(tok.text.as_str(), "if" | "when"))
+    });
+    !spans.is_empty() && ready && plain && !re!(r"\b(?:strictly|cannot|too)\b").is_match(&text)
+}
+
+/// A service is told by two places and a timetable.
+fn scheduled(line: &Line, places: &[Vec<String>]) -> bool {
+    let ends = (0..line.toks.len())
+        .filter(|i| named(line, *i, places).is_some())
+        .count();
+    let table = line.toks.iter().any(|t| matches!(t.kind, Kind::Past(_)))
+        || (line.clocks() == 1 && line.has_any(&["every", "each"]));
+    ends >= 2 && table && !line.asks
 }
 
 /// The earliest arrival at the end of a chain of connecting services.
-pub(super) fn connections(lines: &[String]) -> Option<String> {
-    let mut places: Vec<String> = Vec::new();
-    let mut services: Vec<Service> = Vec::new();
-    let mut rest = Vec::new();
-    for s in lines {
-        // "Buses from A to B leave ..." or "Buses leave A for B ...".
-        let service = re!(
-            r"^(?:the )?([a-z]+) from (.+?) to (.+?) (?:leave|depart|run|go|sail) (.+?),? and take (.+?)(?: each| each way| for the trip| for the journey| for the crossing)?$"
-        )
-        .captures(s)
-        .or_else(|| {
-            re!(
-                r"^(?:the )?([a-z]+) (?:leave|depart|run from|go from|sail from) (.+?) (?:for|to) (.+?) ((?:at|every) .+?|on the hour),? and take (.+?)(?: each| each way| for the trip| for the journey| for the crossing)?$"
-            )
-            .captures(s)
-        });
-        let Some(c) = service else {
-            rest.push(s.as_str());
-            continue;
-        };
-        let name = c.get(1)?.as_str();
-        let mut ends = [0, 0];
-        for (slot, group) in ends.iter_mut().zip([2, 3]) {
-            let place = c.get(group)?.as_str();
-            *slot = match places.iter().position(|p| p == place) {
-                Some(index) => index,
-                None => {
-                    plain(place, 3).then_some(())?;
-                    places.push(place.to_string());
-                    places.len() - 1
-                }
-            };
-        }
-        let [from, to] = ends;
-        let ride = span(c.get(5)?.as_str())?;
-        let fresh = services
-            .iter()
-            .all(|v| v.name != name && v.from != from && v.to != to);
-        if !fresh || from == to || !plain(name, 1) || !ride.positive() || services.len() >= 8 {
-            return None;
-        }
-        services.push(Service {
-            name: name.to_string(),
-            from,
-            to,
-            times: times(c.get(4)?.as_str())?,
-            ride,
-        });
-    }
-    if services.is_empty() {
+pub(super) fn connections(problem: &Problem) -> Option<String> {
+    let soonest = |l: &Line| l.asks && l.has_any(&["earliest", "soonest"]);
+    if problem.form != Form::Clock || !problem.lines.iter().any(soonest) {
         return None;
     }
-    let vehicle = |single: &str| services.iter().position(|v| same_vehicle(&v.name, single));
-    // A place may be named with its stop: "the Ashby bus stop".
-    let stop = |s: &str| {
-        let s = s.strip_prefix("the ").unwrap_or(s);
-        places.iter().position(|p| {
-            let words: Vec<&str> = match s.strip_prefix(p.as_str()) {
-                Some("") => return true,
-                Some(tail) if tail.starts_with(' ') => tail.split(' ').skip(1).collect(),
-                _ => return false,
-            };
-            let site = |w: &str| {
-                matches!(
-                    w,
-                    "stop" | "station" | "terminal" | "pier" | "quay" | "stand" | "dock"
-                )
-            };
-            match words.as_slice() {
-                [last] => site(last),
-                [kind, last] => site(last) && vehicle(kind).is_some(),
-                _ => false,
+    // "Each change takes 6 minutes, and a connection is made if ..." is two
+    // statements; the rule about ties is read on its own.
+    let mut lines: Vec<Line> = Vec::new();
+    for line in &problem.lines {
+        let span = |i: &usize| matches!(line.toks.get(*i).map(|t| &t.kind), Some(Kind::Span(_)));
+        let cut = (0..line.toks.len())
+            .rev()
+            .find(span)
+            .filter(|i| line.text(i + 1) == "and");
+        let tail = cut.and_then(|i| line.toks.get(i + 2..)).map(|toks| Line {
+            toks: toks.to_vec(),
+            asks: false,
+        });
+        match (cut, tail) {
+            (Some(cut), Some(tail)) if !line.asks && inclusive(&tail) => {
+                lines.push(Line {
+                    toks: line.toks.get(..=cut)?.to_vec(),
+                    asks: false,
+                });
+                lines.push(tail);
             }
-        })
+            _ => lines.push(Line {
+                toks: line.toks.clone(),
+                asks: line.asks,
+            }),
+        }
+    }
+    let lines = &lines;
+    let mut places = names(lines, None);
+    // A name no service runs to or from is the traveller's, not a place.
+    let served = |name: &Vec<String>| {
+        let timetabled = |l: &&Line| scheduled(l, &places);
+        let here =
+            |l: &Line| (0..l.toks.len()).any(|i| named(l, i, std::slice::from_ref(name)).is_some());
+        lines.iter().filter(timetabled).any(here)
     };
-    let mut changes: Vec<(usize, usize, Q)> = Vec::new();
-    let (mut every_change, mut ties, mut layout) = (None, false, false);
-    let (mut begin, mut goal) = (None, None);
-    for s in rest {
-        if let Some(found) = form(s) {
-            if found != Form::Clock || layout {
+    let strangers: Vec<Vec<String>> = places.iter().filter(|n| !served(n)).cloned().collect();
+    let traveller = match strangers.as_slice() {
+        [] => None,
+        [name] if name.len() == 1 => name.first().cloned(),
+        _ => return None,
+    };
+    places.retain(|name| !strangers.contains(name));
+    let mut vehicles = Vec::new();
+    // The first word of a service that is not an everyday one is its vehicle.
+    for line in lines.iter().filter(|l| scheduled(l, &places)) {
+        let word = line.toks.iter().enumerate().find(|(i, t)| {
+            t.word()
+                && !EVERYDAY.contains(&t.text.as_str())
+                && named(line, *i, &places).is_none()
+                && !t.proper()
+        })?;
+        if risky(&word.1.text) {
+            return None;
+        }
+        vehicles.push(singular(&word.1.text));
+    }
+    let distinct = vehicles
+        .iter()
+        .enumerate()
+        .all(|(i, v)| !vehicles.iter().skip(i + 1).any(|w| w == v));
+    if !(1..=8).contains(&vehicles.len()) || !distinct || !(2..=9).contains(&places.len()) {
+        return None;
+    }
+    let mut net = Net {
+        places,
+        vehicles,
+        services: Vec::new(),
+        changes: Vec::new(),
+        every_change: None,
+        ties: false,
+        begin: None,
+        goal: None,
+        wanted: None,
+        traveller,
+    };
+    let mut defined = 0;
+    let mut rides = None;
+    for (index, line) in lines.iter().enumerate() {
+        let found = net.scan(line);
+        // A first departure may be given as "from 05:00".
+        let shape: String = found.shape.replace('<', "@");
+        let bare: String = shape.chars().filter(|c| *c != 'V').collect();
+        let mut sorted: Vec<char> = bare.chars().collect();
+        sorted.sort_unstable();
+        let sorted: String = sorted.into_iter().collect();
+        if bare.is_empty() && !line.asks && inclusive(line) {
+            net.ties = true;
+            continue;
+        }
+        // Any other plain remark about catching a service leaves ties
+        // undecided: an arrival on the very minute is then not answered.
+        let catching = [
+            "connection",
+            "connections",
+            "board",
+            "catch",
+            "caught",
+            "ready",
+            "boarded",
+        ];
+        let remark = bare.is_empty() && !line.asks && line.has_any(&catching);
+        if remark && found.safe(line, &["if", "before", "later", "when", "after"]) {
+            continue;
+        }
+        let starting = re!(r"^V?PV?@(?:P)?$").is_match(&shape);
+        let vouched: &[&str] = if starting { &["if"] } else { &[] };
+        found.safe(line, vouched).then_some(())?;
+        if scheduled(line, &net.places) {
+            // A timetable that holds only on some days is not read.
+            if line.has_any(&["weekdays", "weekday", "daily", "nightly"]) {
                 return None;
             }
-            layout = true;
-        } else if re!(
-            r"^(?:(?:a|each|any) (?:connection|service|departure) is (?:caught|made) if you are ready (?:at or before|no later than|by) its departure(?: time)?|you can (?:still )?(?:catch|board) (?:a|any) (?:connection|service|departure) (?:that|which) (?:leaves|departs) (?:at )?the (?:exact |very |same )?(?:minute|moment|time) you are ready)$"
-        )
-        .is_match(s)
-        {
-            ties = true;
-        } else if let Some(c) =
-            re!(r"^(?:each|every) (?:change|transfer|connection) takes (.+)$").captures(s)
-        {
-            if every_change.is_some() {
-                return None;
-            }
-            every_change = Some(span(c.get(1)?.as_str())?);
-        } else if re!(r"\b(?:changing|change|transfer|transferring) from ").is_match(s) {
-            for clause in clauses(s) {
-                let c = re!(
-                    r"^(?:changing|transferring|the change|the transfer) from (?:the )?(?P<a>[a-z]+) to (?:the )?(?P<b>[a-z]+) takes (?P<time>.+)$"
-                )
-                .captures(clause)
-                .or_else(|| {
-                    re!(
-                        r"^(?:it takes|allow|you need) (?P<time>.+?) to (?:change|transfer) from (?:the )?(?P<a>[a-z]+) to (?:the )?(?P<b>[a-z]+)$"
-                    )
-                    .captures(clause)
-                })?;
-                let pair = (vehicle(c.name("a")?.as_str())?, vehicle(c.name("b")?.as_str())?);
-                if changes.iter().any(|x| (x.0, x.1) == pair) {
-                    return None;
-                }
-                changes.push((pair.0, pair.1, span(c.name("time")?.as_str())?));
-            }
-        } else {
-            let (start, end) = match re!(
-                r"^(?:if you (?:reach|arrive at|get to|are at|start from|start at|leave from)|starting from|starting at|leaving from) (.+?) at (\d{1,2}:\d\d), (wh.+)$"
-            )
-            .captures(s)
-            {
-                Some(c) => (Some((c.get(1)?.as_str(), c.get(2)?.as_str())), Some(c.get(3)?.as_str())),
-                None => match re!(r"^you (?:reach|arrive at|get to|are at) (.+?) at (\d{1,2}:\d\d)$")
-                    .captures(s)
-                {
-                    Some(c) => (Some((c.get(1)?.as_str(), c.get(2)?.as_str())), None),
-                    None => (None, Some(s)),
-                },
+            let sorted = sorted.replace("PPP", "PP");
+            matches!(sorted.as_str(), "@PPe" | "@PPde" | "PPh" | "PPdh").then_some(())?;
+            net.service(line, &found.items, defined)?;
+            defined += 1;
+        } else if line.asks || starting {
+            // After the starting time only the place to reach may be named.
+            let goals = match line.asks {
+                true => re!(r"^(?:V?PV?@)?(P)$").captures(&shape)?,
+                false => re!(r"^V?PV?@(P)?$").captures(&shape)?,
             };
-            if let Some((place, at)) = start {
-                if begin.is_some() {
-                    return None;
-                }
-                begin = Some((stop(place)?, clock(at)?));
+            if !line.asks && goals.get(1).is_some() {
+                // "... and wants to get to Coln": the question must agree.
+                let wish = found.items.last()?;
+                (line.before(wish.at) == "to" && net.wanted.is_none()).then_some(())?;
+                net.wanted = wish.index();
             }
-            if let Some(question) = end {
-                let c = re!(
-                    r"^(?:what|when) is the earliest(?: time)?(?: at which| that)? you can (?:arrive in|arrive at|reach|get to|be in) (.+)$"
-                )
-                .captures(question)?;
-                if goal.is_some() {
+            let at = |kind: char| found.items.iter().find(|m| m.kind == kind);
+            if bare.contains('@') {
+                if net.begin.is_some() {
                     return None;
                 }
-                goal = Some(stop(c.get(1)?.as_str())?);
+                net.begin = Some((at('P')?.index()?, at('@')?.n()?));
+            }
+            if line.asks {
+                let vouched = [
+                    "earliest", "soonest", "arrive", "reach", "possible", "arrival", "starting",
+                    "leaving", "if", "stop", "station", "terminal", "pier", "quay", "stand",
+                    "dock", "platform", "harbour", "turn", "be", "show", "set", "off",
+                ];
+                let wh = line.has_any(&["what", "when"]);
+                if net.goal.is_some()
+                    || !wh
+                    || !soonest(line)
+                    || !grounded(lines, line, &found, &vouched)
+                {
+                    return None;
+                }
+                goals.get(1)?;
+                let goal = found.items.last()?;
+                matches!(
+                    line.before(goal.at),
+                    "to" | "in" | "at" | "into" | "reach" | "reaching"
+                )
+                .then_some(())?;
+                net.goal = goal.index();
+            }
+        } else if re!(r"^(?:VVd)+$").is_match(&shape) || re!(r"^(?:dVV)+$").is_match(&shape) {
+            // "from the bus to the ferry": the little words give the direction.
+            let lead = |at: usize| match line.before(at) {
+                "the" | "a" | "an" => at.checked_sub(2).map_or("", |i| line.text(i)),
+                word => word,
+            };
+            for part in found.items.chunks(3) {
+                let ends: Vec<&Item> = part.iter().filter(|m| m.kind == 'V').collect();
+                let [one, other] = ends.as_slice() else {
+                    return None;
+                };
+                let (a, b) = match (lead(one.at), lead(other.at)) {
+                    ("to" | "onto" | "into", "from") => (other.index()?, one.index()?),
+                    ("to" | "onto" | "into", _) => return None,
+                    (_, "to" | "onto" | "into" | "and") => (one.index()?, other.index()?),
+                    _ => return None,
+                };
+                let (a, b) = (&a, &b);
+                let minutes = part.iter().find(|m| m.kind == 'd')?.q()?;
+                if net.changes.iter().any(|x| (x.0, x.1) == (*a, *b)) || a == b {
+                    return None;
+                }
+                net.changes.push((*a, *b, minutes));
+            }
+        } else if bare == "d" && line.has_any(CHANGING) {
+            if net.every_change.is_some() || shape != "d" {
+                return None;
+            }
+            net.every_change = found.get(0)?.q();
+        } else if bare == "d" && line.has_any(RIDING) {
+            // "the ride takes 35 minutes" belongs to the service just given.
+            let who = match found.items.iter().find(|m| m.kind == 'V') {
+                Some(vehicle) => vehicle.index()?,
+                None => net.services.len().checked_sub(1)?,
+            };
+            let slot = &mut net.services.get_mut(who)?.ride;
+            if slot.is_some() {
+                return None;
+            }
+            *slot = found
+                .items
+                .iter()
+                .find(|m| m.kind == 'd')?
+                .q()
+                .filter(|q| q.positive());
+        } else {
+            // An opening sentence may name the ends and count the rides.
+            let opening = index == 0 && re!(r"^[PV]*#?[PV]*$").is_match(&shape);
+            opening.then_some(())?;
+            if let Some(count) = found.items.iter().find(|m| m.kind == '#') {
+                rides = count.n();
             }
         }
     }
-    let ((mut here, start), goal) = (begin?, goal?);
-    if !layout || here == goal {
+    let ((mut here, start), goal) = (net.begin?, net.goal?);
+    if net.wanted.is_some_and(|wanted| wanted != goal) {
+        return None;
+    }
+    if here == goal {
         return None;
     }
     let mut now = Q::int(start)?;
@@ -229,30 +452,32 @@ pub(super) fn connections(lines: &[String]) -> Option<String> {
     let mut used = 0;
     while here != goal {
         // Each place has at most one service out of it, so the route is forced.
-        let index = services.iter().position(|v| v.from == here)?;
-        let service = services.get(index)?;
+        let index = net.services.iter().position(|v| v.from == here)?;
+        let service = net.services.get(index)?;
         if let Some(last) = before {
-            let stated = changes
+            let stated = net
+                .changes
                 .iter()
                 .find(|x| (x.0, x.1) == (last, index))
                 .map(|x| x.2);
-            now = now.plus(stated.or(every_change)?)?;
+            now = now.plus(stated.or(net.every_change)?)?;
         }
         let ready = now.whole()?;
         let leaves = service.next(ready)?;
         // Without a stated rule, arriving on the very minute is not decided.
-        if leaves == ready && !ties {
+        if leaves == ready && !net.ties {
             return None;
         }
-        now = Q::int(leaves)?.plus(service.ride)?;
+        now = Q::int(leaves)?.plus(service.ride?)?;
         (here, before) = (service.to, Some(index));
         used += 1;
-        if used > services.len() {
+        if used > net.services.len() {
             return None;
         }
     }
     // Every service and every stated change must belong to the journey.
-    if used != services.len() || changes.len() > used.saturating_sub(1) {
+    let counted = rides.is_none_or(|k| usize::try_from(k).ok() == Some(used));
+    if !counted || used != net.services.len() || net.changes.len() > used.saturating_sub(1) {
         return None;
     }
     hhmm(now.whole()?)

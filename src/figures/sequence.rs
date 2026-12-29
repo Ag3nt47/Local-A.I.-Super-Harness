@@ -49,7 +49,7 @@ macro_rules! it {
     };
 }
 
-fn ordinal(s: &str) -> Option<usize> {
+pub(super) fn ordinal(s: &str) -> Option<usize> {
     const WORDS: [&str; 20] = [
         "first",
         "second",
@@ -376,13 +376,17 @@ pub(super) fn solve(p: &Problem) -> Option<String> {
     let (first, rest) = p.facts.split_first()?;
     let c = re!(
         r"^(?:(?:a|the|this) sequence(?: of (?:whole )?numbers)? (?:begins|starts|opens)(?: off)?(?: with)?(?: the (?:terms|numbers))?",
-        r"|the first (?:[a-z]+ )?terms? of (?:a|the|this) sequence (?:are|is)) (?P<list>-?\d+(?:(?:, and |, | and )-?\d+)*)$"
+        r"|the first (?:(?P<told>[a-z]+|\d+) )?terms? of (?:a|the|this) sequence (?:are|is)) (?P<list>-?\d+(?:(?:, and |, | and )-?\d+)*)$"
     )
     .captures(first)?;
     let mut terms: Vec<i128> = items(group(&c, "list"))
         .into_iter()
         .map(int)
         .collect::<Option<_>>()?;
+    // "The first three terms" must be followed by that many.
+    if let Some(told) = c.name("told") {
+        (count(told.as_str()) == i128::try_from(terms.len()).ok()).then_some(())?;
+    }
     let mut rule = Rule::default();
     let mut checks: Vec<(usize, i128)> = Vec::new();
     for &fact in rest {

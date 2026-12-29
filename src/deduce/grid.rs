@@ -1,467 +1,479 @@
 //! Logic grids: a few people each take one different value from each of
 //! one to three categories, with clues that tie people and values together.
+//! Since nobody shares a value, every clue comes down to "this one is (or
+//! is not) the same person as that one", whatever verb it uses.
 
-use super::text::{self, group, Sentence};
+use super::text::{self, group, Doc, Lexicon, Reader, Table};
 use super::world::{self, Clue, Who};
+use std::sync::LazyLock;
 
-/// One category: the verb that links a person to its values, any words
-/// that follow the verb ("get to work"), its noun and its values.
-struct Cat {
-    verbs: Vec<String>,
-    tail: String,
-    noun: String,
-    /// Values are ways of travelling, introduced with "by" or "on".
-    travel: bool,
-    values: Vec<String>,
-}
+// Verbs of having, choosing and using only link somebody to a value. They
+// are kept apart from "is", because "A likes the dog owner" does not say
+// that A is the dog owner.
+const LINKS: Table = &[
+    (
+        "has|have|had|having|owns|own|owned|took up|take up|takes up|taken up|taking up|practises|practise|practised|practices|practice|practiced|likes|like|liked|prefers|prefer|preferred|loves|love|loved|enjoys|enjoy|favours|favour|favors|favor|chooses|choose|chose|chosen|picks|pick|picked|selects|select|selected|takes|take|took|gets|get|got|uses|use|used|keeps|keep|kept|holds|hold|held|goes|go|went|travels|travel|travelled|traveled|comes|come|came|commutes|commute|rides|ride|rode|catches|catch|brings|bring|brought|carries|carry|orders|order|ordered|makes|make|made|buys|buy|bought|belongs|look after|looks after|looked after|looking after|care for|cares for|cared for|caring for|tend|tends|tended|tending|play|plays|played|playing|drink|drinks|drank|drinking|wear|wears|wore|wearing|eat|eats|ate|eating|drive|drives|drove|driving|read|reads|reading|study|studies|studied|studying|speak|speaks|spoke|speaking|grow|grows|grew|growing|cook|cooks|cooked|cooking|bake|bakes|baked|baking|paint|paints|painted|painting|support|supports|supported|supporting|visit|visits|visited|visiting|collect|collects|collected|collecting|teach|teaches|taught|teaching|practise|practises|practised|practising|practice|practices|practiced|practicing|write|writes|wrote|writing|sing|sings|sang|singing|watch|watches|watched|watching|plant|plants|planted|planting|raise|raises|raised|raising|breed|breeds|bred|breeding|fly|flies|flew|flying|sail|sails|sailed|sailing|learn|learns|learned|learnt|learning|work|works|worked|working|live|lives|lived|living|owning|using|choosing|picking|taking|getting|keeping|holding|bringing|carrying|ordering|making|buying|riding|travelling|traveling|going|coming|liking|enjoying|loving|preferring|receive|receives|received|receiving|adopt|adopts|adopted|adopting|attend|attends|attended|attending|join|joins|joined|joining|serve|serves|served|serving|sell|sells|sold|selling|feed|feeds|fed|feeding|walk|walks|walked|walking|train|trains|trained|training|coach|coaches|coached|coaching|follow|follows|followed|following|want|wants|wanted|wanting|pack|packs|packed|packing|bear|bears|bore|sip|sips|sipped|eaten|worn|drunk|taken|given|give|gives|gave|giving",
+        "v",
+    ),
+    ("with", "w"),
+    (
+        "is|are|was|were|be|does|do|did|by|on|to|of|in|for|favourite|favorite|as|'s|her|his|their|its|she|he|they|them|it|also|too|there",
+        "",
+    ),
+];
 
-struct Grid {
-    cats: Vec<Cat>,
-    /// What the people are called as a group, when the puzzle says.
-    noun: String,
-}
+const WORDS: Table = &[
+    (
+        "one|person|people|someone|owner|holder|user|fan|lover|rider|driver|taker|commuter|traveller|passenger|drinker|player|eater|wearer|keeper|reader|buyer|maker|grower|member|whoever|that|whose",
+        "one",
+    ),
+    ("mapping|maps|mapped", ""),
+    ("no two of them|no two", "no2"),
+    ("same|identical", "same"),
+    ("each|every|all", "each"),
+    ("how", "how"),
+    ("different|distinct|unique|differently", "diff"),
+    ("%list", "list"),
+];
 
-pub(super) fn solve(sentences: &[Sentence]) -> Option<String> {
-    let (first, rest) = sentences.split_first()?;
-    let caps = re!(
-        r"^(?:(\w+) ([a-z]+) (?:- |\())?",
-        names!(),
-        r"(?: -|\))? each ([a-z].+)$"
-    )
-    .captures(first.text)?;
-    let people = text::names(group(&caps, 3))?;
-    let n = people.len();
-    if caps
-        .get(1)
-        .is_some_and(|m| text::count(&m.as_str().to_ascii_lowercase()) != Some(n))
-    {
+static CLUES: LazyLock<Lexicon> =
+    LazyLock::new(|| Lexicon::new(&[text::TURN, WORDS, LINKS, text::BASE]));
+static REPLIES: LazyLock<Lexicon> =
+    LazyLock::new(|| Lexicon::new(&[text::REPLY, WORDS, LINKS, text::BASE]));
+
+pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
+    let doc = Doc::new(sentences, &CLUES)?;
+    let n = doc.people.len();
+    if !(2..=8).contains(&n) || doc.body.iter().any(|line| line.quote.is_some()) {
         return None;
     }
-    let mut cats = Vec::new();
-    for part in re!(r"(?:,| -|\))? and each ").split(group(&caps, 4)) {
-        cats.push(category(part, n)?);
+    // The opening holds the lists of values; the clues follow it.
+    let mut cats: Vec<text::Listing> = Vec::new();
+    let mut shapes: Vec<Vec<String>> = Vec::new();
+    let mut opening = 0;
+    for (at, line) in doc.body.iter().enumerate() {
+        let (shape, found) = text::lists(&line.words, n);
+        if !found.is_empty() {
+            opening = at + 1;
+            cats.extend(found);
+        }
+        shapes.push(shape);
     }
-    // Further categories may follow in sentences of their own.
-    let mut rest = rest;
-    while let Some((next, after)) = rest.split_first() {
-        let Some(caps) =
-            re!("^Each (?:of them |person |one )?(?:also )?([a-z].+)$").captures(next.text)
-        else {
-            break;
-        };
-        cats.push(category(group(&caps, 1), n)?);
-        rest = after;
-    }
-    let values: Vec<Vec<String>> = cats.iter().map(|c| c.values.clone()).collect();
-    let all: Vec<&String> = values.iter().flatten().collect();
-    let clash = all
-        .iter()
-        .enumerate()
-        .any(|(i, a)| all.iter().skip(i + 1).any(|b| a == b));
-    if clash || cats.len() > 3 {
+    let all: Vec<&String> = cats.iter().flat_map(|cat| &cat.values).collect();
+    if !(1..=3).contains(&cats.len()) || !text::distinct(&all) {
         return None;
     }
-    let grid = Grid {
-        cats,
-        noun: group(&caps, 2).to_string(),
+    let plain = Reader {
+        people: &doc.people,
+        values: &[],
+        extra: &[],
+        lexicon: &CLUES,
     };
-    let read = |clause: &str, subject: Option<Who>| grid.clause(clause, subject);
-    let mut clues = Vec::new();
-    for sentence in rest.iter().take_while(|s| !s.ask) {
-        let line = text::canon(sentence.text, &people, &values);
-        match text::compound(&line, None, 4, &read) {
-            Some(clue) => clues.push(clue),
-            None => break,
+    // Around the lists the opening only says that everybody takes a
+    // different one. Its other words name the categories and the group.
+    let mut labels: Vec<(String, usize)> = Vec::new();
+    let mut nouns: Vec<String> = Vec::new();
+    // Each "different" announces one list, in the same sentence or later.
+    let (mut listed, mut cat, mut differs) = (false, 0, 0);
+    let mut lead = text::Lead::default();
+    for shape in shapes.iter().take(opening) {
+        // "No two of them have the same pet": each has a different one.
+        let said = re!(r"\bno2 ((?:[^ ,;&]+ )*?)same\b")
+            .replace(&plain.read(shape), "each ${1}diff")
+            .into_owned();
+        if !lead.admits(&said, &["v", "w", "one"]) {
+            return None;
+        }
+        let names = text::scene(&said, n, &["each", "diff", "list", "one", "v", "w"])?;
+        if names && listed {
+            return None;
+        }
+        listed |= names;
+        let labelled = names || said.split(' ').any(|t| t == "list" || t == "diff");
+        let (mut named, mut counted) = (false, false);
+        for token in said.split(' ') {
+            match token {
+                "diff" => differs += 1,
+                "list" if differs > 0 => (cat, differs) = (cat + 1, differs - 1),
+                "list" => return None,
+                _ if token.starts_with('@') => named = true,
+                _ => {}
+            }
+            // "Five pupils": the word after the head count names the group.
+            match token.strip_prefix('?') {
+                Some(word) if counted || (names && !named) => nouns.push(word.to_string()),
+                Some(word) if labelled => labels.push((word.to_string(), cat)),
+                _ => {}
+            }
+            counted = text::count(token) == Some(n);
         }
     }
-    let ask: Vec<String> = rest
-        .get(clues.len()..)?
-        .iter()
-        .map(|s| text::canon(s.text, &people, &values))
-        .collect();
-    let [question, reply] = ask.as_slice() else {
+    if !listed || cat != cats.len() || differs != 0 {
         return None;
+    }
+    // The opening's words name their category in the clues, in any of
+    // their forms; a word used for two categories names neither.
+    let mut extra: Vec<(String, String)> = Vec::new();
+    for (word, cat) in &labels {
+        let shared = labels.iter().any(|(other, c)| other == word && c != cat);
+        let mark = if shared {
+            String::new()
+        } else {
+            format!("~{cat}")
+        };
+        for form in text::forms(word) {
+            extra.extend(["er", "r"].map(|end| (format!("{form}{end}"), "one".to_string())));
+            extra.push((form, mark.clone()));
+        }
+    }
+    for noun in &nouns {
+        let single = noun.strip_suffix('s').unwrap_or(noun);
+        extra.extend([single.to_string(), format!("{single}s")].map(|w| (w, "one".to_string())));
+    }
+    let values: Vec<Vec<String>> = cats.iter().map(|cat| cat.values.clone()).collect();
+    extra.extend(aliases(&values));
+    let reader = |lexicon| Reader {
+        people: &doc.people,
+        values: &values,
+        extra: &extra,
+        lexicon,
     };
+    let grid = Grid { n };
+    let read = |clause: &str, subject: Option<Subject>| grid.clause(clause, subject);
+    let mut clues = Vec::new();
+    for line in doc.body.iter().skip(opening) {
+        let said = settled(&reader(&CLUES).read(&line.words))?.0;
+        clues.push(text::compound(&said, None, 4, &read)?);
+    }
     if clues.is_empty() {
         return None;
     }
-    let size = grid.cats.len();
-    if text::name_only(reply) {
-        let (cat, value) = grid.fact(question.strip_prefix("who ")?)?;
-        let who = world::decide(n, size, &clues, |w| w.holder(cat, value))?;
-        return people.get(who).cloned();
+    let (question, named) = settled(&reader(&CLUES).read(doc.question.as_ref()?))?;
+    let reply = reader(&REPLIES).read(&doc.reply);
+    // The category the question names, if it names one.
+    let asked = named.first().copied();
+    if named.iter().any(|cat| Some(*cat) != asked) {
+        return None;
     }
-    if let Some(caps) = re!(
-        say!(),
-        r"a json object (?:whose keys are the (?:(\w+) )?names and whose values are (?:each )?",
-        "|(?:mapping|that maps) each (?:name|person) to )",
-        r"(?:one of )?(?:the words? |the [a-z]+ )?(#.+)$"
-    )
-    .captures(reply)
-    {
-        let stated = caps.get(1).map(|m| text::count(m.as_str()));
-        let cat = listed(group(&caps, 2), n)?;
-        if stated.is_some_and(|s| s != Some(n)) || !grid.asks_all(question, cat) {
+    let size = cats.len();
+    // The linking verb of a question carries nothing.
+    let question = question
+        .split(' ')
+        .filter(|t| *t != "v")
+        .collect::<Vec<_>>()
+        .join(" ");
+    if text::name_only(&reply.replace("one ", ""), &nouns) {
+        let caps = re!(r"^(?:who|which) [#$](\d)\.(\d)$").captures(&question)?;
+        let (cat, value) = (text::digit(group(&caps, 1))?, text::digit(group(&caps, 2))?);
+        let who = world::decide(n, size, &clues, |w| w.holder(cat, value))?;
+        return doc.people.get(who).cloned();
+    }
+    if reply.split(' ').any(|t| t == "obj") {
+        let cat = object(&reply, n, asked)?;
+        if !re!("^(?:(?:how|which) each(?: one)?|who which)$").is_match(&question) {
             return None;
         }
         let chosen = world::decide(n, size, &clues, |w| {
             (0..n).map(|p| w.value(cat, p)).collect::<Option<Vec<_>>>()
         })?;
         let mut object = serde_json::Map::new();
-        for (person, value) in people.iter().zip(chosen) {
+        for (person, value) in doc.people.iter().zip(chosen) {
             object.insert(
                 person.clone(),
-                grid.cats.get(cat)?.values.get(value)?.clone().into(),
+                cats.get(cat)?.values.get(value)?.clone().into(),
             );
         }
         return serde_json::to_string(&object).ok();
     }
-    // "What does X bring?" answered with the value itself.
-    let (who, cat) = grid.asks_one(question)?;
-    let noun = &grid.cats.get(cat)?.noun;
-    let caps = re!(say!(), "(?:the |one |a single )?([a-z]+)(?: only| alone)?$").captures(reply)?;
-    if grid.cats.get(cat)?.travel || ![noun.as_str(), "word"].contains(&group(&caps, 1)) {
+    // "Which pet does Dana own?" answered with the value itself.
+    let caps = re!(r"^(?:which|how) @(\d)$").captures(&question)?;
+    let (who, cat) = (text::digit(group(&caps, 1))?, asked?);
+    let (wanted, label) = settled(&reply)?;
+    let fine = ["", "word", "1 word"].contains(&wanted.as_str())
+        && label.iter().all(|named| *named == cat)
+        && !(wanted.is_empty() && label.is_empty());
+    if cats.get(cat)?.travel || !fine {
         return None;
     }
     let value = world::decide(n, size, &clues, |w| w.value(cat, who))?;
-    grid.cats.get(cat)?.values.get(value).cloned()
+    cats.get(cat)?.values.get(value).cloned()
 }
 
-// A list such as "#0.0, #0.1 or #0.2" naming every value of one category.
-fn listed(list: &str, n: usize) -> Option<usize> {
-    let mut seen = 0u32;
-    let mut cat = None;
-    for part in text::split_list(list) {
-        let caps = re!(r"^#(\d)\.(\d)$").captures(part)?;
-        let here = text::digit(group(&caps, 1))?;
-        if cat.is_some_and(|c| c != here) {
-            return None;
-        }
-        cat = Some(here);
-        seen |= 1 << text::digit(group(&caps, 2))?;
-    }
-    cat.filter(|_| seen == (1 << n) - 1)
-}
-
-// "get to work a different way - by bike, by car or on foot"
-fn category(part: &str, n: usize) -> Option<Cat> {
-    let caps =
-        re!(r"^([a-z]+)((?: [a-z]+){0,3}?) a different ([a-z]+)(?: - |: | from | \(|, )(.+?)\)?$")
-            .captures(part)?;
-    let list = group(&caps, 4);
-    let travel = text::split_list(list)
-        .iter()
-        .any(|p| p.starts_with("by ") || p.starts_with("on "));
-    let values = text::options(list, &["a ", "an ", "the ", "by ", "on "])?;
-    (values.len() == n).then(|| Cat {
-        verbs: forms(group(&caps, 1)),
-        tail: group(&caps, 2).trim().to_string(),
-        noun: group(&caps, 3).to_string(),
-        travel,
-        values,
-    })
-}
-
-// The forms a verb takes in clues: "brings", "bring", "brought".
-fn forms(verb: &str) -> Vec<String> {
-    const IRREGULAR: [[&str; 3]; 20] = [
-        ["bring", "brings", "brought"],
-        ["choose", "chooses", "chose"],
-        ["get", "gets", "got"],
-        ["take", "takes", "took"],
-        ["have", "has", "had"],
-        ["win", "wins", "won"],
-        ["drink", "drinks", "drank"],
-        ["eat", "eats", "ate"],
-        ["wear", "wears", "wore"],
-        ["keep", "keeps", "kept"],
-        ["ride", "rides", "rode"],
-        ["drive", "drives", "drove"],
-        ["make", "makes", "made"],
-        ["buy", "buys", "bought"],
-        ["hold", "holds", "held"],
-        ["grow", "grows", "grew"],
-        ["read", "reads", "read"],
-        ["speak", "speaks", "spoke"],
-        ["teach", "teaches", "taught"],
-        ["go", "goes", "went"],
+// Other words for a value: the person named after it ("drummer" for
+// drums, "cellist" for cello) and the verb of a way of travelling.
+fn aliases(values: &[Vec<String>]) -> Vec<(String, String)> {
+    const MOVES: [(&[&str], &[&str]); 3] = [
+        (
+            &["bike", "bicycle", "cycle"],
+            &[
+                "cycle", "cycles", "cycled", "cycling", "cyclist", "bikes", "biked",
+            ],
+        ),
+        (&["car"], &["drive", "drives", "drove", "driving", "driver"]),
+        (&["foot"], &["walk", "walks", "walked", "walking", "walker"]),
     ];
-    if let Some(row) = IRREGULAR.iter().find(|row| row.contains(&verb)) {
-        return row.iter().map(|w| w.to_string()).collect();
-    }
-    let stems: Vec<&str> = match (
-        verb.strip_suffix("ed"),
-        verb.strip_suffix("es"),
-        verb.strip_suffix('s'),
-    ) {
-        (Some(stem), ..) => vec![stem, verb.strip_suffix('d').unwrap_or(stem)],
-        (_, Some(stem), Some(other)) => vec![stem, other],
-        (_, _, Some(stem)) => vec![stem],
-        _ => vec![verb],
-    };
-    let mut out = vec![verb.to_string()];
-    for stem in stems {
-        out.extend(
-            ["", "s", "es", "d", "ed"]
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (c, list) in values.iter().enumerate() {
+        for (v, value) in list.iter().enumerate() {
+            let mark = format!("#{c}.{v}");
+            // A word for the person, not the thing: "cellist", "driver".
+            let person = format!("one #{c}.{v}");
+            let stem = value.strip_suffix('s').unwrap_or(value);
+            let cut = stem.strip_suffix(['e', 'o', 'a']).unwrap_or(stem);
+            let twin = stem.chars().last().map(|last| format!("{stem}{last}"));
+            let mut bases = vec![stem.to_string(), cut.to_string()];
+            bases.extend(twin);
+            for base in bases.iter().filter(|base| base.len() >= 3) {
+                out.extend(["er", "ist"].map(|end| (format!("{base}{end}"), person.clone())));
+            }
+            // "Fencer" for fencing, "rower" for rowing, "cyclist" for cycling.
+            if let Some(doing) = value.strip_suffix("ing").filter(|doing| doing.len() >= 3) {
+                out.extend(["er", "ist"].map(|end| (format!("{doing}{end}"), person.clone())));
+            }
+            for (_, verbs) in MOVES
                 .iter()
-                .map(|end| format!("{stem}{end}")),
-        );
+                .filter(|(nouns, _)| nouns.contains(&value.as_str()))
+            {
+                out.extend(verbs.iter().map(|verb| {
+                    let agent = verb.ends_with("er") || verb.ends_with("ist");
+                    (
+                        verb.to_string(),
+                        if agent { &person } else { &mark }.clone(),
+                    )
+                }));
+            }
+        }
     }
-    out
+    // A word that could stand for two values stands for neither.
+    let clear = |word: &str| {
+        let mut marks = out.iter().filter(|(w, _)| w == word).map(|(_, mark)| mark);
+        let first = marks.next();
+        marks.all(|other| Some(other) == first)
+            && !values.iter().flatten().any(|value| value == word)
+    };
+    out.iter()
+        .filter(|(word, _)| clear(word))
+        .cloned()
+        .collect()
+}
+
+// Checks that every category word stands with a value of its own
+// category, then takes those words out and marks the values that describe
+// a person. Also gives the categories named.
+fn settled(line: &str) -> Option<(String, Vec<usize>)> {
+    let mut out: Vec<&str> = Vec::new();
+    let mut named = Vec::new();
+    let mut label = None;
+    // The categories of the values the clause has had so far.
+    let mut had: Vec<usize> = Vec::new();
+    let category = |token: &str| {
+        let caps = re!(r"^#(\d)\.\d$").captures(token)?;
+        text::digit(group(&caps, 1))
+    };
+    for (at, token) in line.split(' ').enumerate() {
+        if let Some(cat) = token.strip_prefix('~') {
+            let cat = text::digit(cat)?;
+            named.push(cat);
+            // "The green apron": the word may follow its value. Otherwise
+            // it reaches forward, as far as the next verb or joining word.
+            // "The cruise was not booked for May": the word has its
+            // value already.
+            if !had.contains(&cat) {
+                label = Some(cat);
+            }
+            continue;
+        }
+        // Only an opening "who" asks; elsewhere it is "the one who".
+        let token = if at > 0 && token == "who" {
+            "one"
+        } else {
+            token
+        };
+        if ["&", ",", ";", "v", "w"].contains(&token) {
+            label = None;
+        }
+        if ["&", ",", ";"].contains(&token) {
+            had.clear();
+        }
+        had.extend(category(token));
+        if let (Some(cat), Some(wanted)) = (category(token), label) {
+            if cat != wanted {
+                return None;
+            }
+        }
+        out.push(token);
+    }
+    // "The dog owner", then "the one who owns the dog" and "the person
+    // with the dog", describe a person: the value is marked `$`, not `#`.
+    let joined = out.join(" ");
+    let after = re!(r"#(\d\.\d)(?: one)+").replace_all(&joined, "$$$1");
+    let told = re!(r"(?:one )+(?:v |w )?#(\d\.\d)").replace_all(&after, "$$$1");
+    let stray = told.split(' ').any(|t| t == "w");
+    (!stray).then(|| (told.trim().to_string(), named))
+}
+
+// The category a JSON object's values are to come from: the one whose
+// values the instruction lists, or else the one it or the question names.
+// The names must be the keys, not the values.
+fn object(reply: &str, n: usize, asked: Option<usize>) -> Option<usize> {
+    let mut seen: Vec<(usize, usize)> = Vec::new();
+    let mut named = asked;
+    // The order in which keys, values, names and the category appear.
+    let mut roles = String::new();
+    for token in reply.split(' ') {
+        let role = match token {
+            "obj" | "1" | "word" | "that" | "&" | "," | "or" | "each" | "one" | ":" | "-" | "("
+            | ")" | "which" | "diff" | "v" | "w" => continue,
+            "keys" => 'K',
+            "vals" => 'V',
+            "names" => 'N',
+            _ => {
+                if let Some(cat) = token.strip_prefix('~') {
+                    if named
+                        .replace(text::digit(cat)?)
+                        .is_some_and(|before| Some(before) != named)
+                    {
+                        return None;
+                    }
+                } else if let Some(caps) = re!(r"^#(\d)\.(\d)$").captures(token) {
+                    seen.push((text::digit(group(&caps, 1))?, text::digit(group(&caps, 2))?));
+                } else if text::count(token) == Some(n) {
+                    continue;
+                } else {
+                    return None;
+                }
+                'L'
+            }
+        };
+        if !roles.ends_with(role) {
+            roles.push(role);
+        }
+    }
+    let fine = [
+        "KNVL", "NKLV", "KNLV", "NKVL", "NL", "KNL", "NKL", "KN", "NK",
+    ];
+    if !fine.contains(&roles.as_str()) {
+        return None;
+    }
+    let Some((cat, _)) = seen.first() else {
+        return named;
+    };
+    // A list of values must hold every value of one category once.
+    let whole = seen.len() == n && text::distinct(&seen) && seen.iter().all(|(c, _)| c == cat);
+    (whole && named.is_none_or(|k| k == *cat)).then_some(*cat)
+}
+
+/// Who a clause is about, and whether the words describe a person ("A",
+/// "the dog owner") and not a thing ("the dog").
+type Subject = (Who, bool);
+
+struct Grid {
+    n: usize,
 }
 
 impl Grid {
-    // A travel value named by its own verb or noun: "cycles", "the driver".
-    fn mode(&self, word: &str) -> Option<(usize, usize)> {
-        let wanted: &[&str] = match word {
-            "cycle" | "cycles" | "cycled" | "bikes" | "biked" | "cyclist" => {
-                &["bike", "bicycle", "cycle"]
-            }
-            "drive" | "drives" | "drove" | "driver" => &["car"],
-            "walk" | "walks" | "walked" | "walker" => &["foot"],
-            _ => return None,
-        };
-        let mut found = self
-            .cats
-            .iter()
-            .enumerate()
-            .filter(|(_, cat)| cat.travel)
-            .filter_map(|(c, cat)| {
-                Some((
-                    c,
-                    cat.values
-                        .iter()
-                        .position(|v| wanted.contains(&v.as_str()))?,
-                ))
-            });
-        found.next().filter(|_| found.next().is_none())
-    }
-
-    // A word for the person who holds a value of this category: one of a
-    // few general ones, or the category's own verb turned into a noun.
-    fn agent(&self, cat: usize, word: &str) -> bool {
-        const GENERAL: [&str; 4] = ["person", "owner", "holder", "user"];
-        const TRAVEL: [&str; 6] = [
-            "rider",
-            "driver",
-            "taker",
-            "commuter",
-            "traveller",
-            "passenger",
-        ];
-        self.cats.get(cat).is_some_and(|cat| {
-            let own = cat
-                .verbs
-                .iter()
-                .any(|v| word.strip_suffix("er").or(word.strip_suffix('r')) == Some(v.as_str()));
-            GENERAL.contains(&word) || own || (cat.travel && TRAVEL.contains(&word))
-        })
-    }
-
-    // "brings #1.2", "goes on #0.3", "cycles": one person-to-value link.
-    fn fact(&self, said: &str) -> Option<(usize, usize)> {
-        if let Some(found) = self.mode(said) {
-            return Some(found);
+    fn who(&self, token: &str) -> Option<Subject> {
+        if let Some(person) = token.strip_prefix('@') {
+            let who = text::digit(person)
+                .filter(|p| *p < self.n)
+                .map(Who::Person)?;
+            return Some((who, true));
         }
-        let caps = re!(r"^([a-z]+)((?: [a-z]+)*?)(?: (by|on))? #(\d)\.(\d)$").captures(said)?;
-        let (verb, tail, link) = (group(&caps, 1), group(&caps, 2).trim(), group(&caps, 3));
-        let (c, v) = (text::digit(group(&caps, 4))?, text::digit(group(&caps, 5))?);
-        let cat = self.cats.get(c)?;
-        let own = cat.verbs.iter().any(|w| w == verb) && tail == cat.tail;
-        let bare = tail.is_empty();
-        let fine = if cat.travel {
-            let goes = [
-                "go",
-                "goes",
-                "went",
-                "travel",
-                "travels",
-                "travelled",
-                "come",
-                "comes",
-                "came",
-                "commute",
-                "commutes",
-                "commuted",
-            ];
-            let takes = [
-                "take", "takes", "took", "ride", "rides", "rode", "use", "uses", "used", "catch",
-                "catches",
-            ];
-            (!link.is_empty() && (own || (bare && goes.contains(&verb))))
-                || (link.is_empty() && bare && takes.contains(&verb))
-        } else {
-            link.is_empty()
-                && (own || (bare && ["has", "have", "had", "is", "was"].contains(&verb)))
-        };
-        fine.then_some((c, v))
+        let (cat, value) = self.value(token)?;
+        Some((Who::Holder(cat, value), token.starts_with('$')))
     }
 
-    // "soup or salad" after a shared verb, or whole alternatives.
-    fn either(&self, said: &str) -> Option<Vec<(usize, usize)>> {
-        let mut parts = said.split(" or ");
-        let lead = parts.next()?;
-        let head = lead.find('#').and_then(|at| lead.get(..at)).unwrap_or("");
-        let mut out = vec![self.fact(lead)?];
-        for part in parts {
-            out.push(
-                self.fact(part)
-                    .or_else(|| self.fact(&format!("{head}{part}")))?,
-            );
-        }
-        Some(out)
+    fn value(&self, token: &str) -> Option<(usize, usize)> {
+        let caps = re!(r"^[#$](\d)\.(\d)$").captures(token)?;
+        Some((text::digit(group(&caps, 1))?, text::digit(group(&caps, 2))?))
     }
 
-    fn pred(&self, who: Who, said: &str) -> Option<Clue> {
-        let has = |(cat, value): (usize, usize)| Clue::Has(who, cat, value);
-        let none = |facts: Vec<(usize, usize)>| {
-            Clue::All(facts.into_iter().map(|f| has(f).not()).collect())
-        };
+    // "@1 not #0.2", "#0.1 neither #1.0 nor #1.2", "neither @0 nor @1 #0.0".
+    fn clause(&self, clause: &str, subject: Option<Subject>) -> Option<(Clue, Option<Subject>)> {
         if let Some(caps) =
-            re!("^(?:does not|doesn't|did not|didn't|do not|don't|never) (.+)$").captures(said)
+            re!(r"^(neither|either) (@\d|[#$]\d\.\d) (?:nor|or) (@\d|[#$]\d\.\d) (.+)$")
+                .captures(clause)
         {
-            return Some(none(self.either(group(&caps, 1))?));
-        }
-        if let Some(caps) = re!("^(is|was) not (.+)$").captures(said) {
-            return Some(none(self.either(&format!(
-                "{} {}",
-                group(&caps, 1),
-                group(&caps, 2)
-            ))?));
-        }
-        if let Some(caps) = re!("^neither (.+) nor (.+)$").captures(said) {
-            return Some(none(vec![
-                self.fact(group(&caps, 1))?,
-                self.fact(group(&caps, 2))?,
-            ]));
-        }
-        if let Some(caps) = re!("^(.+?) neither (.+) nor (.+)$").captures(said) {
-            let link = |at: usize| self.fact(&format!("{} {}", group(&caps, 1), group(&caps, at)));
-            return Some(none(vec![link(2)?, link(3)?]));
-        }
-        let facts = self.either(said)?;
-        match facts.as_slice() {
-            [one] => Some(has(*one)),
-            // "A or B" is only clear-cut when both cannot hold at once.
-            [first, ..] if facts.iter().all(|f| f.0 == first.0) => {
-                Some(Clue::Any(facts.into_iter().map(has).collect()))
-            }
-            _ => None,
-        }
-    }
-
-    fn clause(&self, clause: &str, subject: Option<Who>) -> Option<(Clue, Option<Who>)> {
-        let digit = |caps: &regex::Captures, at: usize| text::digit(group(caps, at));
-        if let Some(caps) = re!(r"^neither @(\d) nor @(\d) (.+)$").captures(clause) {
-            let said = group(&caps, 3);
-            let plain =
-                !said.contains("not ") && !said.contains("n't ") && !said.contains("neither ");
-            let both =
-                [1, 2].map(|at| Some(self.pred(Who::Person(digit(&caps, at)?), said)?.not()));
+            let said = group(&caps, 4);
+            let denied = group(&caps, 1) == "neither";
+            let plain = !said.contains("not") && !said.contains("neither");
+            let fits = denied == clause.contains(" nor ") && denied != clause.contains(" or ");
+            let both = [2, 3].map(|at| self.pred(self.who(group(&caps, at))?, said));
             let [Some(a), Some(b)] = both else {
                 return None;
             };
-            return plain.then(|| (Clue::All(vec![a, b]), None));
+            let clue = if denied {
+                Clue::All(vec![a.not(), b.not()])
+            } else {
+                Clue::Any(vec![a, b])
+            };
+            return (plain && fits).then_some((clue, None));
         }
-        if let Some(caps) =
-            re!(r"^@(\d)'s ([a-z]+) (?:is|was) (not )?#(\d)\.(\d)$").captures(clause)
-        {
-            let (who, cat, value) = (
-                Who::Person(digit(&caps, 1)?),
-                digit(&caps, 4)?,
-                digit(&caps, 5)?,
-            );
-            let fine = self
-                .cats
-                .get(cat)
-                .is_some_and(|c| c.noun == group(&caps, 2));
-            return fine.then(|| {
-                (
-                    Clue::Has(who, cat, value).when(caps.get(3).is_some()),
-                    Some(who),
-                )
-            });
-        }
-        let mut readings = Vec::new();
-        if let Some(caps) = re!(r"^@(\d) (.+)$").captures(clause) {
-            readings.push((Who::Person(digit(&caps, 1)?), caps.get(2)?.as_str()));
-        } else if let Some(caps) = re!(r"^#(\d)\.(\d) ([a-z]+) (.+)$").captures(clause) {
-            // "The tram rider": a value followed by a word for a person.
-            let word = group(&caps, 3);
-            if self.agent(digit(&caps, 1)?, word) {
-                readings.push((
-                    Who::Holder(digit(&caps, 1)?, digit(&caps, 2)?),
-                    caps.get(4)?.as_str(),
-                ));
+        // "The dog belongs to A", "the dog owner is not A".
+        if let Some(caps) = re!(r"^([#$]\d\.\d) (not )?(v )?(not )?@(\d)$").captures(clause) {
+            let (holder, told) = self.who(group(&caps, 1))?;
+            let (person, _) = self.who(&format!("@{}", group(&caps, 5)))?;
+            let Who::Holder(cat, value) = holder else {
+                return None;
+            };
+            let twice = caps.get(2).is_some() && caps.get(4).is_some();
+            if twice || (told && caps.get(3).is_some()) {
+                return None;
             }
-        } else if let Some(caps) = re!("^the (cyclist|driver|walker) (.+)$").captures(clause) {
-            let (cat, value) = self.mode(group(&caps, 1))?;
-            readings.push((Who::Holder(cat, value), caps.get(2)?.as_str()));
-        } else if let Some(caps) =
-            re!(r"^the (?:one|person) with #(\d)\.(\d) (.+)$").captures(clause)
-        {
-            readings.push((
-                Who::Holder(digit(&caps, 1)?, digit(&caps, 2)?),
-                caps.get(3)?.as_str(),
+            let negated = caps.get(2).is_some() || caps.get(4).is_some();
+            return Some((
+                Clue::Has(person, cat, value).when(negated),
+                Some((holder, told)),
             ));
-        } else if let Some(caps) = re!("^(?:the ([a-z]+) (?:who|that)|whoever) (.+)$")
-            .captures(clause)
-            .filter(|caps| {
-                caps.get(1)
-                    .is_none_or(|m| text::member(m.as_str(), &self.noun))
-            })
-        {
-            // "The one who cycles brings curry": try every place the
-            // description could end.
-            let said = caps.get(2)?.as_str();
-            for (at, _) in said.match_indices(' ') {
-                if let Some((cat, value)) = self.fact(said.get(..at)?) {
-                    readings.push((Who::Holder(cat, value), said.get(at + 1..)?));
-                }
-            }
-        } else {
-            readings.push((subject?, clause));
         }
-        let mut read = readings
-            .into_iter()
-            .filter_map(|(who, said)| Some((self.pred(who, said)?, Some(who))));
-        read.next().filter(|_| read.next().is_none())
-    }
-
-    // "How does each person get to work?" or "Who brings which lunch?"
-    fn asks_all(&self, question: &str, cat: usize) -> bool {
-        let Some(cat) = self.cats.get(cat) else {
-            return false;
+        let (who, said) = match re!(r"^(@\d|[#$]\d\.\d) (.+)$").captures(clause) {
+            // "Nor" only carries on from a denial before it.
+            Some(caps) if re!(r"^(?:v )?nor ").is_match(group(&caps, 2)) => return None,
+            Some(caps) => (self.who(group(&caps, 1))?, caps.get(2)?.as_str()),
+            None => (subject?, clause),
         };
-        let verb = |word: &str| cat.verbs.iter().any(|w| w == word);
-        if let Some(caps) =
-            re!("^who ([a-z]+)((?: [a-z]+)*?) (?:which ([a-z]+)|what)$").captures(question)
-        {
-            let noun = caps.get(3).is_none_or(|m| m.as_str() == cat.noun);
-            return verb(group(&caps, 1)) && group(&caps, 2).trim() == cat.tail && noun;
-        }
-        re!(
-            "^(?:how|what|which ([a-z]+)) (?:does|did) each (?:of (?:the )?)?([a-z]+) ",
-            "([a-z]+)((?: [a-z]+)*)$"
-        )
-        .captures(question)
-        .is_some_and(|caps| {
-            let noun = caps.get(1).is_none_or(|m| m.as_str() == cat.noun);
-            let each = text::member(group(&caps, 2), &self.noun);
-            verb(group(&caps, 3)) && group(&caps, 4).trim() == cat.tail && noun && each
-        })
+        Some((self.pred(who, said)?, Some(who)))
     }
 
-    // "Which lunch does @1 bring?" gives the person and the category.
-    fn asks_one(&self, question: &str) -> Option<(usize, usize)> {
-        let caps = re!(r"^(?:what|which ([a-z]+)) (?:does|did) @(\d) ([a-z]+)((?: [a-z]+)*)$")
-            .captures(question)?;
-        let mut fits = self.cats.iter().enumerate().filter(|(_, cat)| {
-            cat.verbs.iter().any(|w| w == group(&caps, 3))
-                && group(&caps, 4).trim() == cat.tail
-                && caps.get(1).is_none_or(|m| m.as_str() == cat.noun)
-        });
-        let (cat, _) = fits.next().filter(|_| fits.next().is_none())?;
-        Some((text::digit(group(&caps, 2))?, cat))
+    fn pred(&self, (who, person): Subject, said: &str) -> Option<Clue> {
+        // A verb between two people is not "is": it ties nobody to a value.
+        let acts = said.split(' ').any(|t| t == "v");
+        let said = said
+            .split(' ')
+            .filter(|t| *t != "v")
+            .collect::<Vec<_>>()
+            .join(" ");
+        if person && acts && said.contains('$') {
+            return None;
+        }
+        let caps = re!(
+            r"^(not |neither |nor )?(?:either )?([#$]\d\.\d(?: (?:, |or |, or |nor |, nor )[#$]\d\.\d)*)$"
+        )
+        .captures(&said)?;
+        let list = group(&caps, 2);
+        let joins = |word: &str| list.split(' ').any(|t| t == word);
+        let values: Option<Vec<(usize, usize)>> = list
+            .split(' ')
+            .filter(|t| t.starts_with(['#', '$']))
+            .map(|t| self.value(t))
+            .collect();
+        let values = values.filter(|values| text::distinct(values))?;
+        let (first, _) = values.first()?;
+        // Somebody known by a value cannot take another of its category,
+        // and "A or B" is only clear-cut when both cannot hold at once.
+        let own = matches!(who, Who::Holder(cat, _) if values.iter().any(|(c, _)| *c == cat));
+        let mixed = values.iter().any(|(c, _)| c != first);
+        let fine = match group(&caps, 1) {
+            "neither " => joins("nor") && !joins("or"),
+            _ => !joins("nor"),
+        };
+        if own || !fine || (mixed && values.len() > 1 && caps.get(1).is_none()) {
+            return None;
+        }
+        let has: Vec<Clue> = values
+            .into_iter()
+            .map(|(cat, value)| Clue::Has(who, cat, value))
+            .collect();
+        Some(Clue::Any(has).when(caps.get(1).is_some()))
     }
 }

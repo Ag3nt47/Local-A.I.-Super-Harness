@@ -1,355 +1,427 @@
 //! Shared-work questions: people with their own paces who start, stop and
 //! resume at clock times until one job is done.
 
-use super::common::{clauses, clock, count, form, hhmm, plain, span, Form, Q};
+use super::common::{hhmm, Form, Q};
 use super::rates::{finish, Event};
+use super::read::{akin, grounded, scan, timed, Found, Item, Line, Problem, Val, EVERYDAY};
+use super::shifts::{ASSUMED, MOVES, SOLO};
+use super::words::HAPPENINGS;
 
-#[derive(Default)]
+/// Who a clause speaks of.
+#[derive(Clone, Debug)]
+enum Who {
+    Set(Vec<usize>),
+    /// Whoever can do what the clause says, perhaps a stated number of them.
+    Open(Option<usize>),
+}
+
+struct Move {
+    at: i128,
+    who: Who,
+    on: bool,
+    gone: bool,
+}
+
 struct Crew {
     names: Vec<String>,
-    rates: Vec<Q>,
-    verb: Option<String>,
-    object: Option<String>,
+    moves: Vec<Move>,
+    /// How many people, or exactly who, a closing "work until done" speaks of.
+    expect: Vec<Who>,
+    asked: bool,
+    headcount: Option<i128>,
+    /// People said to work without a break.
+    nonstop: Vec<usize>,
 }
 
 impl Crew {
-    /// Whether a word names the job itself: "tiling", "hall", "work".
-    fn job_word(&self, word: &str) -> bool {
-        if matches!(word, "work" | "working" | "job" | "task") {
-            return true;
+    fn name(&self, line: &Line, at: usize) -> Found {
+        let text = line.text(at);
+        let text = text.strip_suffix("'s").unwrap_or(text);
+        let index = self.names.iter().position(|n| n == text)?;
+        line.toks.get(at).filter(|t| t.cap)?;
+        Some(('N', 1, Val::N(i128::try_from(index).ok()?)))
+    }
+
+    /// "all three", "everyone" (`A`); "both", "they", "each of them" (`B`).
+    fn group(&self, line: &Line, at: usize) -> Found {
+        let words: Vec<&str> = (0..4).map(|k| line.text(at + k)).collect();
+        let number = |k: usize| {
+            line.toks.get(at + k).and_then(|t| match &t.kind {
+                super::read::Kind::Num(n) => n.whole(),
+                _ => None,
+            })
+        };
+        let (kind, len, size) = match words.as_slice() {
+            ["all", "of", "them", ..] => ('A', 3, -1),
+            ["they", "all", ..] => ('A', 2, -1),
+            ["all", ..] | ["the", ..] if number(1).is_some() => {
+                let of_them =
+                    usize::from(line.text(at + 2) == "of" && line.text(at + 3) == "them") * 2;
+                ('A', 2 + of_them, number(1)?)
+            }
+            // Whoever else is still at work.
+            ["the", "other" | "remaining", ..] if number(2).is_some() => ('B', 3, number(2)?),
+            ["the", "others" | "rest", ..] => ('B', 2, -1),
+            ["everyone", ..] | ["everybody", ..] | ["all", ..] => ('A', 1, -1),
+            ["they", "both", ..] | ["the", "pair", ..] => ('B', 2, 2),
+            ["both", "of", "them", ..] => ('B', 3, 2),
+            ["both", ..] => ('B', 1, 2),
+            ["each", "of", "them", ..] => ('B', 3, -1),
+            ["they", ..] | ["each", ..] => ('B', 1, -1),
+            ["he", ..] | ["she", ..] => ('B', 1, 1),
+            _ => return None,
+        };
+        Some((kind, len, Val::N(size)))
+    }
+
+    /// One sentence of paces: a name and a length of time per clause.
+    fn paces(&mut self, line: &Line, rates: &mut [Option<Q>], solo: &mut bool) -> Option<()> {
+        let found = scan(line, SOLO, |at| self.name(line, at));
+        found.safe(line, &[]).then_some(())?;
+        *solo |= found.shape.contains('a');
+        let shape = found.shape.replace('a', "");
+        let items: Vec<&Item> = found.items.iter().filter(|m| m.kind != 'a').collect();
+        if !re!(r"^(?:Nd)+$").is_match(&shape) && !re!(r"^(?:dN)+$").is_match(&shape) {
+            return None;
         }
-        let (Some(verb), Some(object)) = (&self.verb, &self.object) else {
-            return false;
-        };
-        let stem = verb.strip_suffix('e').unwrap_or(verb);
-        let doubled = verb.chars().last().map(|c| format!("{verb}{c}ing"));
-        word == format!("{verb}ing")
-            || word == format!("{stem}ing")
-            || doubled.as_deref() == Some(word)
-            || object.split(' ').any(|w| w == word)
-    }
-
-    /// Whether a word says the job is over: "finished", or "tiled" for "tile".
-    fn done_word(&self, word: &str) -> bool {
-        if matches!(word, "finished" | "done" | "complete" | "completed") {
-            return true;
+        for pair in items.chunks(2) {
+            let (name, time) = match pair {
+                [a, b] if a.kind == 'N' => (a, b),
+                [a, b] => (b, a),
+                _ => return None,
+            };
+            let minutes = time.q().filter(|m| m.positive())?;
+            let slot = rates.get_mut(name.index()?)?;
+            if slot.is_some() {
+                return None;
+            }
+            *slot = Some(Q::ONE.over(minutes)?);
         }
-        let Some(verb) = &self.verb else {
-            return false;
-        };
-        let doubled = verb.chars().last().map(|c| format!("{verb}{c}ed"));
-        word == format!("{verb}ed")
-            || word == format!("{verb}d")
-            || doubled.as_deref() == Some(word)
+        Some(())
     }
 
-    fn padded(&self, middle: Option<&str>, extra: &[&str]) -> bool {
-        middle
-            .unwrap_or("")
-            .split(' ')
-            .filter(|w| !w.is_empty())
-            .all(|w| extra.contains(&w) || self.job_word(w))
-    }
-
-    /// Reads "working alone, Ana could tile a hall in 12 hours, Ben in 15 hours".
-    fn paces(&mut self, s: &str) -> Option<()> {
-        let (body, mut solo) = match re!(
-            r"^(?:(?:each )?working (?:alone|single-handed|on (?:his|her|their) own|by (?:himself|herself|themselves))|on (?:his|her|their) own)(?: at (?:a|his|her|their|their own) (?:steady|constant|fixed|even) (?:pace|rate|speed))?, (.+)$"
-        )
-        .captures(s)
-        {
-            Some(c) => (c.get(1)?.as_str(), true),
-            None => (s, false),
+    /// One sentence about starting, stopping or the finished job.
+    fn line(&mut self, lines: &[Line], line: &Line, index: usize) -> Option<()> {
+        let found = scan(line, MOVES, |at| {
+            let word = line.text(at);
+            // "painted" asks about the job that the people "paint".
+            let job = |l: &Line| l.toks.iter().any(|t| t.word() && akin(&t.text, word));
+            // In a statement it must close "until the shed is assembled".
+            let closes =
+                matches!(line.before(at), "is" | "are" | "been" | "gets") && line.has("until");
+            let done = word.ends_with("ed") && word.len() > 4 && (line.asks || closes);
+            if done && lines.iter().filter(|l| !std::ptr::eq(*l, line)).any(job) {
+                return Some(('f', 1, Val::None));
+            }
+            self.name(line, at)
+                .or_else(|| timed(line, at))
+                .or_else(|| self.group(line, at))
+        });
+        let shape = found.shape.as_str();
+        // "When several of them work together, their rates add."
+        let aside = !shape.bytes().any(|b| b"N#odt@<>&10gf".contains(&b))
+            && line.has_any(ASSUMED)
+            && !line.asks;
+        let vouched: &[&str] = if aside {
+            &["several", "more", "some"]
+        } else {
+            &[]
         };
-        let mut any = false;
-        for clause in clauses(body) {
-            let (name, time) = if let Some(c) = re!(
-                r"^([a-z]+)( alone| working alone| on (?:his|her|their) own)? (?:could|can|would) ([a-z]+) (?:(?:an?|the) ([a-z]+(?: [a-z]+)?)|it)( single-handed| unaided| on (?:his|her|their) own)? in (.+)$"
-            )
-            .captures(clause)
-            {
-                let verb = c.get(3)?.as_str();
-                solo |= c.get(2).is_some() || c.get(5).is_some();
-                match c.get(4).map(|m| m.as_str()) {
-                    Some(object) => {
-                        let object = match object.strip_suffix(" alone") {
-                            Some(cut) => {
-                                solo = true;
-                                cut
-                            }
-                            None => object,
-                        };
-                        if !plain(object, 2) || !plain(verb, 1) {
-                            return None;
+        found.safe(line, vouched).then_some(())?;
+        // Where someone comes or goes at a time, every word must be understood.
+        let event = shape.bytes().any(|b| b"@<>&".contains(&b));
+        if event && !grounded(lines, line, &found, HAPPENINGS) {
+            return None;
+        }
+        if line.asks {
+            let wh = line.has("when") || (line.has("what") && line.has_any(&["time", "moment"]));
+            let fits = re!(r"^[AB]?f$").is_match(shape) && wh && !self.asked;
+            self.asked = true;
+            return (fits && grounded(lines, line, &found, &[])).then_some(());
+        }
+        if index == 0 && re!(r"^#?N+$").is_match(shape) {
+            // An opening sentence may simply name the people.
+            if shape.starts_with('#') {
+                self.headcount = found.get(0)?.n();
+            }
+            return Some(());
+        }
+        if shape == "#" {
+            self.headcount = found.get(0)?.n();
+            return Some(());
+        }
+        if !shape.bytes().any(|b| b"N#odt@<>&".contains(&b)) && !shape.ends_with("uf") {
+            return (index == 0 || line.has_any(ASSUMED)).then_some(());
+        }
+        // Clause by clause; `S` stands for the people a clause names.
+        let clauses = [
+            (re!(r"^@(N+B?|A|B)1"), 0),
+            (re!(r"^@(N+B?|A|B)0+(g?)"), 1),
+            (re!(r"^(N+B?|A|B)1@"), 2),
+            (re!(r"^(N+B?|A|B)0+(g?)@(g?)0*"), 3),
+            (re!(r"^(N+B?|A|B)c>(N+)0+(g?)"), 9),
+            (re!(r"^(N+B?|A|B)c>(?:(B?)0+)?"), 4),
+            (re!(r"^(N+B?|A|B)0+<[>&]"), 5),
+            (re!(r"^<[>&](N+B?|A|B)0+"), 6),
+            (re!(r"^(N+B?|A|B)c?uf"), 7),
+            (re!(r"^(N+B?|A|B)c?z"), 11),
+            (re!(r"^(N+B?|A|B)@"), 8),
+            (re!(r"^(N+B?|A|B)c"), 12),
+            (re!(r"^()[10]@"), 10),
+        ];
+        let mut at = 0;
+        let mut last: Option<Vec<usize>> = None;
+        let mut verb = None;
+        while at < shape.len() {
+            let rest = shape.get(at..)?;
+            let (c, form) = clauses
+                .iter()
+                .find_map(|(r, f)| Some((r.captures(rest)?, *f)))?;
+            if form == 10 {
+                // "... and resumes at 15:00": the people just named.
+                let on = found.get(at)?.kind == '1';
+                let who = Who::Set(last.clone()?);
+                let at_time = found.get(at + 1)?.n()?;
+                self.moves.push(Move {
+                    at: at_time,
+                    who,
+                    on,
+                    gone: false,
+                });
+                verb = Some(on);
+                at += 2;
+                continue;
+            }
+            let subject = c.get(1)?;
+            let named = found.items.get(at + subject.start()..at + subject.end())?;
+            let head = named.first()?;
+            let who = match head.kind {
+                'N' => {
+                    let people = named.iter().filter(|m| m.kind == 'N');
+                    let set: Vec<usize> = people.filter_map(|m| m.index()).collect();
+                    // "Ada and Bo both": the count must fit the names.
+                    let count = named.iter().find(|m| m.kind == 'B').and_then(|m| m.n());
+                    count
+                        .is_none_or(|k| k < 0 || usize::try_from(k).ok() == Some(set.len()))
+                        .then_some(())?;
+                    let mut unique = set.clone();
+                    unique.sort_unstable();
+                    unique.dedup();
+                    (unique.len() == set.len()).then_some(())?;
+                    last = Some(set.clone());
+                    Who::Set(set)
+                }
+                'A' => {
+                    let size = i128::try_from(self.names.len()).ok()?;
+                    (head.n()? < 0 || head.n()? == size).then_some(())?;
+                    Who::Set((0..self.names.len()).collect())
+                }
+                _ => {
+                    let size = usize::try_from(head.n()?).ok();
+                    match &last {
+                        // "They" is never one person.
+                        Some(set)
+                            if form != 7 && !(set.len() == 1 && line.text(head.at) == "they") =>
+                        {
+                            size.is_none_or(|k| k == set.len()).then_some(())?;
+                            Who::Set(set.clone())
                         }
-                        match (&self.verb, &self.object) {
-                            (Some(v), Some(o)) if v != verb || o != object => return None,
-                            _ => {}
-                        }
-                        self.verb = Some(verb.to_string());
-                        self.object = Some(object.to_string());
-                    }
-                    None => {
-                        if self.verb.as_deref().is_none_or(|v| v != verb && verb != "do") {
-                            return None;
-                        }
+                        _ => Who::Open(size),
                     }
                 }
-                (c.get(1)?.as_str(), c.get(6)?.as_str())
-            } else if let Some(c) =
-                re!(r"^([a-z]+)( alone)? (?:would|could) (?:take|need) (.+)$").captures(clause)
-            {
-                self.verb.as_ref()?;
-                solo |= c.get(2).is_some();
-                (c.get(1)?.as_str(), c.get(3)?.as_str())
-            } else {
-                let c = re!(r"^([a-z]+)( alone)? in (.+)$").captures(clause)?;
-                any.then_some(())?;
-                solo |= c.get(2).is_some();
-                (c.get(1)?.as_str(), c.get(3)?.as_str())
             };
-            any = true;
-            let minutes = span(time)?;
-            if !plain(name, 1) || !minutes.positive() || self.names.iter().any(|n| n == name) {
-                return None;
+            let time = |kind: &[u8], nth: usize| {
+                let end = at + c.get(0).map_or(0, |m| m.end());
+                let mut hits = found
+                    .items
+                    .get(at..end)?
+                    .iter()
+                    .filter(|m| kind.contains(&(m.kind as u8)));
+                hits.nth(nth)?.n()
+            };
+            let gone = matches!(form, 1 | 3)
+                && (2..=3).any(|g| c.get(g).is_some_and(|m| !m.as_str().is_empty()));
+            let mut push = |at: i128, on: bool, gone: bool| {
+                self.moves.push(Move {
+                    at,
+                    who: who.clone(),
+                    on,
+                    gone,
+                });
+            };
+            match form {
+                0 | 2 => {
+                    push(time(b"@", 0)?, true, false);
+                    verb = Some(true);
+                }
+                1 | 3 => {
+                    push(time(b"@", 0)?, false, gone);
+                    verb = Some(false);
+                }
+                4 => {
+                    // "..., when both stop": the same people, said again.
+                    if let (Who::Set(set), Some(again)) =
+                        (&who, c.get(2).filter(|m| !m.as_str().is_empty()))
+                    {
+                        let size = found.get(at + again.start())?.n()?;
+                        (size < 0 || usize::try_from(size).ok() == Some(set.len())).then_some(())?;
+                    }
+                    push(time(b">", 0)?, false, false);
+                }
+                5 | 6 => {
+                    let (from, to) = (time(b"<", 0)?, time(b">&", 0)?);
+                    (from < to).then_some(())?;
+                    push(from, false, false);
+                    push(to, true, false);
+                }
+                7 => self.expect.push(who.clone()),
+                // "... while Lou keeps working" changes nothing.
+                12 => {}
+                11 => match &who {
+                    Who::Set(set) => self.nonstop.extend(set.iter().copied()),
+                    Who::Open(_) => return None,
+                },
+                9 => {
+                    // "... until 12:30, when Wyn stops": only the one named stops.
+                    let stops = c.get(2)?;
+                    let named = found.items.get(at + stops.start()..at + stops.end())?;
+                    let set: Vec<usize> = named.iter().filter_map(|m| m.index()).collect();
+                    if let Who::Set(all) = &who {
+                        set.iter().all(|i| all.contains(i)).then_some(())?;
+                    }
+                    let gone = c.get(3).is_some_and(|m| !m.as_str().is_empty());
+                    let at = time(b">", 0)?;
+                    self.moves.push(Move {
+                        at,
+                        who: Who::Set(set),
+                        on: false,
+                        gone,
+                    });
+                }
+                _ => push(time(b"@", 0)?, verb?, false),
             }
-            self.names.push(name.to_string());
-            self.rates.push(Q::ONE.over(minutes)?);
+            at += c.get(0)?.end();
         }
-        // A pace that is not said to be a solo pace cannot be added to others.
-        solo.then_some(())
-    }
-
-    fn party(&self, s: &str) -> Option<Vec<usize>> {
-        let size = self.names.len();
-        let all: Vec<usize> = (0..size).collect();
-        match s {
-            "everyone" | "everybody" | "all of them" | "they all" | "they" => return Some(all),
-            "both" | "both of them" | "the two" | "the two of them" => {
-                return (size == 2).then_some(all)
-            }
-            _ => {}
-        }
-        if let Some(n) = s.strip_prefix("all ").or_else(|| s.strip_prefix("the ")) {
-            let n = n.strip_suffix(" of them").unwrap_or(n);
-            return (count(n) == i128::try_from(size).ok() && size >= 2).then_some(all);
-        }
-        let mut out = Vec::new();
-        for part in clauses(s) {
-            let i = self.names.iter().position(|n| n == part)?;
-            if out.contains(&i) {
-                return None;
-            }
-            out.push(i);
-        }
-        Some(out)
+        Some(())
     }
 }
 
-/// How many people a closing "from then on ... work" clause speaks of.
-enum Expect {
-    Any,
-    Count(usize),
-    Set(Vec<usize>),
-}
-
-/// Cuts a sentence after each clock time that is followed by a list joiner.
-fn timed_clauses(s: &str) -> Option<Vec<&str>> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    for c in re!(r"\d:\d\d(, and |, | and )").captures_iter(s) {
-        let joiner = c.get(1)?;
-        out.push(s.get(start..joiner.start())?);
-        start = joiner.end();
+/// The people of the problem: capitalised words that are given a pace.
+fn people(lines: &[Line]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in lines.iter().filter(|l| l.spans() > 0 && l.clocks() == 0) {
+        for (i, tok) in line.toks.iter().enumerate() {
+            let text = tok.text.as_str();
+            // A name that opens a sentence is told apart by what follows it.
+            let acts = matches!(
+                line.text(i + 1),
+                "could" | "can" | "would" | "takes" | "needs" | "alone" | "and" | "working"
+            );
+            let known = lines
+                .iter()
+                .any(|l| l.toks.iter().any(|t| t.proper() && t.text == text));
+            let named = tok.word()
+                && tok.cap
+                && text.len() > 1
+                && !EVERYDAY.contains(&text)
+                && (tok.proper() || known || (acts && !text.ends_with("ing")));
+            if named && !names.iter().any(|n| n == text) {
+                names.push(text.to_string());
+            }
+        }
     }
-    out.push(s.get(start..)?);
-    Some(out)
+    names
 }
 
 /// When a job shared by people who come and go is finished.
-pub(super) fn crew(lines: &[String]) -> Option<String> {
-    let mut team = Crew::default();
-    let mut rest = Vec::new();
-    for s in lines {
-        if re!(r"\b(?:could|can|would) (?:[a-z]+ (?:an?|the|it)|take|need) ").is_match(s) {
-            team.paces(s)?;
-        } else {
-            rest.push(s.as_str());
-        }
-    }
-    let n = team.names.len();
-    if !(1..=8).contains(&n) || team.verb.is_none() {
+pub(super) fn crew(problem: &Problem) -> Option<String> {
+    let lines = &problem.lines;
+    if problem.form != Form::Clock || !lines.iter().any(|l| l.spans() > 0) {
         return None;
     }
-    let mut events: Vec<Event> = Vec::new();
-    let mut gone: Vec<(usize, i128)> = Vec::new();
-    let mut expect = None;
-    let (mut asked, mut layout) = (false, false);
-    for s in rest {
-        if let Some(found) = form(s) {
-            if found != Form::Clock || layout {
-                return None;
-            }
-            layout = true;
-            continue;
-        }
-        if re!(
-            r"^when(?:ever)? (?:they|two or more|several)(?: of them)? work (?:at the same time|together|side by side),? their (?:paces|rates|speeds|efforts) (?:simply |just )?(?:add|add up|combine)$"
-        )
-        .is_match(s)
-            || re!(
-                r"^their (?:paces|rates|speeds|efforts) (?:simply |just )?(?:add|add up|combine) when(?:ever)? they work (?:at the same time|together|side by side)$"
-            )
-            .is_match(s)
-        {
-            continue;
-        }
-        if let Some(c) = re!(
-            r"^(?:at what time|what time|when) (?:(?:is|will) the ([a-z]+) (?:be )?(?:fully |completely )?([a-z]+)|does the ([a-z]+) (?:finish|end)|do they finish(?: (?:[a-z]+ )?the ([a-z]+))?)$"
-        )
-        .captures(s)
-        {
-            let noun = c.get(1).or(c.get(3)).or(c.get(4));
-            let ended = c.get(2).is_none_or(|m| team.done_word(m.as_str()));
-            if asked || !ended || noun.is_some_and(|m| !team.job_word(m.as_str())) {
-                return None;
-            }
-            asked = true;
-            continue;
-        }
-        // "leaves at 10:00 and does not return" is leaving for good.
-        let settled = re!(
-            r" at (\d{1,2}:\d\d),? and (?:does not|doesn't|never) (?:return|returns|come back|comes back)"
-        )
-        .replace_all(s, " for good at $1");
-        let mut head = settled.as_ref();
-        if let Some(c) = re!(
-            r"^(?:(.+?)(?:,? and|,) )?(?:from then on|from that point on|after that|after which|thereafter),? (.+?) (?:work|works|keep working|keeps working|carry on|carries on|continue|continues)(?: together| without stopping)? until the ([a-z]+) is (?:finished|done|complete|completed)$"
-        )
-        .captures(head)
-        {
-            if expect.is_some() || !team.job_word(c.get(3)?.as_str()) {
-                return None;
-            }
-            expect = Some(match c.get(2)?.as_str() {
-                "they" => Expect::Any,
-                "both" => Expect::Count(2),
-                "he" | "she" => Expect::Count(1),
-                who => match who.strip_prefix("all ").and_then(count) {
-                    Some(k) => Expect::Count(usize::try_from(k).ok()?),
-                    None => Expect::Set(team.party(who)?),
-                },
-            });
-            match c.get(1) {
-                Some(m) => head = m.as_str(),
-                None => continue,
-            }
-        }
-        if let Some(c) = re!(
-            r"^(.+?) (?:carry on|carries on|continue|continues|keep going|keeps going|keep working|keeps working|work on|works on|work|works) until (\d{1,2}:\d\d),? when (both|they both|both of them|the two|they|he|she|each|all|all [a-z]+|all of them) (?:stop|stops|break|breaks|pause|pauses)( .+)?$"
-        )
-        .captures(head)
-        {
-            let who = team.party(c.get(1)?.as_str())?;
-            let fits = match c.get(3)?.as_str() {
-                "both" | "they both" | "both of them" | "the two" => who.len() == 2,
-                "he" | "she" => who.len() == 1,
-                "they" | "each" | "all" | "all of them" => who.len() >= 2,
-                all => all.strip_prefix("all ").and_then(count) == i128::try_from(who.len()).ok(),
-            };
-            let tail = c.get(4).map(|m| m.as_str());
-            if !fits || !team.padded(tail, &["for", "lunch", "a", "break", "rest", "the"]) {
-                return None;
-            }
-            let at = clock(c.get(2)?.as_str())?;
-            events.extend(who.into_iter().map(|i| (at, i, false)));
-            continue;
-        }
-        if let Some(c) = re!(
-            r"^(.+?) (?:takes?|has|have) (?:a |an )?(?:lunch |tea |coffee |short |rest |meal |dinner )?break from (\d{1,2}:\d\d) (?:to|until|till) (\d{1,2}:\d\d)$"
-        )
-        .captures(head)
-        {
-            let (from, to) = (clock(c.get(2)?.as_str())?, clock(c.get(3)?.as_str())?);
-            if from >= to {
-                return None;
-            }
-            for i in team.party(c.get(1)?.as_str())? {
-                events.push((from, i, false));
-                events.push((to, i, true));
-            }
-            continue;
-        }
-        for clause in timed_clauses(head)? {
-            let moved;
-            let clause = match re!(r"^at (\d{1,2}:\d\d),? (.+)$").captures(clause) {
-                Some(c) => {
-                    moved = format!("{} at {}", c.get(2)?.as_str(), c.get(1)?.as_str());
-                    moved.as_str()
-                }
-                None => clause,
-            };
-            if let Some(c) = re!(
-                r"^(.+?) (?:start|starts|begin|begins|join|joins|resume|resumes|return|returns|come back|comes back|is back|are back|get back|gets back|restart|restarts|rejoin|rejoins)( .+)? at (\d{1,2}:\d\d)$"
-            )
-            .captures(clause)
-            {
-                let extra = ["to", "on", "the", "it", "them", "in", "again", "back", "together"];
-                if !team.padded(c.get(2).map(|m| m.as_str()), &extra) {
-                    return None;
-                }
-                let at = clock(c.get(3)?.as_str())?;
-                events.extend(team.party(c.get(1)?.as_str())?.into_iter().map(|i| (at, i, true)));
-            } else if let Some(c) = re!(
-                r"^(.+?) (?:leave|leaves|stop|stops|go home|goes home|quit|quits|depart|departs)( .+)? at (\d{1,2}:\d\d)$"
-            )
-            .captures(clause)
-            {
-                let tail = c.get(2).map(|m| m.as_str());
-                let extra = ["for", "good", "the", "day", "lunch", "a", "break", "permanently"];
-                if !team.padded(tail, &extra) {
-                    return None;
-                }
-                let at = clock(c.get(3)?.as_str())?;
-                let leaves = tail.is_some_and(|t| {
-                    t.ends_with(" good") || t.ends_with(" day") || t.ends_with(" permanently")
-                });
-                for i in team.party(c.get(1)?.as_str())? {
-                    events.push((at, i, false));
-                    if leaves {
-                        gone.push((i, at));
-                    }
-                }
-            } else {
-                let c = re!(
-                    r"^(.+?) (?:carry on|carries on|continue|continues|keep going|keeps going|keep working|keeps working|work on|works on|work|works) until (\d{1,2}:\d\d)$"
-                )
-                .captures(clause)?;
-                let at = clock(c.get(2)?.as_str())?;
-                events.extend(team.party(c.get(1)?.as_str())?.into_iter().map(|i| (at, i, false)));
-            }
+    let names = people(lines);
+    let n = names.len();
+    if !(1..=8).contains(&n) {
+        return None;
+    }
+    let mut team = Crew {
+        names,
+        moves: Vec::new(),
+        expect: Vec::new(),
+        asked: false,
+        headcount: None,
+        nonstop: Vec::new(),
+    };
+    let mut rates = vec![None; n];
+    let mut solo = false;
+    for (index, line) in lines.iter().enumerate() {
+        match (line.spans() > 0, line.clocks() > 0) {
+            (true, false) => team.paces(line, &mut rates, &mut solo)?,
+            (false, _) => team.line(lines, line, index)?,
+            (true, true) => return None,
         }
     }
-    if !asked || !layout {
+    let rates: Vec<Q> = rates.into_iter().collect::<Option<_>>()?;
+    // A pace that is not said to be a solo pace cannot be added to others.
+    if !solo
+        || !team.asked
+        || team
+            .headcount
+            .is_some_and(|k| usize::try_from(k).ok() != Some(n))
+    {
+        return None;
+    }
+    // Clauses such as "both resume" are settled by who is working at the time.
+    team.moves.sort_by_key(|m| m.at);
+    let (mut on, mut gone) = (vec![false; n], vec![false; n]);
+    let mut events: Vec<Event> = Vec::new();
+    let mut seen = vec![false; n];
+    for (i, step) in team.moves.iter().enumerate() {
+        let set = match &step.who {
+            Who::Set(set) => set.clone(),
+            Who::Open(size) => {
+                let alone = team
+                    .moves
+                    .iter()
+                    .enumerate()
+                    .all(|(j, m)| j == i || m.at != step.at);
+                let fit: Vec<usize> = (0..n)
+                    .filter(|p| on.get(*p) != Some(&step.on) && gone.get(*p) == Some(&false))
+                    .collect();
+                if !alone || fit.is_empty() || size.is_some_and(|k| k != fit.len()) {
+                    return None;
+                }
+                fit
+            }
+        };
+        for p in set {
+            // Nobody comes back after leaving for good.
+            if *gone.get(p)? {
+                return None;
+            }
+            *on.get_mut(p)? = step.on;
+            *gone.get_mut(p)? = step.gone;
+            *seen.get_mut(p)? = true;
+            events.push((step.at, p, step.on));
+        }
+    }
+    if events.iter().any(|e| !e.2 && team.nonstop.contains(&e.1)) {
         return None;
     }
     let start = events.iter().map(|e| e.0).min()?;
-    let returned =
-        |who: usize, after: i128| events.iter().any(|e| e.1 == who && e.2 && e.0 > after);
-    let idle = (0..n).any(|i| !events.iter().any(|e| e.1 == i));
-    if idle || gone.iter().any(|(who, at)| returned(*who, *at)) {
+    if seen.contains(&false) {
         return None;
     }
-    let (done, on) = finish(start, &team.rates, &vec![false; n], &events)?;
+    let (done, on) = finish(start, &rates, &vec![false; n], &events)?;
     let working: Vec<usize> = (0..n).filter(|i| on.get(*i) == Some(&true)).collect();
-    let agrees = match expect {
-        None | Some(Expect::Any) => true,
-        Some(Expect::Count(k)) => working.len() == k,
-        Some(Expect::Set(mut who)) => {
-            who.sort_unstable();
-            who == working
+    let agrees = team.expect.iter().all(|who| match who {
+        Who::Open(size) => size.is_none_or(|k| k == working.len()),
+        Who::Set(set) => {
+            let mut set = set.clone();
+            set.sort_unstable();
+            set == working
         }
-    };
+    });
     if !agrees {
         return None;
     }

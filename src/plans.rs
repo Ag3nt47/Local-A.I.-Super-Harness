@@ -15,6 +15,8 @@ macro_rules! re {
 
 #[path = "plans/packing.rs"]
 mod packing;
+#[path = "plans/read.rs"]
+mod read;
 #[path = "plans/routes.rs"]
 mod routes;
 #[path = "plans/schedule.rs"]
@@ -27,7 +29,7 @@ mod timetable;
 type Tool = fn(&[Sentence]) -> Option<String>;
 
 pub(super) fn solve(task: &str) -> Option<String> {
-    if task.len() > 4096 || !task.contains('?') {
+    if task.len() > 4096 {
         return None;
     }
     // Typeset dashes and quotes are read as their plain forms.
@@ -46,19 +48,29 @@ pub(super) fn solve(task: &str) -> Option<String> {
     };
     let lower = task.to_ascii_lowercase();
     let has = |word: &str| lower.contains(word);
-    let joining = has("network") || has("connect") || has("join") || has("link");
-    let holding = has("hold") || has("carry") || has("take") || has("room");
-    let counting = has("number of") || has("how many");
+    let any = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    let listed = any(&[":", "-"]);
+    let least = any(&[
+        "shortest", "least", "minim", "smallest", "how far", "how long",
+    ]);
+    let joining = any(&["network", "connect", "join", "link", "reach"]);
+    let priced = any(&["cost", "cheap", "price", "expens", "budget"]);
+    let counting = any(&["number of", "how many", "fewest", "how few"]);
+    let timed = any(&["hour", "day", "week", "minute", "month", "duration"]);
+    let staged = any(&["task", "job", "step", "stage", "activit", "phase"]);
     // Each tool is tried only when its tell-tale words are present.
     let gates: [(bool, Tool); 8] = [
-        (has("shortest") && has(":"), routes::shortest),
-        (has("cost") && has(":") && joining, routes::spanning),
-        (has("task") && (has("duration") || has(":")), schedule::plan),
-        (counting && has(" that ") && holding, packing::bins),
-        (has("coins") && (counting || has("which")), packing::coins),
-        (has("total worth") || has("total value"), packing::knapsack),
-        (has("grid") && has("(") && has("how many"), search::lattice),
-        (has("pour") && has("moves"), search::jugs),
+        (least && listed, routes::shortest),
+        (priced && listed && joining, routes::spanning),
+        (timed && staged, schedule::plan),
+        (counting && has(", ") && has(" and "), packing::bins),
+        (has("coin"), packing::coins),
+        (
+            any(&["worth", "valu"]) && any(&[":", ";", "("]),
+            packing::knapsack,
+        ),
+        (has("(") && counting, search::lattice),
+        (has("pour") && has("fill"), search::jugs),
     ];
     if !gates.iter().any(|(open, _)| *open) {
         return None;
@@ -167,18 +179,6 @@ fn number(text: &str) -> Option<u64> {
     plain.then(|| text.parse().ok()).flatten()
 }
 
-/// A list of one-word names such as "Ash, Birch and Cedar".
-fn names(list: &str) -> Option<Vec<&str>> {
-    let parts = entries(list);
-    let word = |part: &&str| {
-        part.starts_with(|c: char| c.is_ascii_alphabetic())
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'\'')
-    };
-    (!parts.is_empty() && parts.len() <= 40 && parts.iter().all(word)).then_some(parts)
-}
-
 /// Whether two nouns are the same word up to a plural ending.
 fn same_noun(a: &str, b: &str) -> bool {
     let (a, b) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
@@ -192,27 +192,6 @@ fn same_noun(a: &str, b: &str) -> bool {
     a == b || plural(&a, &b) || plural(&b, &a)
 }
 
-/// Every unit or noun that was mentioned must be the same one.
-fn agree(units: &[Option<&str>]) -> bool {
-    let mut seen = units.iter().flatten();
-    match seen.next() {
-        Some(first) => seen.all(|unit| same_noun(first, unit)),
-        None => true,
-    }
-}
-
-/// Whether a sentence with freely worded parts contains a word that
-/// could turn its meaning round.
-fn denied(sentence: &str) -> bool {
-    const TURNS: [&str; 12] = [
-        "no", "not", "never", "nor", "neither", "rarely", "seldom", "cannot", "except", "unless",
-        "without", "hardly",
-    ];
-    sentence
-        .split(|c: char| !c.is_ascii_alphabetic() && c != '\'')
-        .any(|word| TURNS.contains(&word.to_ascii_lowercase().as_str()) || word.ends_with("n't"))
-}
-
 /// Fill a slot that a question may state only once.
 fn once<T>(slot: &mut Option<T>, value: T) -> Option<()> {
     if slot.is_some() {
@@ -222,62 +201,37 @@ fn once<T>(slot: &mut Option<T>, value: T) -> Option<()> {
     Some(())
 }
 
-/// What a reply instruction asks for, after "Reply with only" and the like.
-fn reply_form(sentence: &str) -> Option<&str> {
-    let found = re!(r"(?i)^(?:please )?(?:just |only )?(?:reply|respond|answer|give|write|output|return|provide|state|type|use|say|print|enter|supply)(?: me)?(?: only| just)?(?: with| in| as)?(?: only| just)? (.+)$")
-    .captures(sentence)?;
-    Some(found.get(1)?.as_str())
-}
-
-/// "Reply with digits only", "Give just the number", "Number only".
-fn wants_digits(sentence: &str) -> bool {
-    let form = reply_form(sentence).unwrap_or(sentence);
-    re!(r"(?i)^(?:just |only )?(?:the |a |one |a single )?(?:final |whole |bare |plain )?(?:digits|number|integer|numeral|figure)(?: only| alone)?(?:,? (?:and )?(?:no|without)(?: any)? (?:units?|words|explanation|other text|punctuation))?$")
-    .is_match(form)
-}
-
-/// The keys of "Reply with only a JSON object with the keys ... and
-/// whole-number values", in the order the question lists them.
-fn wants_object(sentence: &str) -> Option<Vec<String>> {
-    let found = re!(r#"(?i)^a (?:single )?json object(?: only)? (?:with|having|using|that has) (?:only )?(?:the )?keys ((?:"[a-z_]{1,24}"(?:, | and |, and )?){2,6})(?:,? (?:and|with|each with|whose values are) (?:whole-number|integer|whole number|numeric|number) values|,? (?:and|with) values that are (?:whole numbers|integers))?$"#)
-    .captures(reply_form(sentence)?)?;
-    let keys = found.get(1)?.as_str();
-    let keys: Vec<String> = re!(r#""([A-Za-z_]+)""#)
-        .captures_iter(keys)
-        .filter_map(|key| key.get(1).map(|m| m.as_str().to_string()))
-        .collect();
-    let distinct = keys
-        .iter()
-        .enumerate()
-        .all(|(at, key)| keys.iter().skip(at + 1).all(|other| other != key));
-    distinct.then_some(keys)
-}
-
-/// Decide which part of a two-part question each reply key names. A key is
-/// matched by a role word list first, then by appearing in just one part.
-fn assign(keys: &[String], parts: [&str; 2], roles: [&[&str]; 2]) -> Option<[usize; 2]> {
+/// Decide which of two asked quantities each reply key names. A key is
+/// matched by a role word, then by a word of the clause that asks for the
+/// quantity; a key that neither settles takes the part that is left.
+fn assign(keys: &[String], roles: [&[&str]; 2], clauses: [&str; 2]) -> Option<[usize; 2]> {
     let [first, second] = keys else {
         return None;
     };
     let part_of = |key: &str| {
         let key = key.to_ascii_lowercase();
-        let by_role = roles.map(|words| words.contains(&key.as_str()));
+        let named = |words: &[&str]| key.split('_').any(|word| words.contains(&word));
+        let by_role = roles.map(named);
         // Short words turn up in a question by accident too often.
-        let by_text = parts.map(|part| {
+        let by_text = clauses.map(|clause| {
             key.len() >= 4
-                && part
-                    .to_ascii_lowercase()
+                && clause
                     .split(|c: char| !c.is_ascii_alphanumeric())
                     .any(|word| word == key)
         });
         match (by_role, by_text) {
-            ([true, false], _) | ([false, false], [true, false]) => Some(0),
-            ([false, true], _) | ([false, false], [false, true]) => Some(1),
+            ([true, false], _) | ([false, false], [true, false]) => Some(Some(0)),
+            ([false, true], _) | ([false, false], [false, true]) => Some(Some(1)),
+            ([false, false], [false, false]) => Some(None),
             _ => None,
         }
     };
-    let (a, b) = (part_of(first)?, part_of(second)?);
-    (a != b).then_some([a, b])
+    match (part_of(first)?, part_of(second)?) {
+        (Some(a), Some(b)) if a != b => Some([a, b]),
+        (Some(a), None) => Some([a, 1 - a]),
+        (None, Some(b)) => Some([1 - b, b]),
+        _ => None,
+    }
 }
 
 /// A JSON object of whole numbers with keys in the given order.
@@ -289,6 +243,9 @@ fn object(pairs: &[(&str, u64)]) -> Option<String> {
     serde_json::to_string(&map).ok()
 }
 
+#[cfg(test)]
+#[path = "plans/reworded.rs"]
+mod reworded;
 #[cfg(test)]
 #[path = "plans/tests.rs"]
 mod tests;

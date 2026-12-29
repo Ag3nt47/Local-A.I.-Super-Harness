@@ -5,17 +5,17 @@ fn json(text: &str) -> Option<serde_json::Value> {
 }
 
 /// The reply must be exactly this text.
-fn says(prompt: &str, want: &str) {
+pub(super) fn says(prompt: &str, want: &str) {
     assert_eq!(solve(prompt).as_deref(), Some(want), "{prompt}");
 }
 
 /// The reply must be this JSON value, whatever the spacing.
-fn says_json(prompt: &str, want: &str) {
+pub(super) fn says_json(prompt: &str, want: &str) {
     let got = solve(prompt).and_then(|reply| json(&reply));
     assert!(got.is_some() && got == json(want), "{prompt}: {got:?}");
 }
 
-fn defers(prompt: &str) {
+pub(super) fn defers(prompt: &str) {
     assert_eq!(solve(prompt), None, "{prompt}");
 }
 

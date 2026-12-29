@@ -1,83 +1,241 @@
 //! A one-line notice template filled in for the longest-overdue record.
 
-use super::{column, fields, list_items, scaled, set, split_sentences, Date, Doc, MONTHS};
+use super::read::{record_words, Page};
+use super::vocab::notice::{FILL_WORDS, RATE_WORDS, STYLE_WORDS};
+use super::words::DAY_WORDS;
+use super::{calendar_agrees, plain, scaled, split_sentences, table, Date, Doc, ASKING, MONTHS};
 
 /// How a date is written out, read off the worked example.
 #[derive(Clone, Copy)]
 struct Style {
     month_first: bool,
+    comma: bool,
     /// Whether a one-digit day gets a leading zero, when the example shows it.
     padded: Option<bool>,
 }
 
-#[derive(Default)]
 struct Rules<'a> {
-    person: Option<&'a str>,
-    today: Option<Date>,
-    defined: Option<Date>,
-    fill: bool,
+    today: Date,
     style: Option<Style>,
     /// Cents per day for each named tier, or one rate for all when unnamed.
     rates: Vec<(Option<&'a str>, i128)>,
-    tier: Option<&'a str>,
+    tier_at: Option<usize>,
     cap: Option<i128>,
+    two_decimals: bool,
 }
 
-fn read_rules<'a>(sentences: &[&'a str]) -> Option<Rules<'a>> {
-    let mut r = Rules::default();
-    for s in sentences {
-        if let Some(c) = re!(r"(?i)^(?:draft|write|prepare|compose) the overdue notice for (?:whichever|the) ([a-z]+) below (?:who |that )?(?:has been|is) overdue the longest as of (\d{4}-\d{2}-\d{2})$").captures(s) {
-            set(&mut r.person, c.get(1)?.as_str())?;
-            set(&mut r.today, Date::iso(c.get(2)?.as_str())?)?;
-        } else if let Some(c) = re!(r"(?i)^days overdue (?:is|are|equals|means) (\d{4}-\d{2}-\d{2}) minus the due date$").captures(s) {
-            set(&mut r.defined, Date::iso(c.get(1)?.as_str())?)?;
-        } else if re!(r"(?i)^(?:fill in|complete|fill out) (?:this|the) template(?: below)? and (?:reply|answer|respond) with (?:the completed text only|only the completed text|just the completed text)$").is_match(s) {
-            if std::mem::replace(&mut r.fill, true) {
-                return None;
+pub(super) fn fits(doc: &Doc) -> bool {
+    doc.prose.iter().flatten().any(|line| line.contains('{'))
+        && doc.rows.first().is_some_and(|row| row.contains('|'))
+}
+
+/// The money phrases: a rate per day, and a ceiling on the total.
+macro_rules! dollars {
+    () => {
+        r"\$(\d{1,6}(?:\.\d\d)?)"
+    };
+}
+
+fn read_rules<'a>(
+    sentences: &[&'a str],
+    header: &[&'a str],
+    body: &[Vec<&'a str>],
+    date_at: usize,
+    person_at: usize,
+) -> Option<Rules<'a>> {
+    // Names are the words of the person column and of one-word columns.
+    let mut naming: Vec<&str> = Vec::new();
+    for row in body {
+        for (at, cell) in row.iter().enumerate() {
+            let single = body
+                .iter()
+                .all(|r| r.get(at).is_some_and(|c| !c.contains(' ')));
+            if at == person_at || (single && at != date_at) {
+                naming.push(cell);
             }
-        } else if let Some(c) = re!(r"(?i)^write the due date as (day, full month name, year|full month name, day, year),? (?:for example|e\.g\.|such as|like) (.+)$").captures(s) {
-            let month_first = c.get(1)?.as_str().to_ascii_lowercase().starts_with("full");
-            let example = c.get(2)?.as_str();
-            let e = if month_first {
-                re!(r"^([A-Z][a-z]+) (\d{1,2}), \d{4}$").captures(example)?
+        }
+    }
+    let mut page = Page::new(sentences, record_words(&naming), DAY_WORDS);
+    let mut years = Vec::new();
+    for row in body {
+        let year = Date::iso(row.get(date_at)?)?.year;
+        if !years.contains(&year) {
+            years.push(year);
+        }
+    }
+    let dated = plain(header.get(date_at)?);
+    let dated = dated.strip_suffix(" date").unwrap_or(&dated).to_string();
+    // How days are counted: the as-of date minus the date on the record.
+    let mut days_of = Vec::new();
+    if let Some(hit) = page.take(re!(r"(?i)(?:,? ?\b(?:where|with|taking|here|and|counting))? ?\b(?:the )?(?:number of )?(?:days? (?:past due|[a-z]+)|days|lateness)(?: (?:is|are) (?:counted|taken|defined|worked out|calculated|computed|found|given|measured|reckoned) (?:as|by|from)| is| are| equals?| means?|:| =| comes? from)? (?:simply |just )?(\d{4}-\d{2}-\d{2}) (?:minus|less|-) the ([a-z -]+?) date\b")) {
+        if plain(hit.get(2)?) != dated {
+            return None;
+        }
+        days_of.push(Date::iso(hit.get(1)?)?);
+    }
+    if !calendar_agrees(&mut page, &years) {
+        return None;
+    }
+    // Every other date in the rules is the day the count is made on.
+    for hit in page.all(re!(r"(?i)(?:\b(?:as of|as at|taking today as|taking today to be|today is|today being|today's date is|with today as|treating today as|if today is|given today is|counting from|counting up to|counted up to|counted to|up to|measured on|today,|on|until|at|is|for) |\()?(\d{4}-\d{2}-\d{2})\b\)?")) {
+        days_of.push(Date::iso(hit.get(1)?)?);
+    }
+    let today = *days_of.first()?;
+    if days_of.iter().any(|d| *d != today) {
+        return None;
+    }
+    // Whose notice: the record that is overdue the longest.
+    page.take(re!(r"(?i)\b(?:(?:has|have) been |is |are |been )?(?:past due|overdue|late|outstanding|unpaid|owing|due|out|behind|unreturned|delinquent|missing|pending|open|unsettled|kept|held)(?: for| by)? the (?:longest|most|greatest number of|largest number of)(?: time| days| period| while)?\b"))
+        .or_else(|| page.take(re!(r"(?i)\b(?:is |are )?(?:the )?(?:longest|most|furthest|farthest)[- ](?:overdue|late|outstanding|behind)\b")))
+        .or_else(|| page.take(re!(r"(?i)\b(?:is |are )?(?:the )?(?:furthest|farthest|longest|most)(?: days)? (?:past|beyond|behind|over) (?:its|the|their|his|her) [a-z -]+? date\b")))
+        .or_else(|| page.take(re!(r"(?i)\b(?:with |having |has )?the (?:earliest|oldest) [a-z -]+? date\b")))
+        .or_else(|| page.take(re!(r"(?i)\b(?:overdue|late) by the (?:most|greatest number of|largest number of) days\b")))
+        .or_else(|| page.take(re!(r"(?i)\b(?:is |are )?the (?:most|greatest number of|largest number of) days (?:overdue|late|outstanding|past due|behind|unpaid|owing)\b")))?;
+    // The template is to be filled in and returned alone.
+    page.bag(&["template"], &[FILL_WORDS, ASKING].concat(), &[], 1)?;
+    // The written form of the date, shown by an example.
+    let shown = page
+        .take(re!(concat!(r"\b(\d{1,2}) ", month!(), r"()(),? \d{4}\b")))
+        .or_else(|| page.take(re!(concat!(r"\b()()", month!(), r" (\d{1,2})(,?) \d{4}\b"))));
+    let style = match shown {
+        Some(hit) => {
+            let month_first = hit.get(1).is_none_or(str::is_empty);
+            let day = if month_first {
+                hit.get(4)?
             } else {
-                re!(r"^(\d{1,2}) ([A-Z][a-z]+) \d{4}$").captures(example)?
+                hit.get(1)?
             };
-            let (month, day) = if month_first { (e.get(1)?, e.get(2)?) } else { (e.get(2)?, e.get(1)?) };
-            if !MONTHS.contains(&month.as_str()) {
-                return None;
-            }
-            let padded = match day.as_str().as_bytes() {
+            let padded = match day.as_bytes() {
                 [_] => Some(false),
                 [b'0', _] => Some(true),
                 _ => None,
             };
-            set(&mut r.style, Style { month_first, padded })?;
-        } else {
-            let c = re!(r"(?i)^the fine is (.+?)(?:,? capped at \$(\d+(?:\.\d\d)?))?,? and (?:is )?always shown with two decimals$").captures(s)?;
-            if !r.rates.is_empty() {
-                return None;
-            }
-            for part in list_items(c.get(1)?.as_str()) {
-                let p = re!(r"(?i)^\$(\d+(?:\.\d\d)?) (?:per|for each|a|for every) (?:overdue day|day overdue)(?: on the ([A-Za-z][A-Za-z ]*?) ([a-z]+))?$").captures(part)?;
-                let tier = p.get(2).map(|m| m.as_str());
-                if let Some(noun) = p.get(3) {
-                    if r.tier.is_some_and(|t| !t.eq_ignore_ascii_case(noun.as_str())) {
-                        return None;
-                    }
-                    r.tier = Some(noun.as_str());
-                }
-                if r.rates.iter().any(|(t, _)| *t == tier || t.is_none() || tier.is_none()) {
+            // The parts named in words must come in the order shown.
+            let whole = page.text(hit.at).to_ascii_lowercase();
+            let said = format!("{} {}", whole.get(..hit.start())?, whole.get(hit.end()..)?);
+            let said = said.as_str();
+            let spot = |word: &str| {
+                re!(r"[a-z]+")
+                    .find_iter(said)
+                    .position(|m| m.as_str() == word)
+            };
+            if let (Some(day), Some(month)) = (spot("day"), spot("month")) {
+                if (month < day) != month_first {
                     return None;
                 }
-                r.rates.push((tier, scaled(p.get(1)?.as_str(), 2)?));
             }
-            if let Some(cap) = c.get(2) {
-                r.cap = Some(scaled(cap.as_str(), 2)?);
+            if spot("year").is_some_and(|y| spot("month").is_some_and(|m| y < m)) {
+                return None;
+            }
+            // A part said to come first or last must stand there; the year
+            // always ends the forms read here.
+            for placed in re!(r"\b(day|month|year)(?: name| number| part)?(?: comes| goes| is| written| placed| put)? (first|last)\b").captures_iter(said) {
+                let part = placed.get(1).map_or("", |m| m.as_str());
+                let first = placed.get(2).is_some_and(|m| m.as_str() == "first");
+                let fits = match (part, first) {
+                    ("month", true) => month_first,
+                    ("day", true) => !month_first,
+                    ("year", false) => true,
+                    _ => false,
+                };
+                if !fits {
+                    return None;
+                }
+            }
+            let more: Vec<&str> = dated.split(' ').collect();
+            let style_words = [STYLE_WORDS, ASKING].concat();
+            if !page.bag_in(hit.at, &["date"], &style_words, &more, 2) {
+                return None;
+            }
+            Some(Style {
+                month_first,
+                comma: hit.get(5).is_some_and(|c| c == ","),
+                padded,
+            })
+        }
+        None => None,
+    };
+    // The charge: a rate per day, by tier when tiers are named, and a cap.
+    let rate_hits = page.all(re!(concat!(
+        r"(?i)",
+        dollars!(),
+        r" (?:per|for each|for every|a|each|every)(?: (?:overdue|late|extra|additional|calendar|full))? day(?: (?:late|overdue|past due|unpaid|owing|outstanding|behind))?\b"
+    )));
+    let cap = match page.take(re!(concat!(
+        r"(?i),? ?\b(?:and )?(?:is )?(?:capped at|a cap of|cap of|up to a maximum of|to a maximum of|a maximum of|maximum of|at most|stops (?:growing|rising|increasing|climbing) at|stops at|never (?:exceeds|goes above|goes over|rises above)|never more than|no more than|not more than|but not above|with a ceiling of|a ceiling of|with a limit of|a limit of|cannot exceed|can't exceed|limited to|tops out at|maxes out at|a ceiling of|no more than|will not exceed|not exceeding) ",
+        dollars!(),
+        r"\b"
+    ))) {
+        Some(hit) => Some(scaled(hit.get(1)?, 2)?),
+        None => None,
+    };
+    let mut rates: Vec<(Option<&'a str>, i128)> = Vec::new();
+    let mut tier_at = None;
+    if let [only] = rate_hits.as_slice() {
+        rates.push((None, scaled(only.get(1)?, 2)?));
+    } else {
+        // The tier column is the one whose values each sit beside a rate.
+        let spots: Vec<(usize, usize)> = rate_hits.iter().map(|h| (h.at, h.start())).collect();
+        for at in (0..header.len()).filter(|at| *at != date_at && *at != person_at) {
+            let mut values: Vec<&str> = Vec::new();
+            for row in body {
+                let cell = *row.get(at)?;
+                if !values.contains(&cell) {
+                    values.push(cell);
+                }
+            }
+            let text_has = |value: &str| sentences.iter().any(|s| s.contains(value));
+            if values.len() > rate_hits.len() || !values.iter().all(|v| text_has(v)) {
+                continue;
+            }
+            // Tiers the rules name but no record uses still need a place.
+            let mut tiers: Vec<((usize, usize), &'a str)> = Vec::new();
+            for value in values {
+                let places = page.take_literal(value);
+                let [place] = places.as_slice() else {
+                    return None;
+                };
+                tiers.push((*place, value));
+            }
+            if tier_at.replace(at).is_some() || tiers.len() != spots.len() {
+                return None;
+            }
+            tiers.sort();
+            let tier_first = tiers.first()?.0 < *spots.first()?;
+            for (i, ((place, value), hit)) in tiers.iter().zip(&rate_hits).enumerate() {
+                let spot = (hit.at, hit.start());
+                let next_tier = tiers.get(i + 1).map(|t| t.0);
+                let next_rate = spots.get(i + 1).copied();
+                let ordered = if tier_first {
+                    *place < spot && next_tier.is_none_or(|n| spot < n)
+                } else {
+                    spot < *place && next_rate.is_none_or(|n| *place < n)
+                };
+                if !ordered {
+                    return None;
+                }
+                rates.push((Some(*value), scaled(hit.get(1)?, 2)?));
             }
         }
+        tier_at?;
     }
-    Some(r)
+    let two_decimals = page
+        .take(re!(r"(?i),? ?\b(?:(?:and|always|is|are|be) )*(?:(?:shown|written|displayed|given|printed|formatted|quoted|stated|expressed)(?: out)? )?(?:with|to|using|in|have|has|having|carry|carries|carrying|show|shows|showing|keep|keeps) (?:exactly )?(?:two|2) (?:decimals|decimal places|decimal digits|digits after the point|digits after the decimal point|places after the point|places after the decimal point)\b"))
+        .is_some();
+    // What is left around the rates is the charge's name and its tiers.
+    let mut rate_places: Vec<usize> = rate_hits.iter().map(|hit| hit.at).collect();
+    rate_places.dedup();
+    for at in rate_places {
+        page.bag_in(at, &[], RATE_WORDS, &[], 2);
+    }
+    page.settled().then_some(Rules {
+        today,
+        style,
+        rates,
+        tier_at,
+        cap,
+        two_decimals,
+    })
 }
 
 fn write_date(date: Date, style: Style) -> Option<String> {
@@ -87,8 +245,9 @@ fn write_date(date: Date, style: Style) -> Option<String> {
         (true, None) => return None,
         _ => date.day.to_string(),
     };
+    let comma = if style.comma { "," } else { "" };
     Some(if style.month_first {
-        format!("{month} {day}, {}", date.year)
+        format!("{month} {day}{comma} {}", date.year)
     } else {
         format!("{day} {month} {}", date.year)
     })
@@ -103,7 +262,9 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
             let [line] = block.as_slice() else {
                 return None;
             };
-            set(&mut template, *line)?;
+            if template.replace(*line).is_some() {
+                return None;
+            }
         } else {
             for line in block {
                 split_sentences(line, &mut sentences);
@@ -111,57 +272,67 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         }
     }
     let template = template?;
-    let r = read_rules(&sentences)?;
-    let (person, today) = (r.person?, r.today?);
-    if !r.fill || r.defined.is_some_and(|d| d != today) || r.rates.is_empty() {
+    let (header, body) = table(&doc.rows)?;
+    let is_date = |at: usize| {
+        body.iter()
+            .all(|row| row.get(at).is_some_and(|c| Date::iso(c).is_some()))
+    };
+    let date_at = (0..header.len()).find(|at| is_date(*at))?;
+    if (0..header.len()).filter(|at| is_date(*at)).count() != 1 {
         return None;
     }
-    let (first, rest) = doc.rows.split_first()?;
-    let header = fields(first, '|');
-    let person_at = column(&header, person)?;
-    let due_at = column(&header, "due").or_else(|| column(&header, "due date"))?;
-    let tier_at = match r.tier {
-        Some(noun) => Some(column(&header, noun)?),
-        None => None,
-    };
-    // Longest overdue is the earliest due date; a shared lead has no answer.
-    let mut best: Option<(i64, Date, Vec<&str>, i128)> = None;
+    // The person is the column the task names its reader by.
+    let task = sentences.first()?.to_ascii_lowercase();
+    let named = re!(r"\b(?:whichever|the|whatever|that|which) ([a-z]+)\b")
+        .captures_iter(&task)
+        .filter_map(|c| c.get(1))
+        .find_map(|m| {
+            (0..header.len()).find(|at| {
+                header
+                    .get(*at)
+                    .is_some_and(|h| h.eq_ignore_ascii_case(m.as_str()))
+            })
+        });
+    let person_at = named.filter(|at| *at != date_at)?;
+    let r = read_rules(&sentences, &header, &body, date_at, person_at)?;
+    // Longest overdue is the earliest date; a shared lead has no answer.
+    let mut best: Option<(i64, Date, &Vec<&str>)> = None;
     let mut tied = false;
-    for row in rest {
-        let cells = fields(row, '|');
-        if cells.len() != header.len() || cells.iter().any(|c| c.is_empty()) {
-            return None;
+    for cells in &body {
+        let due = Date::iso(cells.get(date_at)?)?;
+        let days = r.today.number() - due.number();
+        // Every record's tier must have a rate, not only the one chosen.
+        if let Some(at) = r.tier_at {
+            let tier = *cells.get(at)?;
+            r.rates.iter().find(|(t, _)| *t == Some(tier))?;
         }
-        let due = Date::iso(cells.get(due_at)?)?;
-        let days = today.number() - due.number();
-        let rate = match tier_at {
-            Some(at) => {
-                let tier = *cells.get(at)?;
-                r.rates
-                    .iter()
-                    .find(|(t, _)| *t == Some(tier))
-                    .map(|(_, rate)| *rate)?
-            }
-            None => r.rates.first()?.1,
-        };
         match &best {
             Some((most, ..)) if days < *most => {}
             Some((most, ..)) if days == *most => tied = true,
             _ => {
                 tied = false;
-                best = Some((days, due, cells, rate));
+                best = Some((days, due, cells));
             }
         }
     }
-    let (days, due, cells, rate) = best?;
+    let (days, due, cells) = best?;
     if tied || days <= 0 {
         return None;
     }
+    let rate = match r.tier_at {
+        Some(at) => {
+            let tier = *cells.get(at)?;
+            r.rates.iter().find(|(t, _)| *t == Some(tier))?.1
+        }
+        None => r.rates.first()?.1,
+    };
     let mut fine = rate.checked_mul(i128::from(days))?;
     if let Some(cap) = r.cap {
         fine = fine.min(cap);
     }
     let name: Vec<&str> = cells.get(person_at)?.split_whitespace().collect();
+    let dated = plain(header.get(date_at)?);
+    let dated = dated.strip_suffix(" date").unwrap_or(&dated).to_string();
     let mut out = String::new();
     let mut rest = template;
     let mut filled = 0;
@@ -171,29 +342,52 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
             return None;
         }
         out.push_str(before);
-        let key = key.trim().to_ascii_lowercase();
+        let key = plain(key);
+        let priced = before.ends_with('$');
+        let column = (0..header.len()).find(|at| header.get(*at).is_some_and(|h| plain(h) == key));
         match key.as_str() {
-            "first name" | "last name" => {
+            _ if priced => {
+                let money = [
+                    "fine",
+                    "surcharge",
+                    "interest",
+                    "levy",
+                    "charge",
+                    "fee",
+                    "penalty",
+                    "amount",
+                    "total",
+                    "late charge",
+                    "late fee",
+                    "cost",
+                    "sum",
+                ];
+                if !money.contains(&key.as_str()) || !r.two_decimals {
+                    return None;
+                }
+                out.push_str(&format!("{}.{:02}", fine / 100, fine % 100));
+            }
+            "first name" | "given name" | "forename" | "last name" | "surname" | "family name" => {
                 // One word could be either part of a name.
                 if name.len() < 2 {
                     return None;
                 }
-                let part = if key.starts_with("first") {
+                let part = if matches!(key.as_str(), "first name" | "given name" | "forename") {
                     name.first()
                 } else {
                     name.last()
                 };
                 out.push_str(part?);
             }
-            "name" | "full name" => out.push_str(&name.join(" ")),
-            "days" | "days overdue" => out.push_str(&days.to_string()),
-            "fine" => out.push_str(&format!("{}.{:02}", fine / 100, fine % 100)),
-            "due date" => out.push_str(&write_date(due, r.style?)?),
-            other => {
-                let at = column(&header, other)?;
-                if at == due_at {
-                    return None;
-                }
+            "days" | "days overdue" | "days late" | "number of days" | "day count" => {
+                out.push_str(&days.to_string());
+            }
+            _ if key == "date" || key.strip_suffix(" date").unwrap_or(&key) == dated => {
+                out.push_str(&write_date(due, r.style?)?);
+            }
+            "name" | "full name" if column.is_none() => out.push_str(&name.join(" ")),
+            _ => {
+                let at = column.filter(|at| *at != date_at)?;
                 out.push_str(cells.get(at)?);
             }
         }

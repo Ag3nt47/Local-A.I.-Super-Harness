@@ -20,16 +20,32 @@ mod common;
 mod crew;
 #[path = "clocks/dates.rs"]
 mod dates;
+#[path = "clocks/devices.rs"]
+mod devices;
+#[path = "clocks/dials.rs"]
+mod dials;
 #[path = "clocks/drift.rs"]
 mod drift;
 #[path = "clocks/layout.rs"]
 mod layout;
+#[path = "clocks/motion.rs"]
+mod motion;
 #[path = "clocks/rates.rs"]
 mod rates;
+#[path = "clocks/read.rs"]
+mod read;
+#[path = "clocks/scan.rs"]
+mod scan;
+#[path = "clocks/shifts.rs"]
+mod shifts;
 #[path = "clocks/timetable.rs"]
 mod timetable;
 #[path = "clocks/trains.rs"]
 mod trains;
+#[path = "clocks/words.rs"]
+mod words;
+#[path = "clocks/workdays.rs"]
+mod workdays;
 #[path = "clocks/zones.rs"]
 mod zones;
 
@@ -42,33 +58,26 @@ pub(super) fn solve(task: &str) -> Option<String> {
     if !timed && !task.contains("YYYY") && !task.contains("yyyy") {
         return None;
     }
-    let lines = common::sentences(task)?;
-    let has = |word: &str| lines.iter().any(|s| s.contains(word));
-    // A telling phrase decides which tools are worth trying; a tool still
-    // answers only when it accounts for every sentence.
-    type Tool = fn(&[String]) -> Option<String>;
-    let tools: [(bool, Tool); 8] = [
-        (has(" fill") && has(" full"), rates::cistern),
-        (
-            has(" gains ") || has(" loses ") || has(" runs "),
-            drift::drifting,
-        ),
-        (has(" ahead of ") || has(" behind "), zones::journey),
-        (has(" working day"), dates::workdays),
-        (has("yyyy-mm-dd") || has(" date"), dates::recurring),
-        (
-            has(" km") || has(" mile") || has("mph") || has(" kilomet"),
-            trains::line,
-        ),
-        (has(" earliest "), timetable::connections),
-        (has(" could ") || has(" can ") || has(" would "), crew::crew),
+    let problem = read::read(task)?;
+    // Each tool first looks for its own telling words, then answers only
+    // when it can account for every sentence.
+    type Tool = fn(&read::Problem) -> Option<String>;
+    let tools: [Tool; 8] = [
+        rates::cistern,
+        crew::crew,
+        zones::journey,
+        drift::drifting,
+        dates::recurring,
+        workdays::workdays,
+        trains::line,
+        timetable::connections,
     ];
-    tools
-        .iter()
-        .filter(|(likely, _)| *likely)
-        .find_map(|(_, tool)| tool(&lines))
+    tools.iter().find_map(|tool| tool(&problem))
 }
 
+#[cfg(test)]
+#[path = "clocks/reworded.rs"]
+mod reworded;
 #[cfg(test)]
 #[path = "clocks/tests.rs"]
 mod tests;

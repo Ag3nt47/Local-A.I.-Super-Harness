@@ -1,411 +1,406 @@
 //! Numbered places in a row, each with an owner and possibly an item,
-//! from clues about left and right, neighbours, ends and numbers.
+//! from clues about sides, neighbours, ends and numbers. The row's own
+//! noun becomes "slot" and its two directions "lo" and "hi", so the clue
+//! patterns do not depend on what the row is or which way it runs.
 
-use super::text::{self, group, Sentence};
-use super::world::{self, Clue, Span, Who};
+use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::world::{self, Who};
+use std::sync::LazyLock;
 
-// Any way a clue points at one place in the row. The row's own noun has
-// been replaced by "slot" before these patterns are used.
-macro_rules! spot {
-    () => {
-        concat!(
-            r"(@\d's slot|@\d's|@\d|slot \d|the [a-z]+ slot|#1\.\d|(?:her|his|their|its) slot|she|he|they|it",
-            r"|the slot (?:holding|with|containing|that holds|that has|that contains) #1\.\d)"
-        )
-    };
-}
+const WORDS: Table = &[
+    ("left|left-hand", "d:left"),
+    ("right|right-hand", "d:right"),
+    ("west|western", "d:west"),
+    ("east|eastern", "d:east"),
+    ("north|northern", "d:north"),
+    ("south|southern", "d:south"),
+    ("front", "d:front"),
+    ("back|rear", "d:back"),
+    ("top", "d:top"),
+    ("bottom", "d:bottom"),
+    ("leftmost", "d:left end"),
+    ("rightmost", "d:right end"),
+    ("westernmost", "d:west end"),
+    ("easternmost", "d:east end"),
+    ("northernmost", "d:north end"),
+    ("southernmost", "d:south end"),
+    ("numbered|labelled|labeled", "numbered"),
+    ("number|numbers", "num"),
+    ("lower-numbered", "less"),
+    ("higher-numbered", "more"),
+    ("even-numbered|even", "even"),
+    ("odd-numbered|odd", "odd"),
+    (
+        "immediately|directly|just|next|very next|the very next|immediate",
+        "adj",
+    ),
+    ("next one|very next one|the very next one", "adj slot"),
+    ("somewhere|anywhere|further|farther", "some"),
+    ("far", "far"),
+    (
+        "next to|beside|adjacent to|alongside|neighbouring|neighboring|next door to|right next to|right beside|neighbour of|neighbor of|adjoins|adjoining|borders|bordering|abuts",
+        "beside",
+    ),
+    ("each other|one another", "eo"),
+    ("the one|is the one|that of", ""),
+    ("going|running|counting|reading|moving|heading|as you go", ""),
+    (
+        "end|ends|one end|either end|an end|one of the ends|one of the two ends|one of the two end|one of the end|either of the two end|either of the end|outer|outermost|an outer|one of the outer|one of the two outer",
+        "end",
+    ),
+    ("middle|centre|center|central", "mid"),
+    ("higher|greater|larger|bigger", "more"),
+    ("lower|smaller", "less"),
+    (
+        "between|in between|separate|separates|separating|separated",
+        "btw",
+    ),
+    ("apart", "apart"),
+    ("them", "them"),
+    ("where", "where"),
+    ("order|in order", "order"),
+    (
+        "starting from|starting with|starting at|beginning from|beginning with|beginning at|start from|start with|start at",
+        "start",
+    ),
+    (
+        "sum|add up to|adds up to|sum to|sums to|total|totals|make a total of",
+        "sum",
+    ),
+    ("plus|added to", "plus"),
+    ("lowest-numbered|lowest numbered", "o1"),
+    ("highest-numbered|highest numbered", "last"),
+    (
+        "adjacent|side by side|neighbours|neighbors|next-door neighbours|next-door neighbors|next door neighbours|next door neighbors",
+        "beside eo",
+    ),
+    ("sandwiched between", "btw"),
+    ("whose", "who"),
+    (
+        "owner|owners|occupant|occupants|occupier|occupiers|holder|holders|resident|residents|tenant|tenants|user|users",
+        "",
+    ),
+    ("differ by|differs by", "diffby"),
+    ("last", "last"),
+    ("descending|decreasing", "desc"),
+    ("ascending|increasing|down to|up to|through|down|up", ""),
+    ("each|every", "each"),
+    ("different|distinct|unique", "diff"),
+    ("%list", "list"),
+    ("she|he|they|it|her|his|their|its", "it"),
+    (
+        "is|are|was|were|has|have|had|having|holds|hold|held|holding|contains|contain|containing|keeps|kept|stores|stored|storing|sells|sold|selling|runs|run|ran|running|owns|own|owned|uses|used|using|rents|rented|gets|got|sits|sit|stands|stand|lies|lie|located|found|placed|lives|live|living|works|work|working|belongs|belonging|assigned|given|in|at|on|of|to|from|by|with|that|there|does|do|did|than|to the|on the|side|row|line|as|equals|equal|comes|falls",
+        "",
+    ),
+];
+
+// The words that announce the numbering of the row.
+const FRAMED: &str = "numbered labelled labeled";
+
+static CLUES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[text::TURN, WORDS, text::BASE]));
+static REPLIES: LazyLock<Lexicon> =
+    LazyLock::new(|| Lexicon::new(&[text::REPLY, WORDS, text::BASE]));
 
 /// A place given by who or what is there, or by its number from zero.
 #[derive(Clone, Copy)]
-enum Spot {
+pub(super) enum Spot {
     Of(Who),
     Fixed(usize),
 }
 
-struct Row {
-    n: usize,
-    items: bool,
+pub(super) struct Row {
+    pub(super) n: usize,
+    pub(super) items: bool,
 }
 
-pub(super) fn solve(sentences: &[Sentence]) -> Option<String> {
-    let (first, rest) = sentences.split_first()?;
-    let lower = first.text.to_ascii_lowercase();
-    let caps = re!(
-        r"^(\w+) ([a-z]+) (?:in a row |in a line |side by side |standing in a row )?",
-        r"are numbered 1 to (\d) from left to right$"
-    )
-    .captures(&lower)?;
-    let n = text::count(group(&caps, 1))?;
-    let plural = group(&caps, 2);
-    let noun = match plural.strip_suffix("es") {
-        Some(stem)
-            if ["x", "ch", "sh", "ss"]
-                .iter()
-                .any(|end| stem.ends_with(end)) =>
-        {
-            stem
-        }
-        _ => plural.strip_suffix('s')?,
-    };
-    if text::count(group(&caps, 3)) != Some(n) || !(2..=8).contains(&n) || noun.len() < 2 {
+pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
+    let doc = Doc::new(sentences, &CLUES)?;
+    let n = doc.people.len();
+    if !(2..=8).contains(&n) || doc.body.iter().any(|line| line.quote.is_some()) {
         return None;
     }
-    let slotted = |line: &str| swap(&swap(line, plural, "slots"), noun, "slot");
-
-    // Who uses the row, and what the places hold.
-    let (owners, rest) = rest.split_first()?;
-    let caps = re!(
-        "^",
-        names!(),
-        " (?:each )?(?:have|own|use|rent|get) ([a-z].*)$"
-    )
-    .captures(owners.text)?;
-    let people = text::names(group(&caps, 1))?;
-    let shape = slotted(group(&caps, 2));
-    let caps =
-        re!("^(?:one|a) slot each(?:,? and each slot ((?:holds|contains|has|stores|hides) .+))?$")
-            .captures(&shape)?;
-    let holds = |said: &str| {
-        let caps = re!(
-            "^(?:holds|contains|has|stores|hides) (?:one |a |exactly one |a single )(?:different )?[a-z]+(?:: | - | from )(.+)$"
-        )
-        .captures(said)?;
-        text::options(caps.get(1)?.as_str(), &["a ", "an ", "the ", "some "])
+    // The opening says what is numbered, lists who is there and may list
+    // what the places hold. It ends with the last of those sentences.
+    let lower = |line: &text::Line| -> Vec<String> {
+        line.words.iter().map(|w| w.to_ascii_lowercase()).collect()
     };
-    let (items, rest) = match (caps.get(1), rest.first()) {
-        (Some(said), _) => (Some(holds(said.as_str())?), rest),
-        (None, Some(next)) => {
-            match slotted(&next.text.to_ascii_lowercase()).strip_prefix("each slot ") {
-                Some(said) => (Some(holds(said)?), rest.get(1..)?),
-                None => (None, rest),
+    let numbered = doc
+        .body
+        .iter()
+        .position(|line| lower(line).iter().any(|w| text::among(FRAMED, w)))?;
+    let named = doc
+        .body
+        .iter()
+        .position(|line| doc.people.iter().all(|person| line.words.contains(person)))?;
+    let mut items: Option<Vec<String>> = None;
+    let mut shapes: Vec<Vec<String>> = Vec::new();
+    let mut opening = numbered.max(named) + 1;
+    for (at, line) in doc.body.iter().enumerate() {
+        let (shape, mut found) = text::lists(&line.words, n);
+        if let Some(list) = found.pop() {
+            if !found.is_empty() || items.replace(list.values).is_some() {
+                return None;
+            }
+            opening = opening.max(at + 1);
+        }
+        shapes.push(shape);
+    }
+    // The row's noun: the last plural before "numbered" that the rest of
+    // the prompt uses too.
+    let all: Vec<String> = doc.body.iter().flat_map(lower).collect();
+    let head = lower(doc.body.get(numbered)?);
+    let before = head.iter().position(|w| text::among(FRAMED, w))?;
+    let noun = head
+        .get(..before)?
+        .iter()
+        .rev()
+        .flat_map(|plural| {
+            text::singulars(plural)
+                .into_iter()
+                .skip(1)
+                .map(move |one| (one, plural))
+        })
+        .find(|(one, _)| all.iter().any(|w| w == one))?;
+    let mut extra: Vec<(String, String)> = [noun.0.clone(), noun.1.clone()]
+        .map(|form| (form, "slot".to_string()))
+        .to_vec();
+    let values = [Vec::new(), items.clone().unwrap_or_default()];
+    let plain = Reader {
+        people: &doc.people,
+        values: &[],
+        extra: &extra,
+        lexicon: &CLUES,
+    };
+    let mut sides: Option<(String, String)> = None;
+    let (mut listed, mut shared, mut counted) = (false, false, false);
+    let mut story: Vec<String> = Vec::new();
+    let mut lead = text::Lead::default();
+    for shape in shapes.iter().take(opening) {
+        let mut said = plain.read(shape);
+        if !lead.admits(&said, &[]) {
+            return None;
+        }
+        // "numbered 1 to 5 from left to right" gives the size and the sides.
+        // "Numbered from 1 on the left to 5 on the right" says the same.
+        let said_plain =
+            re!(r"numbered 1 (d:[a-z]+) (\d) (d:[a-z]+)").replace(&said, "numbered 1 $2 $1 $3");
+        said = said_plain.into_owned();
+        let framed = said.contains("numbered");
+        if let Some(caps) =
+            re!(r"numbered 1 (?:- )?(\d)(?: (?:, )?(d:[a-z]+) (d:[a-z]+))?").captures(&said)
+        {
+            let fits = text::count(group(&caps, 1)) == Some(n) && !counted;
+            if let (Some(lo), Some(hi)) = (caps.get(2), caps.get(3)) {
+                sides = Some((lo.as_str().to_string(), hi.as_str().to_string()));
+            }
+            counted = true;
+            let cut = caps.get(0)?.range();
+            said.replace_range(cut, "");
+            if !fits {
+                return None;
             }
         }
-        (None, None) => return None,
-    };
-    if people.len() != n || items.as_ref().is_some_and(|list| list.len() != n) {
+        // Away from the numbering, "the front door" is only a door.
+        if !framed {
+            said = re!(r"d:[a-z]+ (\?[a-z-]+)")
+                .replace_all(&said, "$1")
+                .into_owned();
+        }
+        let allowed = [
+            "slot", "1", "each", "diff", "list", "it", "num", "=", "them", "beside", "eo",
+        ];
+        let names = text::scene(&said, n, &allowed)?;
+        if (names && listed) || (said.contains("list") && !said.contains("diff")) {
+            return None;
+        }
+        listed |= names;
+        shared |= names && said.split(' ').any(|t| ["each", "1", "diff"].contains(&t));
+        story.extend(text::unknown(&said).map(str::to_string));
+    }
+    if !(listed && shared && counted) || sides.as_ref().is_some_and(|(lo, hi)| lo == hi) {
         return None;
+    }
+    // The opening's own words ("market", "sells") carry nothing later on.
+    for word in &story {
+        extra.extend(
+            text::forms(word)
+                .into_iter()
+                .map(|form| (form, String::new())),
+        );
     }
     let row = Row {
         n,
         items: items.is_some(),
     };
-    let values = [Vec::new(), items.unwrap_or_default()];
-    let canon = |s: &Sentence| slotted(&text::canon(s.text, &people, &values));
-    let read = |clause: &str, subject: Option<Who>| row.clause(clause, subject);
-
+    let read = |lexicon: &Lexicon, words: &[String]| {
+        let reader = Reader {
+            people: &doc.people,
+            values: &values,
+            extra: &extra,
+            lexicon,
+        };
+        // "A has an even-numbered locker, which holds neither" goes on
+        // about A's place. After "A's is next to B's, which ..." it would
+        // be B's, so that is left unread.
+        let said = reader.read(words);
+        let places = |part: &str| {
+            part.split(' ')
+                .filter(|t| t.starts_with(['@', '#']))
+                .count()
+        };
+        let said = match said.split_once(" , which ") {
+            Some((before, after)) if places(before) == 1 => format!("{before} , & it {after}"),
+            _ => said,
+        };
+        refer(&said, sides.as_ref(), n)
+    };
+    let clause = |clause: &str, subject: Option<Who>| row.clause(clause, subject);
     let mut clues = Vec::new();
-    for sentence in rest.iter().take_while(|s| !s.ask) {
-        match text::compound(&canon(sentence), None, 4, &read) {
-            Some(clue) => clues.push(clue),
-            None => break,
-        }
+    for line in doc.body.iter().skip(opening) {
+        let said = read(&CLUES, &line.words);
+        clues.push(text::compound(&said, None, 4, &clause)?);
     }
-    let ask: Vec<String> = rest.get(clues.len()..)?.iter().map(canon).collect();
-    let asks: Vec<&str> = ask.iter().map(String::as_str).collect();
     if clues.is_empty() {
         return None;
     }
+    let question = doc.question.as_ref().map(|q| read(&CLUES, q));
+    let reply = read(&REPLIES, &doc.reply);
     let cats = if row.items { 2 } else { 1 };
-    let name = |at: usize| people.get(at).map(String::as_str);
-    match asks.as_slice() {
-        [question, reply] if text::name_only(reply) => {
-            let caps =
-                re!(r"^who (?:has|owns|holds|uses|gets) (#1\.\d|slot \d)$").captures(question)?;
-            let spot = row.spot(group(&caps, 1), None)?;
-            let who = world::decide(n, cats, &clues, |w| match spot {
-                Spot::Of(who) => w.person(who),
-                Spot::Fixed(at) => w.holder(0, at),
-            })?;
-            name(who).map(str::to_string)
-        }
-        [question, reply] if text::digits_only(reply) => {
-            let caps = re!(
-                r"^which slot (?:is (@\d)'s|does (@\d) (?:have|own|use|get)|(?:holds|contains|has|stores) (#1\.\d))$"
-            )
-            .captures(question)?;
-            let token = (1..=3).find_map(|at| caps.get(at))?.as_str();
-            let Spot::Of(who) = row.spot(token, None)? else {
-                return None;
-            };
-            let at = world::decide(n, cats, &clues, |w| w.value(0, w.person(who)?))?;
-            Some((at + 1).to_string())
-        }
-        [question @ .., reply] if question.len() <= 1 => {
-            let fine = question
-                .first()
-                .is_none_or(|q| re!("^who (?:has|owns|uses|gets) which slot$").is_match(q));
-            let (stated, order) = text::array_reply(reply)?;
-            let caps = re!(
-                r"^,? (?:(?:in slot order|in order of slot number|by slot number|from left to right)",
-                r"(?:,? (?:from )?(?:slot )?1 to (?:slot )?(\d))?|from slot 1 to slot (\d))$"
-            )
-            .captures(order)?;
-            let end = caps.get(1).or(caps.get(2)).map(|m| text::count(m.as_str()));
-            if !fine || stated.is_some_and(|s| s != n) || end.is_some_and(|e| e != Some(n)) {
-                return None;
-            }
-            let order = world::decide(n, cats, &clues, |w| {
-                (0..n).map(|at| w.holder(0, at)).collect::<Option<Vec<_>>>()
-            })?;
-            text::json_array(&order.iter().map(|p| name(*p)).collect::<Option<Vec<_>>>()?)
-        }
-        _ => None,
+    let name = |at: usize| doc.people.get(at).map(String::as_str);
+    if text::name_only(&reply, &story) {
+        let caps = re!(r"^who (#1\.\d|=\d)$").captures(question.as_deref()?)?;
+        let spot = row.spot(group(&caps, 1), None)?;
+        let who = world::decide(n, cats, &clues, |w| match spot {
+            Spot::Of(who) => w.person(who),
+            Spot::Fixed(at) => w.holder(0, at),
+        })?;
+        return name(who).map(str::to_string);
     }
-}
-
-// Replaces one whole word by another.
-fn swap(line: &str, from: &str, to: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    let mut inside = false;
-    while let Some(first) = rest.chars().next() {
-        let whole = rest
-            .strip_prefix(from)
-            .filter(|tail| !inside && !tail.starts_with(|c: char| c.is_ascii_alphanumeric()));
-        match whole {
-            Some(tail) => {
-                out.push_str(to);
-                rest = tail;
-                inside = true;
-            }
-            None => {
-                out.push(first);
-                rest = rest.get(first.len_utf8()..).unwrap_or("");
-                inside = first.is_ascii_alphanumeric();
-            }
-        }
-    }
-    out
-}
-
-impl Row {
-    fn spot(&self, said: &str, subject: Option<Who>) -> Option<Spot> {
-        let digit = |after: &str| {
-            let at = said.find(after)? + after.len();
-            text::digit(said.get(at..at + 1)?)
-        };
-        if said.starts_with('@') {
-            return digit("@")
-                .filter(|p| *p < self.n)
-                .map(|p| Spot::Of(Who::Person(p)));
-        }
-        if said.contains('#') {
-            return digit("#1.")
-                .filter(|v| self.items && *v < self.n)
-                .map(|v| Spot::Of(Who::Holder(1, v)));
-        }
-        if said.starts_with("slot ") {
-            return digit("slot ")
-                .filter(|k| (1..=self.n).contains(k))
-                .map(|k| Spot::Fixed(k - 1));
-        }
-        // "the third slot", "the last slot", "the middle slot"
-        if let Some(word) = said
-            .strip_prefix("the ")
-            .and_then(|s| s.strip_suffix(" slot"))
-            .filter(|w| !w.contains(' '))
-        {
-            return match word {
-                "last" | "rightmost" => self.n.checked_sub(1),
-                "leftmost" => Some(0),
-                "middle" => (self.n % 2 == 1).then_some(self.n / 2),
-                _ => text::ordinal(word).filter(|k| *k <= self.n).map(|k| k - 1),
-            }
-            .map(Spot::Fixed);
-        }
-        subject.map(Spot::Of)
-    }
-
-    // A condition on how far the first place is to the right of the second.
-    fn gap(&self, a: Spot, b: Spot, lo: i32, hi: i32, span: Span) -> Option<Clue> {
-        let fits = |a: usize, b: usize| {
-            let gap = i32::try_from(a).unwrap_or(0) - i32::try_from(b).unwrap_or(0);
-            let gap = if matches!(span, Span::Apart) {
-                gap.abs()
-            } else {
-                gap
-            };
-            (lo..=hi).contains(&gap)
-        };
-        let set = |fits: &dyn Fn(usize) -> bool| {
-            (0..self.n)
-                .filter(|at| fits(*at))
-                .fold(0, |set, at| set | 1 << at)
-        };
-        match (a, b) {
-            (Spot::Of(a), Spot::Of(b)) => Some(Clue::Gap { a, b, lo, hi, span }),
-            (Spot::Of(a), Spot::Fixed(b)) => Some(Clue::At(a, set(&|at| fits(at, b)))),
-            (Spot::Fixed(a), Spot::Of(b)) => Some(Clue::At(b, set(&|at| fits(a, at)))),
-            (Spot::Fixed(_), Spot::Fixed(_)) => None,
-        }
-    }
-
-    // Two descriptions of one place. They must be of different kinds:
-    // an owner, an item or a number.
-    fn same(&self, a: Spot, b: Spot) -> Option<Clue> {
-        let kind = |spot: Spot| match spot {
-            Spot::Of(Who::Person(_)) => 0,
-            Spot::Of(Who::Holder(..)) => 1,
-            Spot::Fixed(_) => 2,
-        };
-        if kind(a) == kind(b) {
+    if text::digits_only(&reply) {
+        let caps =
+            re!(r"^which (?:slot )?(?:num )?(@\d|#1\.\d)$").captures(question.as_deref()?)?;
+        let Spot::Of(who) = row.spot(group(&caps, 1), None)? else {
             return None;
-        }
-        match (a, b) {
-            (Spot::Of(a), Spot::Of(b)) => Some(Clue::Same(a, b)),
-            (Spot::Of(who), Spot::Fixed(at)) | (Spot::Fixed(at), Spot::Of(who)) => {
-                Some(Clue::At(who, 1 << at))
-            }
-            _ => None,
+        };
+        let at = world::decide(n, cats, &clues, |w| w.value(0, w.person(who)?))?;
+        return Some((at + 1).to_string());
+    }
+    // Everybody in the order of the row.
+    // The question may only ask who is where; any direction it gives is
+    // read together with the instruction.
+    let asks = [
+        "who", "which", "slot", "where", "each", "order", "it", "them", ",",
+    ];
+    // "Which one", "each one": not the number of a place.
+    let question = question.map(|q| {
+        re!(r"\b(which|each) 1\b")
+            .replace_all(&q, "$1")
+            .into_owned()
+    });
+    let (wide, ends): (Vec<&str>, Vec<&str>) = question
+        .as_deref()
+        .unwrap_or("who")
+        .split(' ')
+        .partition(|t| asks.contains(t));
+    let fine = wide.iter().any(|t| ["who", "which"].contains(t));
+    let (stated, order) = text::array_reply(&reply)?;
+    // Two ends make a range only with a word that joins them: "last
+    // bay 1" is not "from the last bay to bay 1".
+    let asked = doc.question.iter().flatten().chain(&doc.reply);
+    let ranged = asked.map(|word| word.to_ascii_lowercase()).any(|word| {
+        text::among("to through until ending ends finishing towards -", &word)
+            || re!(r"^\d-\d$").is_match(&word)
+    });
+    // "Hut 5 first", "hut 1 first and hut 5 last".
+    let first = re!(r"((?:slot |num )*=?\d) o1(?: (?:& |, )*((?:slot |num )*=?\d) last)?");
+    let ranged = ranged
+        || first
+            .captures(&order)
+            .is_some_and(|caps| caps.get(2).is_some());
+    let order = first.replace(&order, "start $1 $2");
+    let reversed = direction(&format!("{} {order}", ends.join(" ")), ranged, n, &story)?;
+    if !fine || stated.is_some_and(|s| s != n) {
+        return None;
+    }
+    let mut order = world::decide(n, cats, &clues, |w| {
+        (0..n).map(|at| w.holder(0, at)).collect::<Option<Vec<_>>>()
+    })?;
+    if reversed {
+        order.reverse();
+    }
+    text::json_array(&order.iter().map(|p| name(*p)).collect::<Option<Vec<_>>>()?)
+}
+
+// "in stall order, from stall 1 to stall 5": whether the list runs down
+// the numbers instead of up. Numbers and sides must agree.
+fn direction(order: &str, ranged: bool, n: usize, nouns: &[String]) -> Option<bool> {
+    let mut numbers = Vec::new();
+    let mut sides = Vec::new();
+    let (mut named, mut down, mut started) = (false, false, false);
+    for token in order.split(' ').filter(|t| !t.is_empty()) {
+        match token {
+            "slot" | "num" | "order" => named = true,
+            "start" if !started => started = true,
+            "desc" if !down => down = true,
+            "," | "-" | ":" | "(" | ")" | "'s" | "end" => {}
+            // The only other words allowed name the group.
+            _ if token
+                .strip_prefix('?')
+                .is_some_and(|word| text::member(word, nouns)) => {}
+            "lo" | "hi" => sides.push(token == "lo"),
+            _ => numbers.push(
+                token
+                    .strip_prefix('=')
+                    .and_then(text::count)
+                    .or(text::count(token))?,
+            ),
         }
     }
-
-    fn clause(&self, clause: &str, subject: Option<Who>) -> Option<(Clue, Option<Who>)> {
-        let n = i32::try_from(self.n).ok()?;
-        let spot = |caps: &regex::Captures, at: usize| self.spot(group(caps, at), subject);
-        let carried = |spot: Spot| match spot {
-            Spot::Of(who) => Some(who),
-            Spot::Fixed(_) => subject,
-        };
-        let done =
-            |clue: Clue, first: Spot, negated: bool| Some((clue.when(negated), carried(first)));
-        let bounds = |how: &str, word: &str| {
-            let k = i32::try_from(text::count(word)?).ok()? + 1;
-            Some(match how {
-                "exactly" => (k, k),
-                "at least" => (k, n),
-                "at most" => (1, k),
-                _ => return None,
-            })
-        };
-
-        if let Some(caps) = re!(
-            "^",
-            spot!(),
-            " (?:is|sits|stands|lies) (not )?(?:in (?:a|the) slot )?(immediately |directly |just |right |somewhere )?",
-            "to the (left|right) of ",
-            spot!(),
-            "(?:, with (at least|exactly|at most) ([a-z0-9]+) slots? between them)?$"
-        )
-        .captures(clause)
-        {
-            let (a, b) = (spot(&caps, 1)?, spot(&caps, 5)?);
-            // A bare "to the left of" could mean "just left of" or
-            // "anywhere left of", so it needs one of the two said outright.
-            let (lo, hi) = match (group(&caps, 3), caps.get(6)) {
-                ("somewhere ", None) => (1, n),
-                ("" | "somewhere ", Some(how)) => bounds(how.as_str(), group(&caps, 7))?,
-                ("", None) | (_, Some(_)) => return None,
-                (_, None) => (1, 1),
-            };
-            let (right, left) = if group(&caps, 4) == "right" { (a, b) } else { (b, a) };
-            return done(self.gap(right, left, lo, hi, Span::Signed)?, a, caps.get(2).is_some());
-        }
-        if let Some(caps) = re!(
-            "^",
-            spot!(),
-            " (?:is|sits|stands|lies) (not )?(?:in (?:a|the) slot )?(?:immediately |directly |right )?",
-            "(?:next to|beside|adjacent to) ",
-            spot!(),
-            "$"
-        )
-        .captures(clause)
-        {
-            let (a, b) = (spot(&caps, 1)?, spot(&caps, 3)?);
-            return done(self.gap(a, b, 1, 1, Span::Apart)?, a, caps.get(2).is_some());
-        }
-        if let Some(caps) = re!(
-            "^",
-            spot!(),
-            " is (not )?(?:at (one end|either end|an end|one of the ends|the left end|the right end",
-            "|the left-hand end|the right-hand end|the far left|the far right)|in (the middle))(?: of the row)?$"
-        )
-        .captures(clause)
-        {
-            let (left, right) = (1u32, 1u32 << (self.n - 1));
-            let set = match (group(&caps, 3), group(&caps, 4)) {
-                (_, "the middle") => (self.n % 2 == 1).then_some(1 << (self.n / 2))?,
-                (end, _) if end.contains("left") => left,
-                (end, _) if end.contains("right") => right,
-                _ => left | right,
-            };
-            let Spot::Of(who) = spot(&caps, 1)? else {
-                return None;
-            };
-            return done(Clue::At(who, set), Spot::Of(who), caps.get(2).is_some());
-        }
-        if let Some(caps) = re!(
-            "^",
-            spot!(),
-            "(?: number is (not )?| is (not )?in an? | has an? )(even|odd)(?:-numbered slot|-numbered| slot number| slot)?$"
-        )
-        .captures(clause)
-        {
-            let Spot::Of(who) = spot(&caps, 1)? else {
-                return None;
-            };
-            // Place 0 carries the number 1, so the even numbers sit on odd bits.
-            let even = (0..self.n).filter(|at| at % 2 == 1).fold(0u32, |set, at| set | 1 << at);
-            let all = (1u32 << self.n) - 1;
-            let set = if group(&caps, 4) == "even" { even } else { all & !even };
-            let negated = caps.get(2).is_some() || caps.get(3).is_some();
-            return done(Clue::At(who, set), Spot::Of(who), negated);
-        }
-        if let Some(caps) = re!(
-            "^",
-            spot!(),
-            "(?: is in a | number is )(lower|smaller|higher|larger|greater)(?:-numbered slot)? than ",
-            spot!(),
-            "(?: number)?$"
-        )
-        .captures(clause)
-        {
-            let (a, b) = (spot(&caps, 1)?, spot(&caps, 3)?);
-            let low = matches!(group(&caps, 2), "lower" | "smaller");
-            let (right, left) = if low { (b, a) } else { (a, b) };
-            return done(self.gap(right, left, 1, n, Span::Signed)?, a, false);
-        }
-        if let Some(caps) = re!(
-            "^(?:there (?:is|are) )?(exactly|at least|at most) ([a-z0-9]+) slots? (?:is |are |lies? |stands? )?between ",
-            spot!(),
-            " and ",
-            spot!(),
-            "$"
-        )
-        .captures(clause)
-        {
-            let (a, b) = (spot(&caps, 3)?, spot(&caps, 4)?);
-            let (lo, hi) = bounds(group(&caps, 1), group(&caps, 2))?;
-            return done(self.gap(a, b, lo, hi, Span::Apart)?, a, false);
-        }
-        // What is in a place, whose it is, or which number it has.
-        let caps = re!(
-            "^",
-            spot!(),
-            " (?:(is in|is|has|holds|contains|owns|stores|uses)",
-            "|(is not in|is not|does not have|doesn't have|does not hold|does not contain|does not own)) ",
-            "(neither )?",
-            spot!(),
-            "(?: (or|nor) ",
-            spot!(),
-            ")?$"
-        )
-        .captures(clause)?;
-        let a = spot(&caps, 1)?;
-        let first = self.same(a, spot(&caps, 5)?)?;
-        let second = match caps.get(7) {
-            Some(_) => Some(self.same(a, spot(&caps, 7)?)?),
-            None => None,
-        };
-        let negated = caps.get(3).is_some();
-        let clue = match (group(&caps, 4), group(&caps, 6), second) {
-            ("", "", None) => first.when(negated),
-            ("", "or", Some(second)) => Clue::Any(vec![first, second]).when(negated),
-            ("neither ", "nor", Some(second)) if !negated => {
-                Clue::All(vec![first.not(), second.not()])
-            }
-            _ => return None,
-        };
-        done(clue, a, false)
+    // Both ends are given, or only the one the list starts from.
+    let by_number = match numbers.as_slice() {
+        [] => None,
+        [1, last] if *last == n && ranged => Some(false),
+        [first, 1] if *first == n && ranged => Some(true),
+        [1] if started => Some(false),
+        [last] if started && *last == n => Some(true),
+        _ => return None,
+    };
+    let by_side = match sides.as_slice() {
+        [] => None,
+        [true, false] if ranged => Some(false),
+        [false, true] if ranged => Some(true),
+        [from_low] if started => Some(!*from_low),
+        _ => return None,
+    };
+    match (by_number, by_side) {
+        (Some(a), Some(b)) if a != b => None,
+        (None, None) => named.then_some(down),
+        // "Descending" next to stated ends would say the same thing twice.
+        (a, b) => a.or(b).filter(|_| !down),
     }
+}
+
+// Brings every way of pointing at a place down to one symbol: "@1" for
+// somebody's place, "#1.2" for the place of an item, "=3" for a number,
+// "it" for the place spoken of before; and the two sides to "lo" and "hi".
+fn refer(line: &str, sides: Option<&(String, String)>, n: usize) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for token in line.split(' ') {
+        out.push(match sides {
+            Some((lo, _)) if token == lo => "lo",
+            Some((_, hi)) if token == hi => "hi",
+            _ => token,
+        });
+    }
+    let line = out.join(" ");
+    let line = re!(r"\bo(\d) slot\b").replace_all(&line, "=$1");
+    let line = line.replace("last slot", &format!("={n}"));
+    // "The first or the last drawer."
+    let line = re!(r"\bo(\d) (or|nor|&) =").replace_all(&line, "=$1 $2 =");
+    let line = re!(r"\bslot (?:num )?(\d)\b").replace_all(&line, "=$1");
+    let line = re!(r"\bnum (\d)\b").replace_all(&line, "=$1");
+    let line = re!(r"(@\d)(?: 's)?(?: slot)?(?: num)?").replace_all(&line, "$1");
+    let line = re!(r"(?:slot )?(#1\.\d)(?: 's)?(?: slot)?(?: num)?").replace_all(&line, "$1");
+    let line = re!(r"\bit(?: slot)?(?: num)?").replace_all(&line, "it");
+    line.into_owned()
 }

@@ -1,14 +1,13 @@
 //! Drawing from a container of things that differ by one attribute, such as
 //! coloured marbles: the exact chance of an event over every ordered draw.
 use super::cond::Cmp;
-use super::text::{cap, fraction, ordinal, small, Reply};
-use super::Question;
+use super::text::{cap, cut, loaded, ordinal, small};
 
 /// More ordered draws than this would take too long to walk through.
-const WALKS: u64 = 100_000;
+pub(super) const WALKS: u64 = 100_000;
 
 /// What can be asked about the kinds seen in one draw.
-enum Event {
+pub(super) enum Event {
     /// How many different kinds turn up.
     Kinds(Cmp, usize),
     /// How many of one kind turn up.
@@ -22,7 +21,7 @@ enum Event {
 }
 
 impl Event {
-    fn holds(&self, draw: &[usize], kinds: usize) -> bool {
+    pub(super) fn holds(&self, draw: &[usize], kinds: usize) -> bool {
         let count = |kind: usize| draw.iter().filter(|k| **k == kind).count();
         match self {
             Event::Kinds(cmp, n) => cmp.of((0..kinds).filter(|k| count(*k) > 0).count(), *n),
@@ -40,7 +39,7 @@ impl Event {
         }
     }
 
-    fn ordered(&self) -> bool {
+    pub(super) fn ordered(&self) -> bool {
         match self {
             Event::At(..) => true,
             Event::All(parts) => parts.iter().any(Event::ordered),
@@ -50,70 +49,75 @@ impl Event {
 }
 
 /// The container's contents and the draw, as read from the question.
-struct Urn<'a> {
-    kinds: Vec<&'a str>,
-    counts: Vec<u64>,
+pub(super) struct Urn<'a> {
+    pub(super) kinds: Vec<&'a str>,
+    pub(super) counts: Vec<u64>,
     /// The noun for the things drawn, in the plural.
-    noun: &'a str,
-    drawn: usize,
-    replaced: bool,
+    pub(super) noun: &'a str,
+    pub(super) drawn: usize,
+    pub(super) replaced: bool,
     /// Drawn in one go, so there is no first or last.
-    together: bool,
+    pub(super) together: bool,
 }
 
-fn singular(noun: &str) -> &str {
+pub(super) fn singular(noun: &str) -> &str {
     noun.strip_suffix('s').unwrap_or(noun)
 }
 
-/// "4 red, 5 blue and 3 green marbles" or "4 green tokens and 6 yellow tokens".
-fn contents(list: &str) -> Option<(Vec<&str>, Vec<u64>, &str)> {
+/// "4 red, 5 blue and 3 green marbles", "4 green tokens and 6 yellow
+/// tokens" or "4 are red and 6 are yellow". The noun may be missing.
+pub(super) fn contents(list: &str) -> Option<(Vec<&str>, Vec<u64>, &str)> {
     let (mut kinds, mut counts, mut noun) = (Vec::new(), Vec::new(), "");
-    let entries: Vec<&str> = list
+    let entries = list
         .split(", ")
         .flat_map(|part| part.split(" and "))
-        .map(|part| part.trim_start_matches("and "))
-        .collect();
-    for (at, entry) in entries.iter().enumerate() {
-        let found = re!("^(", num!(), r") ([a-z]+)(?: ([a-z]+))?$").captures(entry)?;
+        .map(|part| part.trim_start_matches("and "));
+    for entry in entries {
+        let found =
+            re!("^(", num!(), r") (?:(?:are|is) )?([a-z]+)(?: ([a-z]+))?$").captures(entry)?;
         let count = u64::try_from(small(cap(&found, 1))?).ok()?;
         let named = cap(&found, 3);
-        if named.is_empty() {
-            // Only the last entry has to carry the noun.
-            if at + 1 == entries.len() {
-                return None;
-            }
-        } else if noun.is_empty() || singular(noun) == singular(named) {
-            if named.ends_with('s') || noun.is_empty() {
-                noun = named;
-            }
-        } else {
+        if !(named.is_empty() || noun.is_empty() || singular(noun) == singular(named)) {
             return None;
         }
-        if count == 0 || kinds.contains(&cap(&found, 2)) {
+        if !named.is_empty() && (named.ends_with('s') || noun.is_empty()) {
+            noun = named;
+        }
+        let kind = cap(&found, 2);
+        if count == 0 || kinds.contains(&kind) || loaded(kind) || loaded(named) {
             return None;
         }
-        kinds.push(cap(&found, 2));
+        kinds.push(kind);
         counts.push(count);
     }
-    ((2..=6).contains(&kinds.len()) && noun.ends_with('s')).then_some((kinds, counts, noun))
+    (2..=6)
+        .contains(&kinds.len())
+        .then_some((kinds, counts, noun))
 }
 
-/// The manner of drawing: phrases after the verb, in any order.
-fn manner(words: &str, urn: &mut Urn) -> Option<()> {
-    let mut rest = words.trim();
+/// Take the phrases that say how the draw is made out of the text.
+pub(super) fn manner(text: &mut String, urn: &mut Urn) -> Option<()> {
     let (mut kept, mut back) = (false, false);
-    while !rest.is_empty() {
-        let found = re!(
-            r"^,? ?(?:(without replacement|without putting (?:any|them|it) back)",
-            r"|(together|at once|simultaneously|at the same time|in one go)|(with replacement)",
-            r"|(?:uniformly )?at random|one after another|one at a time|one by one|in succession",
-            r"|in turn|from (?:the|this) [a-z]+)"
-        )
-        .captures(rest)?;
-        kept |= found.get(1).is_some() || found.get(2).is_some();
-        urn.together |= found.get(2).is_some();
-        back |= found.get(3).is_some();
-        rest = rest.get(found.get(0)?.end()..)?.trim_start();
+    let pattern = re!(
+        r"(?:,? and )?\b(?:(without replacement|with no replacement|no replacement",
+        r"|without (?:putting|placing|returning) (?:any of them|any|them|it|each|either)(?: back)?",
+        r"|without being (?:replaced|put back|returned)|not replaced",
+        r"|none (?:is|are) (?:put back|replaced|returned)",
+        r"|(?:(?:it|they|these|the first) )?(?:is|are) not (?:put back|replaced|returned)",
+        r"|(?:does|do) not (?:put|place|return|replace) (?:any of them|any|them|it)(?: back)?)",
+        r"|(together|at once|simultaneously|at the same time|in one go|in a single handful)",
+        r"|(with replacement)|(?:uniformly )?at random|randomly|one after another",
+        r"|one after the other|one at a time|one by one|in succession|in turn|successively)\b"
+    );
+    for _ in 0..8 {
+        let Some([apart, together, returned]) = cut(text, pattern, |found| {
+            Some([1, 2, 3].map(|group| found.get(group).is_some()))
+        }) else {
+            break;
+        };
+        kept |= apart || together;
+        urn.together |= together;
+        back |= returned;
     }
     urn.replaced = back;
     // One draw is the same with or without replacement; otherwise the
@@ -122,8 +126,10 @@ fn manner(words: &str, urn: &mut Urn) -> Option<()> {
 }
 
 /// Replace the noun and the attribute word with fixed tokens so the event
-/// patterns need not know them: "@" for the thing, "kind" for the attribute.
-fn canon(text: &str, noun: &str) -> String {
+/// patterns need not know them: "@" for the thing, "kind" for the
+/// attribute. Other ways of saying "exactly", "different", "drawn" and
+/// "appear" are folded into those words.
+pub(super) fn canon(text: &str, noun: &str) -> String {
     let words = text.split(' ').map(|word| {
         let (bare, mark) = match word.strip_suffix(',') {
             Some(bare) => (bare, ","),
@@ -135,15 +141,40 @@ fn canon(text: &str, noun: &str) -> String {
             "@"
         } else {
             match bare {
-                "colour" | "color" | "type" | "sort" => "kind",
-                "colours" | "colors" | "types" | "sorts" => "kinds",
-                "picked" | "chosen" | "taken" | "selected" | "removed" | "pulled" => "drawn",
+                "colour" | "color" | "type" | "sort" | "flavour" | "flavor" | "shade" | "hue"
+                | "variety" => "kind",
+                "colours" | "colors" | "types" | "sorts" | "flavours" | "flavors" | "shades"
+                | "hues" | "varieties" => "kinds",
+                "picked" | "chosen" | "taken" | "selected" | "removed" | "pulled" | "withdrawn" => {
+                    "drawn"
+                }
+                "precisely" | "just" => "exactly",
+                "distinct" => "different",
+                "amongst" | "between" => "among",
                 _ => bare,
             }
         };
         format!("{token}{mark}")
     });
-    words.collect::<Vec<_>>().join(" ")
+    let text = words.collect::<Vec<_>>().join(" ");
+    let text =
+        re!(r"\b(?:shows? up|turns? up|occurs?|(?:is|are) (?:present|represented|seen|found))\b")
+            .replace_all(&text, "appear");
+    re!(r"\bappears\b")
+        .replace_all(&text, "appear")
+        .into_owned()
+}
+
+/// "among the three marbles drawn", "between them", "in total". One group:
+/// the stated number of things drawn.
+macro_rules! tail {
+    () => {
+        concat!(
+            r"(?: among (?:the |those |these |her |his |their |my |your )?(?:(",
+            num!(),
+            r") )?(?:@s|them)(?: drawn)?| in the draw| in total| altogether| overall)?"
+        )
+    };
 }
 
 fn amount(word: &str) -> Cmp {
@@ -154,28 +185,70 @@ fn amount(word: &str) -> Cmp {
     }
 }
 
+/// "The probability of drawing exactly two red marbles": turn what is
+/// drawn into the statement it stands for.
+pub(super) fn drawing(text: &str) -> Option<String> {
+    let parts = text.split(" and ").map(|part| {
+        let part = part.trim_end_matches(',');
+        if let Some(found) = re!(
+            "^(?:(exactly|at least|at most|only) )?(",
+            num!(),
+            r") ([a-z]+) @s?$"
+        )
+        .captures(part)
+        {
+            let lead = match cap(&found, 1) {
+                "" => String::new(),
+                word => format!("{word} "),
+            };
+            return Some(format!("{lead}{} are {}", cap(&found, 2), cap(&found, 3)));
+        }
+        if let Some(found) = re!(r"^no ([a-z]+) @s?$").captures(part) {
+            return Some(format!("none are {}", cap(&found, 1)));
+        }
+        if let Some(found) = re!(
+            r"^(?:@s (?:of|in|with) )?((?:exactly|at least|at most|only) ",
+            num!(),
+            r" (?:different )?kinds?)$"
+        )
+        .captures(part)
+        {
+            return Some(cap(&found, 1).to_string());
+        }
+        if re!(r"^(?:only )?@s (?:of|in|with) (?:the same|one|a single) kind$").is_match(part) {
+            return Some("they are the same kind".to_string());
+        }
+        None
+    });
+    Some(parts.collect::<Option<Vec<_>>>()?.join(" and "))
+}
+
 /// One event without "and". The flag marks a plain "two are red", which
 /// only reads as an exact count when the parts account for every draw.
 fn single(text: &str, urn: &Urn) -> Option<(Event, bool)> {
     let kind = |word: &str| urn.kinds.iter().position(|k| *k == word);
     let whole = |word: &str| word.is_empty() || small(word) == Some(urn.drawn);
     if let Some(found) = re!(
-        r"^(?:(?:the (?:(",
+        r"^(?:(?:there (?:are|is)|you (?:get|see|have)|we (?:get|see|have)) ",
+        r"|(?:(?:the|these|those|her|his|their|my|your|[a-z]+'s) (?:(",
         num!(),
-        r") )?@s(?: drawn)?|they) (?:shows?|are of|have|include|are in) )?",
-        r"(exactly|at least|at most|only|precisely) (",
+        r") )?(?:drawn )?@s(?: drawn)?|they) (?:shows?|are of|are|have|include|are in|display",
+        r"|come in|comes in|consist of|contain|feature|cover|span|represent|belong to) )?",
+        r"(exactly|at least|at most|only) (",
         num!(),
-        r") (?:of the (?:",
+        r") (?:of the (?:(",
         num!(),
-        r" )?)?(?:different |distinct )?kinds?",
-        r"(?: (?:appears?|shows? up|turns? up|(?:is|are) (?:present|represented|drawn|seen|found)))?",
-        r"(?: among (?:the |those )?(?:(",
-        num!(),
-        r") )?(?:@s|them)(?: drawn)?| in the draw)?$"
+        r") )?)?(?:different )?kinds?(?: appear| (?:is|are) drawn)?",
+        tail!(),
+        "$"
     )
     .captures(text)
     {
-        if !whole(cap(&found, 1)) || !whole(cap(&found, 4)) {
+        let every = cap(&found, 4);
+        if !whole(cap(&found, 1))
+            || !whole(cap(&found, 5))
+            || !(every.is_empty() || small(every) == Some(urn.kinds.len()))
+        {
             return None;
         }
         let count = small(cap(&found, 3))?;
@@ -184,11 +257,9 @@ fn single(text: &str, urn: &Urn) -> Option<(Event, bool)> {
     if let Some(found) = re!(
         r"^(?:all|each of the|every one of the)(?: (",
         num!(),
-        r"))? kinds? (?:appears?|shows? up|turns? up",
-        r"|(?:is|are) (?:present|represented|drawn|seen|found))",
-        r"(?: among (?:the |those )?(?:(",
-        num!(),
-        r") )?(?:@s|them)(?: drawn)?| in the draw)?$"
+        r"))? kinds? (?:appear|are drawn)",
+        tail!(),
+        "$"
     )
     .captures(text)
     {
@@ -301,7 +372,7 @@ fn single(text: &str, urn: &Urn) -> Option<(Event, bool)> {
     Some((placed, false))
 }
 
-fn event(text: &str, urn: &Urn) -> Option<Event> {
+pub(super) fn event(text: &str, urn: &Urn) -> Option<Event> {
     let text = canon(text, urn.noun);
     let parts = match single(&text, urn) {
         Some(one) => vec![one],
@@ -337,7 +408,7 @@ fn event(text: &str, urn: &Urn) -> Option<Event> {
 }
 
 /// Walk every ordered draw, weighting each by the number of ways it arises.
-fn walk(
+pub(super) fn walk(
     urn: &Urn,
     left: &mut Vec<u64>,
     draw: &mut Vec<usize>,
@@ -370,104 +441,4 @@ fn walk(
         done?;
     }
     Some(())
-}
-
-pub(super) fn solve(question: &Question) -> Option<String> {
-    let (ask, setup) = question.low.split_last()?;
-    if !(ask.contains("probability") || ask.contains("chance"))
-        || question.reply != Some(Reply::Fraction)
-    {
-        return None;
-    }
-    // The contents and the draw come as two sentences or as one that
-    // starts "From a bag holding ...".
-    let (list, draws) = match setup {
-        [holds, draws] => {
-            let found = re!(
-                r"^(?:a|an|the|my|one) [a-z]+ (?:holds|contains|has) (.+?)",
-                r"(?: and nothing else| only)?$",
-                r"|^there are (.+) in (?:a|an|the|my) [a-z]+$",
-                r"|^in (?:a|an|the|my) [a-z]+,? there are (.+)$"
-            )
-            .captures(holds)?;
-            let list = found.get(1).or(found.get(2)).or(found.get(3))?;
-            (list.as_str(), draws.as_str())
-        }
-        [joined] => {
-            let found = re!(
-                r"^from (?:a|an|the|my) [a-z]+ (?:holding|containing|of|with|that holds",
-                r"|that contains|which holds|which contains) (.+?), (",
-                num!(),
-                r" (?:of the )?[a-z]+ (?:are|is|will be|were|was) .+)$"
-            )
-            .captures(joined)?;
-            (found.get(1)?.as_str(), found.get(2)?.as_str())
-        }
-        _ => return None,
-    };
-    let (kinds, counts, noun) = contents(list)?;
-    let mut urn = Urn {
-        kinds,
-        counts,
-        noun,
-        drawn: 0,
-        replaced: false,
-        together: false,
-    };
-    let found = re!(
-        "^(?:(",
-        num!(),
-        r") (?:of the )?([a-z]+) (?:are|is|will be|were|was) (?:then )?",
-        r"(?:drawn|taken|picked|chosen|selected|removed|pulled)(?: out)?",
-        r"|(?:i|you|we|she|he|someone|[a-z]+) (?:draws?|takes?|picks?|pulls?|selects?|removes?)",
-        r"(?: out)? (",
-        num!(),
-        r") (?:of the )?([a-z]+))( .+)?$"
-    )
-    .captures(draws)?;
-    let (count, named) = if found.get(1).is_some() {
-        (1, 2)
-    } else {
-        (3, 4)
-    };
-    urn.drawn = small(cap(&found, count))?;
-    if singular(cap(&found, named)) != singular(urn.noun) || !(1..=6).contains(&urn.drawn) {
-        return None;
-    }
-    manner(cap(&found, 5), &mut urn)?;
-    let total: u64 = urn.counts.iter().sum();
-    let walks = u64::try_from(urn.kinds.len())
-        .ok()?
-        .checked_pow(u32::try_from(urn.drawn).ok()?)?;
-    if walks > WALKS || (!urn.replaced && u64::try_from(urn.drawn).ok()? > total) {
-        return None;
-    }
-    let found = re!(
-        r"^(?:given that (.+?), )?(?:what is|what's|find|calculate|determine|work out) ",
-        r"the (?:probability|chance) that (.+?)(?:,? given that (.+))?$"
-    )
-    .captures(ask)?;
-    let wanted = event(cap(&found, 2), &urn)?;
-    let given = match (found.get(1), found.get(3)) {
-        (Some(_), Some(_)) => return None,
-        (Some(text), None) | (None, Some(text)) => Some(event(text.as_str(), &urn)?),
-        (None, None) => None,
-    };
-    let ordered = wanted.ordered() || given.as_ref().is_some_and(Event::ordered);
-    if ordered && urn.together {
-        return None;
-    }
-    let (mut hits, mut base) = (0u128, 0u128);
-    let kinds = urn.kinds.len();
-    let mut left = urn.counts.clone();
-    walk(&urn, &mut left, &mut Vec::new(), 1, &mut |draw, weight| {
-        if given.as_ref().is_none_or(|g| g.holds(draw, kinds)) {
-            base = base.checked_add(weight)?;
-            if wanted.holds(draw, kinds) {
-                hits = hits.checked_add(weight)?;
-            }
-        }
-        Some(())
-    })?;
-    fraction(hits, base)
 }

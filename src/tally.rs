@@ -82,10 +82,20 @@ mod codes;
 mod cond;
 #[path = "tally/dice.rs"]
 mod dice;
+#[path = "tally/draws.rs"]
+mod draws;
+#[path = "tally/masks.rs"]
+mod masks;
+#[path = "tally/powers.rs"]
+mod powers;
 #[path = "tally/ranges.rs"]
 mod ranges;
 #[path = "tally/residues.rs"]
 mod residues;
+#[path = "tally/rolls.rs"]
+mod rolls;
+#[path = "tally/rowrules.rs"]
+mod rowrules;
 #[path = "tally/rows.rs"]
 mod rows;
 #[path = "tally/text.rs"]
@@ -102,32 +112,60 @@ struct Question<'a> {
 
 pub(super) fn solve(task: &str) -> Option<String> {
     // A cheap test first: every family names one of these.
-    const TOPICS: [&str; 6] = [
+    const TOPICS: [&str; 9] = [
         "how many",
+        "count",
         "probability",
         "chance",
         "remainder",
         "digit",
         " mod ",
+        "modulo",
+        "number of",
     ];
-    if task.len() > 4096 || !task.is_ascii() {
+    if task.len() > 4096 {
         return None;
     }
     let lower = task.to_ascii_lowercase();
     if !TOPICS.iter().any(|topic| lower.contains(topic)) {
         return None;
     }
-    let mut raw = text::sentences(task);
-    let reply = match raw
-        .last()
-        .map(|last| text::reply(&last.to_ascii_lowercase()))
-    {
-        Some(Some(form)) => {
-            raw.pop();
-            Some(form)
+    let task = text::fold(task)?;
+    let mut raw = text::sentences(&task);
+    // The closing sentences may say how to reply; two of them must agree.
+    let mut reply = None;
+    for _ in 0..2 {
+        let Some(form) = raw
+            .last()
+            .and_then(|last| text::reply(&last.to_ascii_lowercase()))
+        else {
+            break;
+        };
+        if reply.is_some_and(|earlier| earlier != form) {
+            return None;
         }
-        _ => None,
-    };
+        reply = Some(form);
+        raw.pop();
+    }
+    // The question itself may end by saying how to reply: "..., as a
+    // reduced fraction".
+    if let Some((head, tail)) = raw.last().and_then(|last| last.rsplit_once(", ")) {
+        let tail = tail.to_ascii_lowercase();
+        let leads = ["as ", "giving ", "expressed ", "written ", "in ", "to "];
+        let form = leads
+            .iter()
+            .any(|lead| tail.starts_with(lead))
+            .then(|| text::reply(&format!("give it {tail}")))
+            .flatten();
+        if let Some(form) = form {
+            if reply.is_some_and(|earlier| earlier != form) {
+                return None;
+            }
+            reply = Some(form);
+            raw.pop();
+            raw.push(head);
+        }
+    }
     if raw.is_empty() || raw.len() > 12 {
         return None;
     }
@@ -136,11 +174,11 @@ pub(super) fn solve(task: &str) -> Option<String> {
     let tools: [fn(&Question) -> Option<String>; 8] = [
         ranges::solve,
         residues::together,
-        residues::power,
+        powers::power,
         codes::hidden,
-        codes::masked,
-        chance::solve,
-        dice::solve,
+        masks::masked,
+        draws::solve,
+        rolls::solve,
         rows::solve,
     ];
     tools.iter().find_map(|tool| tool(&question))

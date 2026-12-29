@@ -1,268 +1,422 @@
 //! Clocks that gain or lose time at a steady rate after being set right.
 
-use super::common::{clauses, clock, count, form, hhmm, label, plain, quantity, Form, Q};
-
-struct Dial {
-    name: String,
-    /// Minutes shown per true minute.
-    pace: Option<Q>,
-    gains: bool,
-    /// What it showed, and the true time, when last set right.
-    shown: Q,
-    set: Q,
-}
+use super::common::{hhmm, Form, Q};
+use super::dials::{case, dials, Dial, ASSUMED, ROLES, UNSOUND};
+use super::read::{grounded, scan, timed, Found, Item, Kind, Line, Problem, Scan, Val};
 
 struct Wall {
     dials: Vec<Dial>,
     /// True time of the latest thing that happened.
-    now: Q,
+    now: Option<Q>,
+    /// The clock last put right again.
+    reset: Option<usize>,
+    asked: Option<Q>,
+    headcount: Option<i128>,
 }
 
 impl Wall {
-    fn dial(&self, name: &str) -> Option<usize> {
-        let name = name
-            .strip_prefix("clock ")
-            .or(name.strip_prefix("watch "))
-            .unwrap_or(name);
-        if matches!(name, "it" | "the clock" | "the watch") {
-            return (self.dials.len() == 1).then_some(0);
+    fn mention(&self, line: &Line, at: usize) -> Found {
+        let tok = line.toks.get(at)?;
+        let text = tok.text.as_str();
+        let next = line.text(at + 1);
+        let found =
+            |index: usize, len: usize| Some(('C', len, Val::N(i128::try_from(index).ok()?)));
+        let labelled = |word: &str| self.dials.iter().position(|d| d.label && d.name == word);
+        if case(text) {
+            if let Some(index) = labelled(next) {
+                return found(index, 2);
+            }
+            // "the clock" is clear only when there is just one.
+            return match self.dials.len() {
+                1 if matches!(
+                    line.before(at),
+                    "the" | "this" | "that" | "a" | "an" | "my" | "her" | "his"
+                ) =>
+                {
+                    found(0, 1)
+                }
+                _ => None,
+            };
         }
-        self.dials.iter().position(|d| d.name == name)
+        if let Some(index) = self
+            .dials
+            .iter()
+            .position(|d| !d.label && !d.name.is_empty() && d.name == text)
+        {
+            if case(next) || next == "one" {
+                return found(index, 2);
+            }
+        }
+        if let Some(index) = labelled(text).filter(|_| tok.cap || tok.kind != Kind::Word) {
+            // "A" at the start of a sentence is a label only before a verb.
+            let verbs = [
+                "gains", "loses", "runs", "shows", "reads", "is", "alone", "was", "displays",
+            ];
+            if tok.first && text == "a" && !verbs.contains(&next) {
+                return None;
+            }
+            return found(index, 1);
+        }
+        (text == "it").then_some(('P', 1, Val::None))
     }
 
-    /// The true time of "P shows 19:00 that same day" or "the true time is 18:00".
-    fn instant(&self, s: &str) -> Option<Q> {
-        let c = re!(
-            r"^(?:(.+?) (?:first )?(?:shows|reads|displays)|the (?:correct|true|real|actual) time is) (\d{1,2}:\d\d)(?: (?:on )?(?:that|the) same day| that day| later that day| that (morning|afternoon|evening|night))?$"
-        )
-        .captures(s)?;
-        let face = clock(c.get(2)?.as_str())?;
-        let fits = match c.get(3).map(|m| m.as_str()) {
-            Some("morning") => face < 720,
-            Some("afternoon") => (720..1080).contains(&face),
-            Some("evening") | Some("night") => face >= 1020,
+    /// "every true hour", "per day", "an hour of real time": the stretch of
+    /// true time a gain or loss is counted over, in minutes.
+    fn unit(line: &Line, at: usize) -> Found {
+        let tok = line.toks.get(at)?;
+        let mut next = at + 1;
+        let minutes = if tok.kind != Kind::Word && tok.text == "an hour" {
+            60
+        } else if matches!(tok.text.as_str(), "every" | "each" | "per" | "a" | "an") {
+            if matches!(
+                line.text(next),
+                "true" | "real" | "actual" | "full" | "whole" | "elapsed" | "correct"
+            ) {
+                next += 1;
+            }
+            next += 1;
+            match line.text(next - 1) {
+                "hour" => 60,
+                "day" => 1440,
+                _ => return None,
+            }
+        } else {
+            return None;
+        };
+        let truly = matches!(line.text(next + 1), "true" | "real" | "actual" | "correct");
+        if line.text(next) == "of" && truly && line.text(next + 2) == "time" {
+            next += 3;
+        } else if line.text(next) == "that" && matches!(line.text(next + 1), "passes" | "elapses") {
+            next += 2;
+        } else if line.text(next) == "that"
+            && line.text(next + 1) == "goes"
+            && line.text(next + 2) == "by"
+        {
+            next += 3;
+        }
+        Some(('u', next - at, Val::N(minutes)))
+    }
+
+    /// "set to the correct time", "put right again", "reset".
+    fn setting(line: &Line, at: usize) -> Found {
+        let mut next = at + 1;
+        let mut kind = 'S';
+        match line.text(at) {
+            "set" | "reset" | "corrected" | "synchronised" | "synchronized" => {}
+            "put" if line.text(next) == "right" => {}
+            // "Someone sets it to the right time": "it" is the only clock.
+            "sets" | "resets" | "corrects" => match line.text(next) {
+                "it" => (kind, next) = ('s', next + 1),
+                "them" | "both" => next += 1,
+                _ => return None,
+            },
+            _ => return None,
+        }
+        while matches!(
+            line.text(next),
+            "to" | "the"
+                | "correct"
+                | "right"
+                | "true"
+                | "exact"
+                | "real"
+                | "actual"
+                | "time"
+                | "correctly"
+                | "again"
+                | "back"
+                | "show"
+                | "same"
+                | "accurately"
+                | "properly"
+        ) {
+            // "set to 06:10" names a reading; that is not the same as right.
+            if line
+                .toks
+                .get(next + 1)
+                .is_some_and(|t| matches!(t.kind, Kind::Clock(_)))
+            {
+                break;
+            }
+            next += 1;
+        }
+        Some((kind, next - at, Val::None))
+    }
+
+    fn scan(&self, line: &Line) -> Scan {
+        scan(line, ROLES, |at| {
+            self.mention(line, at)
+                .or_else(|| Wall::setting(line, at))
+                .or_else(|| Wall::unit(line, at))
+                .or_else(|| timed(line, at))
+        })
+    }
+
+    /// Which clock an item speaks of; "it" is the clock put right last, or
+    /// the only one there is.
+    fn dial(&self, item: &Item) -> Option<usize> {
+        match item.kind {
+            'C' => item.index(),
+            _ if self.dials.len() == 1 => Some(0),
+            _ => self.reset,
+        }
+    }
+
+    /// The clocks are all set right once, at the start.
+    fn set(&mut self, items: &[Item]) -> Option<()> {
+        let at = Q::int(items.iter().find(|m| m.kind == '@')?.n()?)?;
+        // "It" can only be the one clock there is.
+        let vague = items.iter().any(|m| "Ps".contains(m.kind)) && self.dials.len() != 1;
+        if self.now.is_some() || vague {
+            return None;
+        }
+        if let Some(count) = items.iter().find(|m| m.kind == '#') {
+            self.headcount = count.n();
+        }
+        let mut named: Vec<usize> = items
+            .iter()
+            .filter(|m| m.kind == 'C')
+            .filter_map(Item::index)
+            .collect();
+        named.sort_unstable();
+        named.dedup();
+        if !named.is_empty() && named.len() != self.dials.len() {
+            return None;
+        }
+        for dial in &mut self.dials {
+            (dial.shown, dial.set) = (at, at);
+        }
+        self.now = Some(at);
+        Some(())
+    }
+
+    /// "P gains 3 minutes per hour", clock by clock. A clause that names no
+    /// clock speaks of the only one.
+    fn rates(&mut self, items: &[Item]) -> Option<()> {
+        // Rates are stated once, before any clock is put right again.
+        if self.reset.is_some() {
+            return None;
+        }
+        let mut at = 0;
+        while at < items.len() {
+            let end = (at + 1..items.len())
+                .find(|i| items.get(*i).is_some_and(|m| "CP".contains(m.kind)))
+                .unwrap_or(items.len());
+            let clause = items.get(at..end)?;
+            let who = match clause.first()? {
+                head if "CP".contains(head.kind) => self.dial(head)?,
+                _ if self.dials.len() == 1 => 0,
+                _ => return None,
+            };
+            let amount = clause.iter().find(|m| m.kind == 'd')?.q()?;
+            let over = clause.iter().find(|m| m.kind == 'u')?.q()?;
+            let ways: Vec<bool> = clause
+                .iter()
+                .filter(|m| "+-".contains(m.kind))
+                .map(|m| m.kind == '+')
+                .collect();
+            let gains = *ways.first()?;
+            let drift = amount.over(over)?;
+            let pace = if gains {
+                Q::ONE.plus(drift)?
+            } else {
+                Q::ONE.minus(drift)?
+            };
+            let dial = self.dials.get_mut(who)?;
+            // A clock must still run forwards.
+            if ways.iter().any(|w| *w != gains)
+                || dial.pace.is_some()
+                || !pace.positive()
+                || !amount.positive()
+            {
+                return None;
+            }
+            dial.pace = Some(pace);
+            dial.gains = gains;
+            at = end;
+        }
+        Some(())
+    }
+
+    /// The true time of "P shows 19:00" or "the true time is 18:00".
+    fn instant(&self, items: &[Item]) -> Option<Q> {
+        let (head, face) = (items.first()?, items.iter().find(|m| m.kind == 't')?);
+        let minutes = face.n()?;
+        let fits = match items.last().map(|m| m.kind) {
+            Some('m') => minutes < 720,
+            Some('p') => (720..1080).contains(&minutes),
+            Some('e') => minutes >= 1020,
             _ => true,
         };
         fits.then_some(())?;
-        let face = Q::int(face)?;
-        let at = match c.get(1) {
-            None => face,
-            Some(name) => {
-                let dial = self.dials.get(self.dial(name.as_str())?)?;
+        let face = Q::int(minutes)?;
+        let at = match head.kind {
+            'T' => face,
+            _ => {
+                let dial = self.dials.get(self.dial(head)?)?;
                 dial.set.plus(face.minus(dial.shown)?.over(dial.pace?)?)?
             }
         };
         // Everything happens in order on the day the clocks were set.
-        (at >= self.now).then_some(at)
+        (at >= self.now?).then_some(at)
     }
 
     fn reads(&self, index: usize, at: Q) -> Option<Q> {
         let dial = self.dials.get(index)?;
         dial.shown.plus(at.minus(dial.set)?.times(dial.pace?)?)
     }
+
+    fn line(&mut self, lines: &[Line], line: &Line, index: usize) -> Option<()> {
+        let found = self.scan(line);
+        // "What time is shown by ..." asks for a reading; elsewhere the word
+        // would tie a rate to the clock's own face.
+        let reading = |w: &str| line.asks && matches!(w, "shown" | "displayed" | "indicated");
+        let unsound = found
+            .rest(line)
+            .any(|w| UNSOUND.contains(&w) && !reading(w));
+        if !found.safe(line, &[]) || unsound {
+            return None;
+        }
+        let shape = found.shape.as_str();
+        // Nothing may follow the question.
+        if self.asked.is_some() {
+            return None;
+        }
+        let part = |m: regex::Match| found.items.get(m.start()..m.end());
+        if line.asks {
+            let when = re!(r"[CP]rt[mpe]?|Tt[mpe]?").find(shape)?;
+            let rest = format!("{}{}", shape.get(..when.start())?, shape.get(when.end()..)?);
+            let wh = line.has_any(&["what", "which"]);
+            if !wh || !re!(r"^(?:[CP]r?|T)$").is_match(&rest) || !grounded(lines, line, &found, &[])
+            {
+                return None;
+            }
+            let at = self.instant(part(when)?)?;
+            let target = found
+                .items
+                .iter()
+                .enumerate()
+                .find(|(i, _)| *i < when.start() || *i >= when.end())?
+                .1;
+            self.asked = Some(match target.kind {
+                'T' => at,
+                _ => self.reads(self.dial(target)?, at)?,
+            });
+            return Some(());
+        }
+        if let Some(c) =
+            re!(r"^(@#?[CP]*[Ss]|#?[CP]*[Ss]@)((?:[CP]?[+-]*d[+-]*u)*)$").captures(shape)
+        {
+            // "... is set right at 06:00 and then loses 5 minutes an hour".
+            let cut = c.get(1)?.end();
+            self.set(found.items.get(..cut)?)?;
+            let rest = found.items.get(cut..)?;
+            return if rest.is_empty() {
+                Some(())
+            } else {
+                self.rates(rest)
+            };
+        }
+        if re!(r"^(?:@#?[CP]*rT|#?[CP]*rT@)$").is_match(shape) {
+            // "At 09:00 both clocks show the right time" sets them too.
+            return self.set(&found.items);
+        }
+        if re!(r"^(?:[CP][+-]*d[+-]*u)+$").is_match(shape) {
+            return self.rates(&found.items);
+        }
+        let reset = re!(r"^(?P<when>[CP]rt[mpe]?|Tt[mpe]?)(?P<who>C+)S(?P<on>P?[+-](?:du)?)?$")
+            .captures(shape)
+            .or_else(|| {
+                re!(r"^(?P<who>C+)S(?P<when>[CP]rt[mpe]?|Tt[mpe]?)(?P<on>P?[+-](?:du)?)?$")
+                    .captures(shape)
+            });
+        if let Some(c) = reset {
+            if self.dials.iter().any(|d| d.pace.is_none()) {
+                return None;
+            }
+            let at = self.instant(part(c.name("when")?)?)?;
+            let mut who: Vec<usize> = part(c.name("who")?)?
+                .iter()
+                .filter_map(Item::index)
+                .collect();
+            who.dedup();
+            let [who] = who.as_slice() else {
+                return None;
+            };
+            let dial = self.dials.get_mut(*who)?;
+            (dial.shown, dial.set) = (at, at);
+            let gains = dial.gains;
+            self.now = Some(at);
+            self.reset = Some(*who);
+            let pace = dial.pace?;
+            if let Some(on) = c.name("on") {
+                // "... and it carries on losing 3 minutes per hour": the same
+                // way, and the same rate when one is said again.
+                let said = part(on)?;
+                let way = said.iter().find(|m| "+-".contains(m.kind))?.kind == '+';
+                (way == gains).then_some(())?;
+                let amount = said.iter().find(|m| m.kind == 'd').and_then(Item::q);
+                let over = said.iter().find(|m| m.kind == 'u').and_then(Item::q);
+                if let (Some(amount), Some(over)) = (amount, over) {
+                    let drift = amount.over(over)?;
+                    let again = if gains {
+                        Q::ONE.plus(drift)?
+                    } else {
+                        Q::ONE.minus(drift)?
+                    };
+                    (again == pace).then_some(())?;
+                }
+            }
+            return Some(());
+        }
+        if re!(r"^[CP]?[+-]$").is_match(shape) {
+            // "It goes on losing time at the same rate": nothing changes, but
+            // it must be said of the clock that was put right, the right way.
+            let who = self.reset?;
+            let same = found
+                .get(0)
+                .is_some_and(|m| m.kind != 'C' || m.index() == Some(who));
+            let way = found.items.last()?.kind == '+';
+            return (same && self.dials.get(who)?.gains == way).then_some(());
+        }
+        if index == 0 && re!(r"^#?C+$").is_match(shape) {
+            // An opening sentence may simply introduce the clocks.
+            if shape.starts_with('#') {
+                self.headcount = found.get(0)?.n();
+            }
+            return Some(());
+        }
+        let idle = shape.bytes().all(|b| b"+-ru".contains(&b));
+        (idle && (index == 0 || line.has_any(ASSUMED))).then_some(())
+    }
 }
 
 /// What a drifting clock shows, or the true time, at a stated instant.
-pub(super) fn drifting(lines: &[String]) -> Option<String> {
-    let mut wall = None;
-    let (mut expected, mut named) = (None, false);
-    let mut rest = Vec::new();
-    for s in lines {
-        if let Some(c) = re!(
-            r"^(?:(two|three|four|both) )?(?:(?:a|an|the|my) )?(?:([a-z]+) )?(clocks|watches|clock|watch),?(?: (.+?))?,? (?:are|were|is|was) (?:both |all |each )?set (?:to the (?:correct|right|true|exact) time|correctly|right) at (\d{1,2}:\d\d)$"
-        )
-        .captures(s)
-        {
-            if wall.is_some() || c.get(2).is_some_and(|m| !plain(m.as_str(), 1)) {
-                return None;
-            }
-            let at = Q::int(clock(c.get(5)?.as_str())?)?;
-            let several = c.get(3)?.as_str().ends_with('s');
-            let mut names: Vec<&str> = c.get(4).map_or(Vec::new(), |m| clauses(m.as_str()));
-            for name in &mut names {
-                *name = name.strip_prefix("clock ").or(name.strip_prefix("watch ")).unwrap_or(name);
-            }
-            expected = match c.get(1).map(|m| m.as_str()) {
-                Some("both") => Some(2),
-                Some(word) => Some(usize::try_from(count(word)?).ok()?),
-                None if !several && names.is_empty() => Some(1),
-                None => None,
-            };
-            if !several && names.is_empty() {
-                names.push("it");
-            }
-            let mut dials: Vec<Dial> = Vec::new();
-            for name in names {
-                if (name != "it" && !label(name)) || dials.iter().any(|d| d.name == name) {
-                    return None;
-                }
-                dials.push(Dial {
-                    name: name.to_string(),
-                    pace: None,
-                    gains: false,
-                    shown: at,
-                    set: at,
-                });
-            }
-            named = !dials.is_empty();
-            wall = Some((Wall { dials, now: at }, at));
-        } else {
-            rest.push(s.as_str());
-        }
-    }
-    let (mut wall, origin) = wall?;
-    let (mut asked, mut layout, mut reset) = (None, false, None);
-    for s in rest {
-        if let Some(found) = form(s) {
-            if found != Form::Clock || layout {
-                return None;
-            }
-            layout = true;
-            continue;
-        }
-        // Nothing may follow the question except the reply layout.
-        if asked.is_some() {
-            return None;
-        }
-        if s.contains(" gains ") || s.contains(" loses ") || s.contains(" runs ") {
-            let body = re!(r"^(?:from then on|after that|thereafter|from that moment on),? ")
-                .replace(s, "");
-            let body = re!(r",? (?:each |both |all )?at a (?:steady|constant|uniform) rate$")
-                .replace(&body, "");
-            for clause in re!(r", and |, while |, but |, | and | while ").split(&body) {
-                let c = re!(
-                    r"^(?P<who>.+?) (?P<way>gains|loses) (?:exactly )?(?P<n>\S+) (?P<unit>minutes?|seconds?) (?:in |for |over )?(?:every|each|per|an?) (?:true |real |actual |full )?(?P<span>hour|day)(?: of (?:true|real|actual) time)?$"
-                )
-                .captures(clause)
-                .or_else(|| {
-                    re!(
-                        r"^(?P<who>.+?) runs (?:exactly )?(?P<n>\S+) (?P<unit>minutes?|seconds?) (?P<way>fast|slow) (?:in |for |over )?(?:every|each|per|an?) (?:true |real |actual |full )?(?P<span>hour|day)(?: of (?:true|real|actual) time)?$"
-                    )
-                    .captures(clause)
-                })?;
-                let name = c.name("who")?.as_str();
-                let name = name
-                    .strip_prefix("clock ")
-                    .or(name.strip_prefix("watch "))
-                    .unwrap_or(name);
-                let index = match wall.dial(name) {
-                    Some(index) => index,
-                    None => {
-                        // Names may come from this sentence only when the
-                        // sentence that set the clocks gave none.
-                        if !label(name) || named {
-                            return None;
-                        }
-                        wall.dials.push(Dial {
-                            name: name.to_string(),
-                            pace: None,
-                            gains: false,
-                            shown: origin,
-                            set: origin,
-                        });
-                        wall.dials.len() - 1
-                    }
-                };
-                let amount = quantity(c.name("n")?.as_str())?;
-                let per_unit = if c.name("unit")?.as_str().starts_with('s') {
-                    60
-                } else {
-                    1
-                };
-                let unit = if c.name("span")?.as_str() == "day" {
-                    1440
-                } else {
-                    60
-                };
-                let drift = amount.over(Q::int(per_unit * unit)?)?;
-                let gains = matches!(c.name("way")?.as_str(), "gains" | "fast");
-                let pace = if gains {
-                    Q::ONE.plus(drift)?
-                } else {
-                    Q::ONE.minus(drift)?
-                };
-                let dial = wall.dials.get_mut(index)?;
-                // A clock must still run forwards, and drift only once it is set.
-                if dial.pace.is_some() || !pace.positive() || !amount.positive() || reset.is_some()
-                {
-                    return None;
-                }
-                dial.pace = Some(pace);
-                dial.gains = gains;
-            }
-            continue;
-        }
-        if wall.dials.is_empty() || wall.dials.iter().any(|d| d.pace.is_none()) {
-            return None;
-        }
-        // "When P shows 19:00, Q alone is reset ..." or the two halves swapped.
-        let resetting = re!(
-            r"^(?:at the instant|at the moment|when|as soon as|the moment)(?: that| when)? (?P<when>.+?),? (?:only )?(?:clock |watch )?(?P<who>[a-z]+) (?:alone |only )?is (?:then )?reset to the (?:correct|right|true|exact) time(?:,? (?:and|but) (?P<tail>.+))?$"
-        )
-        .captures(s)
-        .or_else(|| {
-            re!(
-                r"^(?:only )?(?:clock |watch )?(?P<who>[a-z]+) (?:alone |only )?is (?:then )?reset to the (?:correct|right|true|exact) time (?:at the instant|at the moment|when|as soon as|the moment)(?: that| when)? (?P<when>.+?)(?:,? (?:and|but) (?P<tail>.+))?$"
-            )
-            .captures(s)
-        });
-        let carries_on = |s: &str, wall: &Wall, reset: Option<usize>| -> Option<()> {
-            let c = re!(
-                r"^(?:it )?(?:then )?(?:(?:goes on|carries on|continues|keeps on|keeps|still) (losing|gaining)|(?:goes on|carries on|continues) to (lose|gain))(?: time)? at (?:the same|that same|its old|its usual|its former) rate(?: as before)?$"
-            )
-            .captures(s)?;
-            let gains = c.get(1).or(c.get(2))?.as_str().starts_with("gain");
-            (wall.dials.get(reset?)?.gains == gains).then_some(())
-        };
-        if let Some(c) = resetting {
-            let at = wall.instant(c.name("when")?.as_str())?;
-            let index = wall.dial(c.name("who")?.as_str())?;
-            let dial = wall.dials.get_mut(index)?;
-            (dial.shown, dial.set) = (at, at);
-            wall.now = at;
-            reset = Some(index);
-            if let Some(tail) = c.name("tail") {
-                carries_on(tail.as_str(), &wall, reset)?;
-            }
-            continue;
-        }
-        if s.starts_with("it ") && !s.contains(", what ") {
-            carries_on(s, &wall, reset)?;
-            continue;
-        }
-        let (when, what) = if let Some(c) = re!(
-            r"^what (?:time )?does (.+?) (?:show|read|display) (?:at the instant|at the moment|when|at the time)(?: that| when)? (.+)$"
-        )
-        .captures(s)
-        {
-            (c.get(2)?.as_str(), Some(c.get(1)?.as_str()))
-        } else if let Some(c) = re!(
-            r"^what is the (?:correct|true|real|actual) time (?:at the instant|at the moment|when)(?: that| when)? (.+)$"
-        )
-        .captures(s)
-        {
-            (c.get(1)?.as_str(), None)
-        } else if let Some(c) = re!(
-            r"^(?:at the instant|at the moment|when)(?: that| when)? (.+?), what (?:time )?does (.+?) (?:show|read|display)$"
-        )
-        .captures(s)
-        {
-            (c.get(1)?.as_str(), Some(c.get(2)?.as_str()))
-        } else {
-            let c = re!(
-                r"^(?:at the instant|at the moment|when)(?: that| when)? (.+?), what is the (?:correct|true|real|actual) time$"
-            )
-            .captures(s)?;
-            (c.get(1)?.as_str(), None)
-        };
-        let at = wall.instant(when)?;
-        asked = Some(match what {
-            Some(name) => wall.reads(wall.dial(name)?, at)?,
-            None => at,
-        });
-    }
-    if !layout || expected.is_some_and(|n| n != wall.dials.len()) {
+pub(super) fn drifting(problem: &Problem) -> Option<String> {
+    let lines = &problem.lines;
+    let ticking = lines
+        .iter()
+        .any(|l| l.has_any(&["gains", "loses", "gaining", "losing", "fast", "slow"]));
+    if problem.form != Form::Clock || !ticking {
         return None;
     }
-    hhmm(asked?.whole()?)
+    let dials = dials(lines);
+    if !(1..=6).contains(&dials.len()) {
+        return None;
+    }
+    let mut wall = Wall {
+        dials,
+        now: None,
+        reset: None,
+        asked: None,
+        headcount: None,
+    };
+    for (index, line) in lines.iter().enumerate() {
+        wall.line(lines, line, index)?;
+    }
+    let count = i128::try_from(wall.dials.len()).ok()?;
+    if wall.headcount.is_some_and(|k| k != count) || wall.dials.iter().any(|d| d.pace.is_none()) {
+        return None;
+    }
+    hhmm(wall.asked?.whole()?)
 }

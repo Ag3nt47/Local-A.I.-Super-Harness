@@ -46,6 +46,9 @@ macro_rules! adds {
 
 #[path = "places.rs"]
 mod places;
+#[path = "tidy.rs"]
+mod tidy;
+pub(super) use tidy::tidy;
 
 /// Read a phrase such as "at least 5", "even" or "a multiple of 3".
 pub(super) fn test(words: &str) -> Option<Test> {
@@ -102,8 +105,9 @@ fn divisors(found: &Captures) -> Option<Cond> {
         }
     } else {
         match (cap(found, 4), joiner, negated) {
-            ("", "", false) => (Cmp::Eq, 1),
-            ("", "", true) => (Cmp::Eq, 0),
+            // A bare "8, 18" does not say whether one or all must divide.
+            ("", "", false) if n == 1 => (Cmp::Eq, 1),
+            ("", "", true) if n == 1 => (Cmp::Eq, 0),
             ("", "and", false) => (Cmp::Eq, n),
             ("", "or", false) => (Cmp::Ge, 1),
             ("", "or", true) => (Cmp::Eq, 0),
@@ -138,7 +142,7 @@ fn verbal(text: &str) -> Option<(Vec<Cond>, &str)> {
     ) {
         return Some((vec![divisors(&found)?], rest));
     }
-    if let Some((found, rest)) = eat(rule!(r"not by ", list!()), text) {
+    if let Some((found, rest)) = eat(rule!(r"not (?:by|of) ", list!()), text) {
         let (numbers, joiner) = list(cap(&found, 1))?;
         if numbers.contains(&0) || !matches!(joiner, "" | "or") {
             return None;
@@ -207,9 +211,23 @@ fn verbal(text: &str) -> Option<(Vec<Cond>, &str)> {
     ) {
         return Some((vec![Cond::Long(small(cap(&found, 1))?)], rest));
     }
+    if let Some((found, rest)) = eat(
+        rule!(
+            r"(?:is|are) an? (",
+            num!(),
+            r")-digit (?:whole )?(?:number|integer)s?"
+        ),
+        text,
+    ) {
+        return Some((vec![Cond::Long(small(cap(&found, 1))?)], rest));
+    }
     if let Some((_, rest)) = eat(
         rule!(
-            r"(?:has|have|uses?|contains?) no (?:repeated|repeating|duplicate|duplicated) digits?",
+            r"(?:has|have|uses?|contains?) no (?:repeated|repeating|duplicate|duplicated|recurring) digits?",
+            r"|(?:has|have) no digits? (?:repeated|repeating|duplicated|in common|that repeats?)",
+            r"|(?:has|have) all (?:of )?(?:its |their |the )?digits (?:different|unequal)",
+            r"|(?:has|have|uses?) (?:only )?(?:unique|non-repeating|unrepeated) digits",
+            r"|repeats? no digits?",
             r"|(?:has|have) digits (?:that |which )?are all (?:different|distinct)",
             r"|(?:does not|do not|never) repeats? (?:a|any) digit",
             r"|(?:uses?|contains?) no digit (?:more than once|twice)"
@@ -224,13 +242,58 @@ fn verbal(text: &str) -> Option<(Vec<Cond>, &str)> {
             r"(?:(no|at least one|exactly one|at least|exactly)(?: (",
             num!(),
             r"))? )?(?:(the digit|digit|an?) )?",
-            r"\b(\d|zero|one|two|three|four|five|six|seven|eight|nine)(?:'?s)?\b(?: as (?:a|one of (?:its|their)) digits?| among (?:its|their) digits)?",
+            r"\b(\d|zero|one|two|three|four|five|six|seven|eight|nine)(?:'?s)?\b",
+            r"(?: (?:appearing|occurring|showing up|present))?(?: (?:somewhere|anywhere))??",
+            r"(?: as (?:a|one of (?:its|their|the)) digits?| among (?:its|their|the) digits",
+            r"| in (?:it|them|its digits|their digits))?",
             r"(?: (somewhere|anywhere|at least once|at least twice|exactly once|only once",
             r"|exactly twice))?"
         ),
         text,
     ) {
         return Some((vec![contains(&found)?], rest));
+    }
+    if let Some((found, rest)) = eat(
+        rule!(
+            r"(?:the digit|digit|an?) (",
+            digit!(),
+            r") (?:(does not|do not|never) )?(?:appears?|occurs?|is present|shows up|is used",
+            r"|features?)(?: (?:in|among) (?:it|them|its digits|their digits|the digits))?",
+            r"(?: (somewhere|anywhere|at least once|at least twice|exactly once|only once",
+            r"|exactly twice))?"
+        ),
+        text,
+    ) {
+        let d = digit(cap(&found, 1))?;
+        let (cmp, n) = match (found.get(2).is_some(), cap(&found, 3)) {
+            (true, "") => (Cmp::Eq, 0),
+            (false, "" | "somewhere" | "anywhere" | "at least once") => (Cmp::Ge, 1),
+            (false, "at least twice") => (Cmp::Ge, 2),
+            (false, "exactly once" | "only once") => (Cmp::Eq, 1),
+            (false, "exactly twice") => (Cmp::Eq, 2),
+            _ => return None,
+        };
+        return Some((vec![Cond::Holds(d, cmp, n)], rest));
+    }
+    if let Some((found, rest)) = eat(
+        rule!(
+            r"(?:(at least one|exactly one|one|none|exactly two|at least two) of ",
+            r"(?:its|their|the) digits|(at least one|exactly one|no) digit) ",
+            r"(?:is|are|equals) (?:an? |the digit )?(",
+            digit!(),
+            ")"
+        ),
+        text,
+    ) {
+        let amount = found.get(1).or(found.get(2))?.as_str();
+        let (cmp, n) = match amount {
+            "at least one" | "one" => (Cmp::Ge, 1),
+            "exactly one" => (Cmp::Eq, 1),
+            "exactly two" => (Cmp::Eq, 2),
+            "at least two" => (Cmp::Ge, 2),
+            _ => (Cmp::Eq, 0),
+        };
+        return Some((vec![Cond::Holds(digit(cap(&found, 3))?, cmp, n)], rest));
     }
     if let Some((found, rest)) = eat(
         rule!(
@@ -368,9 +431,33 @@ fn contains(found: &Captures) -> Option<Cond> {
 /// Read a whole run of clauses. `subjects` are the ways the text may name
 /// the number again, such as "it" or "the code".
 pub(super) fn read(text: &str, subjects: &[&str]) -> Option<Vec<Cond>> {
+    // Openers that only tie a clause to the number, and verb forms that
+    // stand in for "have", "are" and "contain".
+    const TIES: [&str; 8] = [
+        "in which ",
+        "where ",
+        "such that ",
+        "so that ",
+        "for which ",
+        "that ",
+        "which ",
+        "who ",
+    ];
+    const FORMS: [(&str, &str); 6] = [
+        ("with ", "have "),
+        ("having ", "have "),
+        ("being ", "are "),
+        ("containing ", "contain "),
+        ("including ", "include "),
+        ("using ", "use "),
+    ];
     let mut rest = text.trim();
     let mut out = Vec::new();
+    let mut held;
     loop {
+        for tie in TIES {
+            rest = rest.strip_prefix(tie).unwrap_or(rest);
+        }
         for subject in subjects {
             if let Some(after) = rest.strip_prefix(subject).and_then(|r| r.strip_prefix(' ')) {
                 rest = after;
@@ -378,8 +465,13 @@ pub(super) fn read(text: &str, subjects: &[&str]) -> Option<Vec<Cond>> {
             }
         }
         rest = rest.strip_prefix("also ").unwrap_or(rest);
+        if let Some((form, verb)) = FORMS.iter().find(|(form, _)| rest.starts_with(form)) {
+            held = format!("{verb}{}", rest.get(form.len()..)?);
+            rest = &held;
+        }
         // "but not by 6" only continues a clause about divisibility.
-        if rest.starts_with("not by ") && !matches!(out.last(), Some(Cond::Divides(..))) {
+        let goes_on = rest.starts_with("not by ") || rest.starts_with("not of ");
+        if goes_on && !matches!(out.last(), Some(Cond::Divides(..))) {
             return None;
         }
         let (conds, after) = verbal(rest).or_else(|| places::read(rest, out.last()))?;
@@ -390,8 +482,11 @@ pub(super) fn read(text: &str, subjects: &[&str]) -> Option<Vec<Cond>> {
         if out.len() > 12 {
             return None;
         }
-        rest = [", and ", ", but ", "; and ", ", ", "; ", " and ", " but "]
+        let after = [", and ", ", but ", "; and ", ", ", "; ", " and ", " but "]
             .iter()
             .find_map(|joiner| after.strip_prefix(joiner))?;
+        // The text read so far is done with; keep an owned copy to go on.
+        held = after.to_string();
+        rest = &held;
     }
 }

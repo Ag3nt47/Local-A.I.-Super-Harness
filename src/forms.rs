@@ -5,12 +5,40 @@
 /// A lazily compiled pattern that start-up preparation can compile early.
 #[allow(unused_macros)]
 macro_rules! re {
-    ($pattern:literal) => {{
+    ($pattern:expr) => {{
         static PATTERN: std::sync::LazyLock<regex::Regex> =
             std::sync::LazyLock::new(|| regex::Regex::new($pattern).unwrap());
         warmable!(PATTERN);
         &*PATTERN
     }};
+}
+
+/// A small count in digits or as a word, as one capture group.
+macro_rules! num {
+    () => {
+        r"(\d{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)"
+    };
+}
+
+/// A day of the week, full or short, as one capture group.
+macro_rules! weekday {
+    () => {
+        r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun)"
+    };
+}
+
+/// A month name as one capture group.
+macro_rules! month {
+    () => {
+        r"(January|February|March|April|May|June|July|August|September|October|November|December)"
+    };
+}
+
+/// The noun for one line of the record block.
+macro_rules! line {
+    () => {
+        r"(?:line|row|entry|entries|record|item)s?"
+    };
 }
 
 #[path = "forms/bracket.rs"]
@@ -21,12 +49,25 @@ mod expenses;
 mod league;
 #[path = "forms/lockout.rs"]
 mod lockout;
+#[path = "forms/lockout_rules.rs"]
+mod lockout_rules;
 #[path = "forms/nested.rs"]
 mod nested;
 #[path = "forms/notice.rs"]
 mod notice;
 #[path = "forms/payroll.rs"]
 mod payroll;
+#[path = "forms/read.rs"]
+mod read;
+#[path = "forms/sift.rs"]
+mod sift;
+#[path = "forms/vocab.rs"]
+mod vocab;
+#[path = "forms/vocab_log.rs"]
+mod vocab_log;
+#[path = "forms/words.rs"]
+mod words;
+use words::{ASKING, LAYOUT_WORDS};
 #[path = "forms/rename.rs"]
 mod rename;
 #[path = "forms/weights.rs"]
@@ -87,8 +128,19 @@ fn split_sentences<'a>(line: &'a str, out: &mut Vec<&'a str>) {
     let mut start = 0;
     for (i, &b) in bytes.iter().enumerate() {
         let before_gap = bytes.get(i + 1).is_none_or(|n| *n == b' ');
+        // A full stop after a short form such as "e.g." ends nothing.
+        let short = b == b'.'
+            && line
+                .get(start..i)
+                .and_then(|text| text.rsplit([' ', '(']).next())
+                .is_some_and(|word| {
+                    ["e.g", "i.e", "etc", "vs", "v", "cf", "approx"]
+                        .iter()
+                        .any(|s| word.eq_ignore_ascii_case(s))
+                });
         let ends = match b {
-            b'.' | b'?' | b'!' => before_gap,
+            b'.' => before_gap && !short,
+            b'?' | b'!' => before_gap,
             b';' => before_gap && i > 0 && bytes.get(i - 1).is_some_and(|p| *p != b' '),
             _ => false,
         };
@@ -109,33 +161,14 @@ fn push_sentence<'a>(piece: Option<&'a str>, out: &mut Vec<&'a str>) {
     }
 }
 
-/// Stores a rule once; a second statement of the same rule is a conflict.
-fn set<T>(slot: &mut Option<T>, value: T) -> Option<()> {
-    if slot.is_some() {
-        return None;
-    }
-    *slot = Some(value);
-    Some(())
-}
-
 /// The trimmed fields of a delimiter-separated row.
 fn fields(row: &str, delimiter: char) -> Vec<&str> {
     row.split(delimiter).map(str::trim).collect()
 }
 
-/// The position of the one header cell with this name, ignoring case.
-fn column(header: &[&str], name: &str) -> Option<usize> {
-    let mut hits = header
-        .iter()
-        .enumerate()
-        .filter(|(_, cell)| cell.eq_ignore_ascii_case(name));
-    let (at, _) = hits.next()?;
-    hits.next().is_none().then_some(at)
-}
-
 /// A small count written in digits or as a word.
 fn count(word: &str) -> Option<i64> {
-    const WORDS: [&str; 21] = [
+    const WORDS: &[&str] = &[
         "zero",
         "one",
         "two",
@@ -220,7 +253,7 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-const WEEKDAYS: [&str; 7] = [
+const WEEKDAYS: &[&str] = &[
     "monday",
     "tuesday",
     "wednesday",
@@ -230,12 +263,12 @@ const WEEKDAYS: [&str; 7] = [
     "sunday",
 ];
 
-/// Monday is 0. Accepts a full name or its three-letter short form.
+/// Monday is 0. Accepts a full name or a usual short form.
 fn weekday_index(name: &str) -> Option<usize> {
     let name = name.to_ascii_lowercase();
     WEEKDAYS
         .iter()
-        .position(|day| *day == name || (name.len() == 3 && day.starts_with(&name)))
+        .position(|day| *day == name || ((3..=5).contains(&name.len()) && day.starts_with(&name)))
 }
 
 /// A calendar date that exists in the Gregorian calendar.
@@ -294,124 +327,115 @@ impl Date {
     }
 }
 
-/// Whether a phrase only names a thing: a few plain words, none of which
-/// could attach a condition or an exception to the sentence around it.
-fn label(phrase: &str) -> bool {
-    const LOADED: [&str; 40] = [
-        "but",
-        "only",
-        "except",
-        "excluding",
-        "not",
-        "without",
-        "if",
-        "when",
-        "unless",
-        "and",
-        "or",
-        "that",
-        "which",
-        "where",
-        "whose",
-        "over",
-        "under",
-        "above",
-        "below",
-        "before",
-        "after",
-        "than",
-        "no",
-        "any",
-        "every",
-        "each",
-        "all",
-        "per",
-        "plus",
-        "minus",
-        "less",
-        "more",
-        "with",
-        "ignoring",
-        "skipping",
-        "including",
-        "counting",
-        "who",
-        "whom",
-        "until",
-    ];
-    let mut words = 0;
-    for word in phrase.split(' ') {
-        let word = word.to_ascii_lowercase();
-        let plain = word
-            .bytes()
-            .all(|b| b.is_ascii_alphabetic() || b == b'-' || b == b'\'');
-        if word.is_empty() || !plain || LOADED.contains(&word.as_str()) {
+/// Whether a month has the stated number of days. February is checked
+/// against the years the records span.
+fn month_has(name: &str, days: i64, years: &[i64]) -> bool {
+    let Some(at) = MONTHS.iter().position(|m| m.eq_ignore_ascii_case(name)) else {
+        return false;
+    };
+    let month = i64::try_from(at + 1).unwrap_or(0);
+    !years.is_empty()
+        && years.iter().all(|year| {
+            Date::new(*year, month, days).is_some() && Date::new(*year, month, days + 1).is_none()
+        })
+}
+
+/// Reads every stated weekday of a date and every stated month length.
+/// False when one of them disagrees with the calendar.
+fn calendar_agrees(page: &mut read::Page, years: &[i64]) -> bool {
+    let weekdays = page.all(re!(concat!(
+        r"(?i)\b(\d{4}-\d{2}-\d{2}) (?:is|was|falls on|fell on|lands on|will be|being) an? ",
+        weekday!(),
+        r"\b"
+    )));
+    for hit in weekdays {
+        let stated = hit.get(2).and_then(weekday_index);
+        let actual = hit.get(1).and_then(Date::iso).map(Date::weekday);
+        if stated.is_none() || stated != actual {
             return false;
         }
-        words += 1;
     }
-    (1..=4).contains(&words)
+    let lengths = page.all(re!(
+        r"\b((?:(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:, and |, | and )?)+) (?:each )?(?:has|have|having|with|contains?|lasts?|is|are) (\d{2})(?: days)?(?: long)?(?: each)?\b"
+    ));
+    for hit in lengths {
+        let Some(days) = hit.get(2).and_then(|d| d.parse::<i64>().ok()) else {
+            return false;
+        };
+        for name in hit
+            .get(1)
+            .unwrap_or("")
+            .split(|c: char| !c.is_ascii_alphabetic())
+        {
+            let month = MONTHS.contains(&name);
+            if !(name.is_empty() || name == "and" || month && month_has(name, days, years)) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
-/// What a reply instruction asks for: the text after "Reply with only",
-/// "Answer as", "Give just" and the like.
-fn request(sentence: &str) -> Option<&str> {
-    let c = re!(r"(?i)^(?:please )?(?:reply|answer|respond|give|return|output|provide|print)(?: back)?(?: (?:with|as|in the form|in the format))?(?: (?:only|just|nothing but))?(?: (?:with|as))? (.+?)(?:,? and nothing else| only)?$").captures(sentence)?;
-    Some(c.get(1)?.as_str())
+/// A header row and the rows under it, cut at the one delimiter that
+/// gives every row the same number of fields.
+fn table<'a>(rows: &[&'a str]) -> Option<(Vec<&'a str>, Vec<Vec<&'a str>>)> {
+    let (first, rest) = rows.split_first()?;
+    let delimiter = ['|', '\t', ';', ',']
+        .into_iter()
+        .find(|d| first.contains(*d))?;
+    let header = fields(first, delimiter);
+    let mut body = Vec::new();
+    for row in rest {
+        let cells = fields(row, delimiter);
+        if cells.len() != header.len() || cells.iter().any(|c| c.is_empty()) {
+            return None;
+        }
+        body.push(cells);
+    }
+    let named = header.iter().all(|h| {
+        !h.is_empty()
+            && h.bytes()
+                .all(|b| b.is_ascii_alphabetic() || b" _-".contains(&b))
+    });
+    (named && header.len() >= 2 && !body.is_empty()).then_some((header, body))
 }
 
-/// Splits "A, B and C" into its items.
-fn list_items(text: &str) -> Vec<&str> {
-    text.split(", ")
-        .flat_map(|part| part.split(" and "))
-        .map(|item| item.trim().trim_start_matches("and ").trim())
-        .collect()
+/// A header or phrase reduced to bare lower-case words for comparison.
+fn plain(text: &str) -> String {
+    text.to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(super) fn solve(task: &str) -> Option<String> {
-    if task.len() > 4096 || !task.is_ascii() || !task.contains('\n') {
-        return None;
-    }
-    let has = |word: &str| task.contains(word);
-    type Tool = fn(&Doc) -> Option<String>;
-    let mut tools: Vec<Tool> = Vec::new();
-    if has("onvert") && has(" = ") {
-        tools.push(weights::solve);
-    }
-    if has("locked") && has("attempts") {
-        tools.push(lockout::solve);
-    }
-    if has("whose keys are") {
-        tools.push(nested::solve);
-    }
-    if has("working day") {
-        tools.push(workdays::solve);
-    }
-    if has("ename") && has("YYYY") {
-        tools.push(rename::solve);
-    }
-    if has("template") && has("{") {
-        tools.push(notice::solve);
-    }
-    if has("seeded") {
-        tools.push(bracket::solve);
-    }
-    if has("draw") && has("points") {
-        tools.push(league::solve);
-    }
-    if has("paid") && has("net ") {
-        tools.push(expenses::solve);
-    }
-    if has("shift") && has("rate") {
-        tools.push(payroll::solve);
-    }
-    if tools.is_empty() {
+    if task.len() > 4096 || !task.is_ascii() || !task.contains("\n\n") {
         return None;
     }
     let doc = Doc::read(task)?;
-    tools.into_iter().find_map(|tool| tool(&doc))
+    type Tool = (fn(&Doc) -> bool, fn(&Doc) -> Option<String>);
+    let tools: [Tool; 10] = [
+        (rename::fits, rename::solve),
+        (notice::fits, notice::solve),
+        (lockout::fits, lockout::solve),
+        (league::fits, league::solve),
+        (workdays::fits, workdays::solve),
+        (payroll::fits, payroll::solve),
+        (bracket::fits, bracket::solve),
+        (expenses::fits, expenses::solve),
+        (nested::fits, nested::solve),
+        (weights::fits, weights::solve),
+    ];
+    tools
+        .iter()
+        .filter(|(fits, _)| fits(&doc))
+        .find_map(|(_, tool)| tool(&doc))
 }
 
+#[cfg(test)]
+#[path = "forms/fresh_tests.rs"]
+mod fresh_tests;
 #[cfg(test)]
 #[path = "forms/tests.rs"]
 mod tests;

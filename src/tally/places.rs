@@ -101,7 +101,10 @@ pub(super) fn read<'a>(text: &'a str, earlier: Option<&Cond>) -> Option<(Vec<Con
             of!(),
             r" )?(?:(",
             num!(),
-            r") )?digits are (?:all )?(?:different|distinct)(?: from (?:each other|one another))?"
+            r") )?digits are (?:all )?(?:pairwise |mutually )?(?:different|distinct|unequal)",
+            r"(?: from (?:each other|one another))?",
+            r"|(?:each|every) digit is (?:different|distinct|unique)",
+            r"(?: from (?:the|all the) (?:others|rest))?"
         ),
         text,
     ) {
@@ -109,7 +112,11 @@ pub(super) fn read<'a>(text: &'a str, earlier: Option<&Cond>) -> Option<(Vec<Con
     }
     if let Some((_, rest)) = eat(
         rule!(
-            r"no digit (?:is repeated|repeats|(?:is used|appears|occurs) (?:more than once|twice))",
+            r"no digit (?:is repeated|repeats|is used twice|is the same as another",
+            r"|(?:is used|appears|occurs|is repeated|shows up) (?:more than once|twice))",
+            r"|none of ",
+            of!(),
+            r" digits (?:is repeated|repeats?|are repeated|(?:is|are) the same)",
             r"|no two (?:of ",
             of!(),
             r" )?digits are (?:the same|equal|alike)"
@@ -166,6 +173,35 @@ pub(super) fn read<'a>(text: &'a str, earlier: Option<&Cond>) -> Option<(Vec<Con
             (1, 4, 2, bigger(cap(&found, 3)))
         } else {
             (5, 6, 7, true)
+        };
+        let (a, b) = (place(cap(&found, a))?, place(cap(&found, b))?);
+        let k = i64::try_from(number(cap(&found, k))?).ok()?;
+        let constant = if up { -k } else { k };
+        let cond = Cond::Linear(vec![(a, 1), (b, -1)], constant, Cmp::Eq);
+        return Some((vec![cond], rest));
+    }
+    if let Some((found, rest)) = eat(
+        rule!(
+            pos!(),
+            r" (?:is|equals) ",
+            other!(),
+            r" (plus|minus|increased by|decreased by|reduced by) (",
+            num!(),
+            r")|",
+            pos!(),
+            r" is (greater|larger|bigger|higher|more|less|smaller|lower|fewer) than ",
+            other!(),
+            " by (",
+            num!(),
+            ")"
+        ),
+        text,
+    ) {
+        let (a, b, k, up) = if found.get(1).is_some() {
+            let up = matches!(cap(&found, 3), "plus" | "increased by");
+            (1, 2, 4, up)
+        } else {
+            (5, 7, 8, bigger(cap(&found, 6)))
         };
         let (a, b) = (place(cap(&found, a))?, place(cap(&found, b))?);
         let k = i64::try_from(number(cap(&found, k))?).ok()?;

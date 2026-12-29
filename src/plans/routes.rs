@@ -1,9 +1,7 @@
 //! Networks of named places: the shortest route between two of them, and
 //! the cheapest set of links that joins them all.
-use super::{
-    agree, assign, count, denied, entries, names, object, once, same_noun, wants_digits,
-    wants_object, Sentence,
-};
+use super::read::{eat_impersonal, reply, same_unit, units_after_in, Piece, Reply, TRAVEL};
+use super::{assign, object, once, Sentence};
 
 const MAX_PLACES: usize = 40;
 const MAX_LINKS: usize = 200;
@@ -12,6 +10,8 @@ struct Graph {
     places: Vec<String>,
     links: Vec<(usize, usize, u64)>,
     unit: Option<String>,
+    /// The sentence the list of links stands in.
+    home: usize,
 }
 
 impl Graph {
@@ -40,22 +40,27 @@ impl Graph {
     }
 }
 
-// "Avon-Brook 7, Avon to Crag 12 km and Brook-Crag (4)": one two-way link
-// per entry, each pair at most once.
-fn graph(list: &str) -> Option<Graph> {
+// "Avon-Brook 7, Avon to Crag: 12 km and Brook-Crag (4)": the one run of
+// two-way links in the question, each pair at most once.
+fn links(pieces: &mut [Piece]) -> Option<Graph> {
+    let opening = re!(r"\b[a-z][a-z0-9']*(?: ?- ?| to )[a-z][a-z0-9']*(?: ?:| ?=| is)? \(?\d");
+    let entry = re!(
+        r"^(?:and )?([a-z][a-z0-9']*)(?: ?- ?| to )([a-z][a-z0-9']*)(?: ?:| ?=| is)? \(?(\d{1,6})\b(?: ?([a-z]+)\b)?\)?"
+    );
+    let gap = re!(r"^(?:, and |; and |, |; | and )");
+    let home = pieces.iter().position(|piece| piece.has(opening))?;
+    let piece = pieces.get_mut(home)?;
     let mut graph = Graph {
         places: Vec::new(),
         links: Vec::new(),
         unit: None,
+        home,
     };
-    let mut units = Vec::new();
-    for entry in entries(list) {
-        let found = re!(
-            r"(?i)^([a-z][a-z0-9']*)(?: ?- ?| to )([a-z][a-z0-9']*):? \(?(\d{1,6})(?: ?([a-z]+))?\)?$"
-        )
-        .captures(entry)?;
-        let (a, b) = (found.get(1)?.as_str(), found.get(2)?.as_str());
-        let length: u64 = found.get(3)?.as_str().parse().ok()?;
+    let mut units: Vec<Option<&str>> = Vec::new();
+    let mut at = opening.find(piece.low())?.start();
+    while let Some((found, end)) = piece.take_from(entry, at) {
+        let (a, b) = (found.get(1)?, found.get(2)?);
+        let length: u64 = found.get(3)?.parse().ok()?;
         if length == 0 || graph.link(a, b).is_some() || graph.links.len() >= MAX_LINKS {
             return None;
         }
@@ -64,15 +69,156 @@ fn graph(list: &str) -> Option<Graph> {
             return None;
         }
         graph.links.push((a, b, length));
-        units.push(found.get(4).map(|unit| unit.as_str()));
+        // "5 and Oak-Quay 9": the word after the number joins two entries.
+        let joined = found
+            .get(4)
+            .is_some_and(|word| word.eq_ignore_ascii_case("and"));
+        units.push(found.get(4).filter(|_| !joined));
+        at = match piece.take_from(gap, end) {
+            Some((_, next)) => next,
+            None if joined => end + 1,
+            None => break,
+        };
     }
-    // Units are written on every entry or on none.
+    // Units are written on every entry or on none, and there is one list.
     let written = units.iter().flatten().count();
-    if graph.links.is_empty() || !agree(&units) || (written != 0 && written != units.len()) {
+    let alike = units
+        .iter()
+        .flatten()
+        .all(|unit| units.iter().flatten().all(|other| same_unit(unit, other)));
+    if graph.links.is_empty()
+        || !alike
+        || (written != 0 && written != units.len())
+        || pieces.iter().any(|piece| piece.has(opening))
+    {
         return None;
     }
-    graph.unit = units.first().copied().flatten().map(str::to_string);
+    graph.unit = units
+        .first()
+        .copied()
+        .flatten()
+        .map(str::to_ascii_lowercase);
     Some(graph)
+}
+
+/// A spelled-out list of the places and every stated count of them must
+/// agree with the places the links name.
+fn tally(pieces: &mut [Piece], graph: &Graph) -> Option<()> {
+    let mut nouns: Vec<Vec<String>> = Vec::new();
+    for piece in pieces.iter_mut() {
+        // Runs of three or more place names joined by commas and "and".
+        let words: Vec<(usize, usize)> = piece
+            .words()
+            .into_iter()
+            .map(|(at, word)| (at, at + word.len()))
+            .collect();
+        let mut run: Vec<(usize, usize)> = Vec::new();
+        let mut runs: Vec<Vec<(usize, usize)>> = Vec::new();
+        for (from, to) in words {
+            if piece.low().get(from..to) == Some("and") && !run.is_empty() {
+                continue;
+            }
+            let name = piece.low().get(from..to).is_some_and(|word| {
+                graph.place(word).is_some() && (word.len() > 1 || piece.spelt(from, word) != word)
+            });
+            let joined = run.last().is_some_and(|(_, last)| {
+                matches!(
+                    piece.low().get(*last..from),
+                    Some(", " | " and " | ", and ")
+                )
+            });
+            if !(name && joined) && run.len() >= 3 {
+                runs.push(std::mem::take(&mut run));
+            }
+            if !(name && joined) {
+                run.clear();
+            }
+            if name {
+                run.push((from, to));
+            }
+        }
+        if run.len() >= 3 {
+            runs.push(run);
+        }
+        for run in runs {
+            let mut seen = vec![false; graph.places.len()];
+            for (from, to) in &run {
+                let slot = seen.get_mut(graph.place(piece.low().get(*from..*to)?)?)?;
+                if std::mem::replace(slot, true) {
+                    return None;
+                }
+            }
+            if seen.contains(&false) {
+                return None;
+            }
+            piece.cross(run.first()?.0..run.last()?.1);
+        }
+        for (value, after) in piece.counts() {
+            if value != graph.places.len() {
+                return None;
+            }
+            nouns.push(after);
+        }
+    }
+    // Every count is a count of the same kind of thing.
+    let first = nouns.first();
+    let shared = nouns.iter().all(|after| {
+        first.is_some_and(|first| {
+            first
+                .iter()
+                .filter(|noun| noun.len() >= 4)
+                .any(|noun| after.iter().any(|other| super::same_noun(noun, other)))
+        })
+    });
+    (nouns.is_empty() || shared).then_some(())
+}
+
+/// Links named outside the list, such as "the Dell-Eyam road": each is
+/// crossed out and returned with the words matched around it. A hyphen
+/// between two other words is not a link.
+fn named_links<'a>(
+    piece: &mut Piece<'a>,
+    graph: &Graph,
+    pattern: &regex::Regex,
+) -> Option<Vec<(usize, &'a str)>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    for _ in 0..16 {
+        let Some(found) = piece
+            .low()
+            .get(from..)
+            .and_then(|rest| pattern.captures(rest))
+        else {
+            break;
+        };
+        let all = found.get(0)?;
+        let range = from + all.start()..from + all.end();
+        if piece.swallowed(pattern, from, range.clone()) {
+            return None;
+        }
+        let name = |first, second| {
+            let m = found.get(first).or(found.get(second))?;
+            Some(from + m.start()..from + m.end())
+        };
+        let (a, b) = (name(1, 3)?, name(2, 4)?);
+        drop(found);
+        from = range.end;
+        let (a, b) = (piece.original(a), piece.original(b));
+        if graph.place(a).is_none() || graph.place(b).is_none() {
+            continue;
+        }
+        out.push((graph.link(a, b)?, piece.original(range.clone())));
+        piece.cross(range);
+    }
+    Some(out)
+}
+
+/// Phrases that only say the list of links is the whole list.
+fn eat_listing(piece: &mut Piece) {
+    piece.eat_all(re!(
+        r"\b(?:the )?(?:complete |full |whole |entire |following )?(?:list|table) of\b|\b(?:the )?(?:complete |full |whole |entire )(?:list|table)\b|\blisted (?:here|below)\b|(?:\band |; |\bthere (?:are|is) |\bby )+no (?:others?|other [a-z]+)(?: exists?| at all)?\b|\bno (?:others?|other [a-z]+) exists?\b|\b(?:between )?(?:these|the following|the listed) pairs\b"
+    ));
+    eat_impersonal(piece);
 }
 
 /// Shortest distance by repeated relaxation; `skip` is a closed link.
@@ -104,268 +250,163 @@ fn distance(graph: &Graph, from: usize, to: usize, skip: Option<usize>) -> Optio
     best.get(to).copied().flatten()
 }
 
-struct Network<'a> {
-    graph: Graph,
-    link_noun: &'a str,
-}
-
-// The sentence that lists the roads, e.g. "Eight villages are joined only
-// by these two-way roads, with lengths in km: ...".
-fn network(sentence: &str) -> Option<Network<'_>> {
-    let (head, list) = sentence.split_once(": ")?;
-    let found = re!(
-        r"(?i)^(?P<n>[a-z]+|\d+) [a-z]+ are (?:joined|connected|linked)(?: together)?(?: only)? by (?:these|the following) (?:two-way |bidirectional )?(?P<links>[a-z]+)(?:,? (?:with |whose )?(?:lengths|distances)(?: are)?(?: given| shown)? in (?P<u>[a-z]+)| \((?:lengths|distances) in (?P<v>[a-z]+)\))?$"
-    )
-    .captures(head)
-    .or_else(|| {
-        re!(
-            r"(?i)^(?:these|the following)(?: are the)?(?: only)? (?:two-way |bidirectional )?(?P<links>[a-z]+) (?:join|connect|link|joining|connecting|linking|between) (?P<n>[a-z]+|\d+) [a-z]+(?:,? (?:with |whose )?(?:lengths|distances)(?: are)?(?: given| shown)? in (?P<u>[a-z]+)| \((?:lengths|distances) in (?P<v>[a-z]+)\))?$"
-        )
-        .captures(head)
-    })
-    .or_else(|| {
-        re!(
-            r"(?i)^(?:(?P<n>[a-z]+|\d+) )?[a-z]+ (?P<names>[a-z][a-z0-9']*(?:, [a-z][a-z0-9']*)*,? and [a-z][a-z0-9']*) are (?:joined|connected|linked)(?: together)?(?: only)? by (?:two-way |bidirectional )?(?P<links>[a-z]+),? (?:with|of|that have|which have) (?:these|the following) (?:lengths|distances)(?: in (?P<u>[a-z]+))?$"
-        )
-        .captures(head)
-    })
-    .or_else(|| {
-        re!(
-            r"(?i)^the (?:two-way |bidirectional )?(?P<links>[a-z]+) (?:between|joining|linking|connecting) (?:the )?(?P<n>[a-z]+|\d+) [a-z]+ have (?:these|the following) (?:lengths|distances)(?: in (?P<u>[a-z]+))?$"
-        )
-        .captures(head)
-    })
-    .or_else(|| {
-        re!(
-            r"(?i)^(?:an?|the) (?:[a-z]+ )?(?:network|map) (?:has|shows|contains|consists of|is made up of) (?:these|the following) (?:two-way |bidirectional )?(?P<links>[a-z]+)(?:,? (?:with |whose )?(?:lengths|distances)(?: are)?(?: given| shown)? in (?P<u>[a-z]+)| \((?:lengths|distances) in (?P<v>[a-z]+)\))?$"
-        )
-        .captures(head)
-    })?;
-    let mut graph = graph(list)?;
-    let unit = found
-        .name("u")
-        .or(found.name("v"))
-        .map(|unit| unit.as_str());
-    if !agree(&[unit, graph.unit.as_deref()]) {
-        return None;
-    }
-    if let Some(stated) = found.name("n") {
-        if count(stated.as_str())? != graph.places.len() {
-            return None;
-        }
-    }
-    if let Some(listed) = found.name("names") {
-        let listed = names(listed.as_str())?;
-        let known = listed.iter().all(|name| graph.place(name).is_some());
-        if listed.len() != graph.places.len() || !known {
-            return None;
-        }
-    }
-    if let Some(unit) = unit {
-        graph.unit = Some(unit.to_string());
-    }
-    Some(Network {
-        graph,
-        link_noun: found.name("links")?.as_str(),
-    })
-}
-
-struct Ask<'a> {
-    from: &'a str,
-    to: &'a str,
-    unit: Option<&'a str>,
-    /// The two halves of a question that asks for both lengths.
-    parts: Option<[&'a str; 2]>,
-    closed: Option<(&'a str, &'a str)>,
-    link_nouns: Vec<&'a str>,
-}
-
-fn question(sentence: &str) -> Option<Ask<'_>> {
-    let found = re!(
-        r"(?i)^(?:(?:what is the (?:total )?(?:length|distance)(?: in ([a-z]+))? of|how (?:long|far)(?: in ([a-z]+))? is|how many ([a-z]+)(?: long)? is) the shortest(?: possible)? (?:route|path|way|journey|trip)|what is the shortest(?: possible)? distance) from ([a-z][a-z0-9']*) to ([a-z][a-z0-9']*?)(?:,? in ([a-z]+))?((?:,| when| if| while| once| after) .*)?$"
-    )
-    .captures(sentence)?;
-    let units = [1, 2, 3, 6].map(|group| found.get(group).map(|unit| unit.as_str()));
-    if !agree(&units) {
-        return None;
-    }
-    let mut ask = Ask {
-        from: found.get(4)?.as_str(),
-        to: found.get(5)?.as_str(),
-        unit: units.into_iter().flatten().next(),
-        parts: None,
-        closed: None,
-        link_nouns: Vec::new(),
-    };
-    let Some(rest) = found.get(7) else {
-        return Some(ask);
-    };
-    let tail = re!(
-        r"(?i)^(?:,? (?:when|if|while) (?:(?:every|each) ([a-z]+) is|all(?: of)?(?: the)? ([a-z]+) are) open)?(?:(,? and what is (?:it|that|that length|that distance|the length|the distance)(?: on a day)?)? (?:when|if|once|after) the ([a-z][a-z0-9']*)(?: ?- ?| to )([a-z][a-z0-9']*) ([a-z]+) is (?:closed|blocked|shut))?$"
-    )
-    .captures(rest.as_str())?;
-    ask.link_nouns = [1, 2, 6]
-        .into_iter()
-        .filter_map(|group| tail.get(group).map(|noun| noun.as_str()))
-        .collect();
-    if let (Some(a), Some(b)) = (tail.get(4), tail.get(5)) {
-        ask.closed = Some((a.as_str(), b.as_str()));
-    }
-    if let Some(second) = tail.get(3) {
-        let cut = rest.start().checked_add(second.start())?;
-        ask.parts = Some([sentence.get(..cut)?, sentence.get(cut..)?]);
-    }
-    Some(ask)
-}
-
-// "The Dell-Eyam road is closed." stated as a fact rather than asked about.
-fn closure(sentence: &str) -> Option<(&str, &str, &str)> {
-    let found = re!(
-        r"(?i)^(?:today,? )?the ([a-z][a-z0-9']*)(?: ?- ?| to )([a-z][a-z0-9']*) ([a-z]+) is (?:closed|blocked|shut)(?: today| for repairs)?$"
-    )
-    .captures(sentence)?;
-    Some((
-        found.get(1)?.as_str(),
-        found.get(2)?.as_str(),
-        found.get(3)?.as_str(),
-    ))
-}
-
 pub(super) fn shortest(sentences: &[Sentence]) -> Option<String> {
-    let (mut net, mut ask, mut keys, mut shut) = (None, None, None, None);
-    let mut digits = None;
-    for sentence in sentences {
-        let text = sentence.text;
-        if sentence.question {
-            once(&mut ask, question(text)?)?;
-        } else if wants_digits(text) {
-            once(&mut digits, ())?;
-        } else if let Some(found) = wants_object(text) {
-            once(&mut keys, found)?;
-        } else if let Some(found) = closure(text) {
-            once(&mut shut, found)?;
-        } else {
-            once(&mut net, network(text)?)?;
+    let mut pieces = Piece::all(sentences, TRAVEL);
+    let graph = links(&mut pieces)?;
+    let mut declared: Vec<String> = graph.unit.iter().cloned().collect();
+    let mut asked: Vec<String> = Vec::new();
+    let (mut ends, mut answer) = (None, None);
+    let (mut heads, mut goals) = (0, 0);
+    let mut shut: Vec<(usize, &str)> = Vec::new();
+    let mut open_words = String::new();
+    for (at, piece) in pieces.iter_mut().enumerate() {
+        let extra: Vec<&str> = declared.iter().map(String::as_str).collect();
+        if let Some(found) = reply(piece, &extra) {
+            once(&mut answer, found)?;
+            continue;
+        }
+        piece.eat_all(re!(
+            r"\b(?:two-way|bidirectional|(?:(?:each |all )?(?:usable|passable|walkable|open|run|runs|running|go|goes|going|work|works|walked|used|travelled|driven|crossed|that can be (?:walked|used|travelled|driven|crossed)|can be (?:walked|used|travelled|driven|crossed)) )?(?:both ways|either way|(?:in )?(?:both|either) directions?))\b"
+        ));
+        eat_listing(piece);
+        // A link said to be out of use, as a fact or as a condition.
+        shut.extend(named_links(
+            piece,
+            &graph,
+            re!(
+                r"\b(?:(?:on a day|on days|at a time) when |when |if |once |after |while |whenever |should |given that |assuming(?: that)? |now that |because |since |with |suppos(?:e|ing)(?: that)? )?(?:the )?(?:([a-z][a-z0-9']*)-([a-z][a-z0-9']*)(?: [a-z]+)?|(?:between|from|joining|linking|connecting) ([a-z][a-z0-9']*) (?:and|to|with) ([a-z][a-z0-9']*))(?: itself)?(?: is| are| was| were| has been| had been| gets| becomes| being| has| is now)? (?:closed(?: off)?|blocked(?: off)?|shut|flooded|impassable|unusable|unavailable|out of (?:use|action|service|order|commission)|removed|cut(?: off)?|washed (?:out|away)|destroyed|snowed (?:in|under)|under repair|gone|taken away|not (?:open|usable|available|passable|in use)|cannot be used|can't be used|can not be used|may not be used|no longer (?:open|usable|available|passable|in use|there))(?: and (?:so )?(?:cannot|can't|can not|may not|must not) be (?:used|crossed|travelled|driven|taken|passed|walked))?(?: for repairs| for the day| to traffic)?"
+            ),
+        )?);
+        shut.extend(named_links(
+            piece,
+            &graph,
+            re!(
+                r"\bwithout(?: using| taking| crossing| going along)? (?:the )?([a-z][a-z0-9']*)-([a-z][a-z0-9']*)(?: [a-z]+)?"
+            ),
+        )?);
+        if let Some(found) = piece.take(re!(
+            r"\b(?:when|if|while|with|assuming|provided|given)(?: that)? (?:all|every|each)(?: of)?(?: the)? [a-z]+ (?:(?:is|are|can be|may be|remain|remains|stay|stays) )?(?:open|used|usable|available|in use|passable|clear|working|intact|unblocked)\b"
+        )) {
+            if !open_words.is_empty() {
+                return None;
+            }
+            open_words = found.get(0)?.to_ascii_lowercase();
+        }
+        // What is asked for: a length, of the shortest way, between two places.
+        let goal = re!(
+            r"\b(?:the )?(?:shortest|minimum|least|smallest|minimal)(?: possible)? (?:route|path|way|journey|trip|distance|walk|drive|road distance|travel distance|length)\b"
+        );
+        let found = piece.eat_all(goal);
+        goals += found;
+        if found > 0 {
+            while let Some(found) = piece.take(re!(
+                r"\b(?:from ([a-z][a-z0-9']*) to ([a-z][a-z0-9']*)|between ([a-z][a-z0-9']*) and ([a-z][a-z0-9']*))\b"
+            )) {
+                let (a, b) = (found.get(1).or(found.get(3))?, found.get(2).or(found.get(4))?);
+                once(&mut ends, (graph.place(a)?, graph.place(b)?))?;
+            }
+        }
+        while let Some(found) = piece.take(re!(r"\bhow many ([a-z]+)(?: long| far)?\b")) {
+            asked.push(found.get(1)?.to_ascii_lowercase());
+            heads += 1;
+        }
+        heads += piece.eat_all(re!(
+            r"\b(?:how (?:long|far)|what(?:'s| is| will be| would be| does)|find|give|determine|compute|calculate|work out|state|report|tell me)\b"
+        ));
+        piece.eat_all(re!(
+            r"\b(?:the )?(?:total |overall )?(?:length|distance|mileage)\b"
+        ));
+        if at == graph.home || piece.question || found > 0 {
+            let units = units_after_in(piece);
+            if at == graph.home {
+                declared.extend(units);
+            } else {
+                asked.extend(units);
+            }
         }
     }
-    let (net, ask) = (net?, ask?);
-    let graph = &net.graph;
-    let mut link_nouns = ask.link_nouns.clone();
-    link_nouns.extend(shut.map(|(_, _, noun)| noun));
-    if !link_nouns.iter().all(|noun| same_noun(noun, net.link_noun))
-        || !agree(&[ask.unit, graph.unit.as_deref()])
-        // A unit in the question must be the one the lengths were given in.
-        || (ask.unit.is_some() && graph.unit.is_none())
+    tally(&mut pieces, &graph)?;
+    const ALLOW: &[&str] = &[
+        "only", "all", "every", "each", "then", "again", "when", "there", "between",
+    ];
+    if pieces
+        .iter()
+        .any(|piece| !piece.clean(ALLOW) || piece.mentions(&graph.places))
     {
         return None;
     }
-    let (from, to) = (graph.place(ask.from)?, graph.place(ask.to)?);
-    if from == to {
+    // Every unit that is mentioned is the one the lengths were given in.
+    let unit = declared.first();
+    let agreed = declared
+        .iter()
+        .chain(&asked)
+        .all(|other| unit.is_some_and(|unit| same_unit(unit, other)));
+    let (from, to) = ends?;
+    if !agreed || goals == 0 || heads == 0 || from == to || shut.len() > 1 {
         return None;
     }
-    if let Some(parts) = ask.parts {
-        // Both lengths are asked for, so the reply names them by key.
-        if digits.is_some() || shut.is_some() {
-            return None;
+    let all_open = distance(&graph, from, to, None)?;
+    match (answer?, shut.first()) {
+        (Reply::Keys(keys), Some((link, words))) => {
+            let order = assign(
+                &keys,
+                [
+                    &[
+                        "open",
+                        "all",
+                        "normal",
+                        "usual",
+                        "before",
+                        "first",
+                        "full",
+                        "base",
+                        "original",
+                        "initial",
+                        "clear",
+                        "dry",
+                        "regular",
+                        "default",
+                        "everything",
+                        "shortest",
+                        "direct",
+                    ],
+                    &[
+                        "closed",
+                        "blocked",
+                        "shut",
+                        "after",
+                        "detour",
+                        "second",
+                        "flooded",
+                        "without",
+                        "diverted",
+                        "closure",
+                        "alternate",
+                        "alternative",
+                        "restricted",
+                        "cut",
+                        "removed",
+                        "diversion",
+                    ],
+                ],
+                [&open_words, &words.to_ascii_lowercase()],
+            )?;
+            let values = [all_open, distance(&graph, from, to, Some(*link))?];
+            let pairs: Vec<(&str, u64)> = keys
+                .iter()
+                .zip(order)
+                .filter_map(|(key, part)| Some((key.as_str(), *values.get(part)?)))
+                .collect();
+            object(&pairs)
         }
-        let keys = keys?;
-        let order = assign(
-            &keys,
-            parts,
-            [
-                &["open", "all", "normal", "usual", "before", "first"],
-                &["closed", "blocked", "shut", "after", "detour", "second"],
-            ],
-        )?;
-        let (a, b) = ask.closed?;
-        let values = [
-            distance(graph, from, to, None)?,
-            distance(graph, from, to, Some(graph.link(a, b)?))?,
-        ];
-        let pairs: Vec<(&str, u64)> = keys
-            .iter()
-            .zip(order)
-            .filter_map(|(key, part)| Some((key.as_str(), *values.get(part)?)))
-            .collect();
-        return object(&pairs);
+        // One number is wanted: with a link out of use, the question must
+        // not also ask about the day when every link is open.
+        (Reply::Digits, Some((link, _))) if open_words.is_empty() && heads == 1 => {
+            Some(distance(&graph, from, to, Some(*link))?.to_string())
+        }
+        (Reply::Digits, None) if heads == 1 => Some(all_open.to_string()),
+        _ => None,
     }
-    if keys.is_some() || (ask.closed.is_some() && shut.is_some()) {
-        return None;
-    }
-    // A stated closure and "when every road is open" would contradict.
-    if shut.is_some() && !ask.link_nouns.is_empty() {
-        return None;
-    }
-    digits?;
-    let skip = match ask.closed.or(shut.map(|(a, b, _)| (a, b))) {
-        Some((a, b)) => Some(graph.link(a, b)?),
-        None => None,
-    };
-    Some(distance(graph, from, to, skip)?.to_string())
-}
-
-struct Plan<'a> {
-    stated: usize,
-    listed: Option<Vec<&'a str>>,
-    link_noun: &'a str,
-}
-
-// "Seven farms - Ash, ... and Gorse - are to be joined into one network by
-// cables, so that every farm can reach every other, ...".
-fn plan(sentence: &str) -> Option<Plan<'_>> {
-    let found = re!(
-        r"(?i)^(?P<n>[a-z]+|\d+) [a-z]+(?: - (?P<a>[^-:()]+) -|: (?P<b>[^-:()]+?),?| \((?P<c>[^-:()]+)\)|, (?P<d>[^-:()]+?),)? (?:are to|must|need to|have to|should|will) be (?:joined|connected|linked)(?: together| up)? (?:into|in|to form) (?:one|a single|a)(?: connected)? network (?:by|with|using) (?P<links>[a-z]+)(?:,? so that every [a-z]+ can reach every other(?: one| [a-z]+)?(?:,? (?:possibly|perhaps|if need be) (?:by way of|via|through) (?:other|another) [a-z]+)?)?$"
-    )
-    .captures(sentence)
-    .or_else(|| {
-        re!(
-            r"(?i)^(?:an? (?:[a-z]+ ){0,2}[a-z]+|we|they) (?:wants?|needs?|plans?|wishes|intends|has|have|must|is|are)(?: to)? (?:connect|join|link)(?: up)? (?P<n>[a-z]+|\d+) [a-z]+(?: - (?P<a>[^-:()]+) -| \((?P<c>[^-:()]+)\))? (?:with|by|using) (?P<links>[a-z]+)(?:,? so that every [a-z]+ can reach every other(?: one| [a-z]+)?(?:,? (?:possibly|perhaps|if need be) (?:by way of|via|through) (?:other|another) [a-z]+)?)?$"
-        )
-        .captures(sentence)
-    })?;
-    if denied(sentence) {
-        return None;
-    }
-    let listed = ["a", "b", "c", "d"]
-        .into_iter()
-        .find_map(|group| found.name(group));
-    Some(Plan {
-        stated: count(found.name("n")?.as_str())?,
-        listed: match listed {
-            Some(list) => Some(names(list.as_str())?),
-            None => None,
-        },
-        link_noun: found.name("links")?.as_str(),
-    })
-}
-
-// "Cables can be laid only along these routes, at these costs in thousands
-// of crowns: ...". Returns the links, their noun and the cost unit.
-fn offers(sentence: &str) -> Option<(Graph, &str, &str)> {
-    let (head, list) = sentence.split_once(": ")?;
-    let found = re!(
-        r"(?i)^(?:([a-z]+) (?:can|may)(?: only)? be (?:laid|built|run|dug|installed|placed)(?: only)? (?:along|on|over|between) (?:these|the following) (?:routes|pairs|lines|paths),? (?:at|with) (?:these|the following) costs,? in ([a-z]+(?: of [a-z]+)?)|the (?:only )?(?:possible|available|allowed) ([a-z]+)(?: and their costs|,? with(?: their)? costs),? in ([a-z]+(?: of [a-z]+)?),? are)$"
-    )
-    .captures(head)?;
-    let noun = found.get(1).or(found.get(3))?.as_str();
-    let unit = found.get(2).or(found.get(4))?.as_str();
-    let graph = graph(list)?;
-    // A unit written on the entries would need a compound-unit comparison.
-    graph.unit.is_none().then_some((graph, noun, unit))
-}
-
-// "The Ash-Birch cable has been promised and must be laid whatever else is
-// chosen." Its cost still counts.
-fn forced(sentence: &str) -> Option<(&str, &str, &str)> {
-    let found = re!(
-        r"(?i)^the ([a-z][a-z0-9']*) ?- ?([a-z][a-z0-9']*) ([a-z]+) (?:has (?:already )?been promised and )?(?:must|has to) be (?:laid|built|included|used|installed|part of the network)(?:,? (?:whatever else is chosen|in any case|no matter what|regardless))?$"
-    )
-    .captures(sentence)?;
-    Some((
-        found.get(1)?.as_str(),
-        found.get(2)?.as_str(),
-        found.get(3)?.as_str(),
-    ))
 }
 
 fn root(parent: &mut [usize], mut at: usize) -> Option<usize> {
@@ -380,67 +421,99 @@ fn root(parent: &mut [usize], mut at: usize) -> Option<usize> {
 }
 
 pub(super) fn spanning(sentences: &[Sentence]) -> Option<String> {
-    let (mut plan_, mut offer, mut asked, mut digits) = (None, None, None, None);
-    let mut musts = Vec::new();
-    for sentence in sentences {
-        let text = sentence.text;
-        if sentence.question {
-            let found = re!(
-                r"(?i)^what is the (?:lowest|least|smallest|minimum|cheapest)(?: possible)?(?: total)? cost(?: of (?:the|such a|this|the whole|the complete) network| of (?:connecting|joining|linking) (?:them all|all of them|(?:all )?(?:the )?(?:(?P<n>[a-z]+|\d+) )?[a-z]+)| (?:needed |required )?to (?:connect|join|link) (?:them all|all of them|(?:all )?(?:the )?(?:(?P<m>[a-z]+|\d+) )?[a-z]+))?(?:,? in (?P<u>[a-z]+(?: of [a-z]+)?))?$"
-            )
-            .captures(text)?;
-            let places = found.name("n").or(found.name("m"));
-            once(
-                &mut asked,
-                (
-                    found.name("u").map(|unit| unit.as_str()),
-                    places.and_then(|word| count(word.as_str())),
-                ),
-            )?;
-        } else if wants_digits(text) {
-            once(&mut digits, ())?;
-        } else if let Some(found) = forced(text) {
-            musts.push(found);
-        } else if let Some(found) = plan(text) {
-            once(&mut plan_, found)?;
-        } else {
-            once(&mut offer, offers(text)?)?;
-        }
-    }
-    let (plan, (graph, noun, unit), (asked_unit, asked_places)) = (plan_?, offer?, asked?);
-    digits?;
-    // The cost list may call the links by a general word.
-    let general = ["links", "connections", "routes", "lines"];
-    let named =
-        same_noun(noun, plan.link_noun) || general.contains(&noun.to_ascii_lowercase().as_str());
-    if !named
-        || asked_unit.is_some_and(|asked| !asked.eq_ignore_ascii_case(unit))
-        || asked_places.is_some_and(|asked| asked != plan.stated)
-        || plan.stated != graph.places.len()
-    {
+    let mut pieces = Piece::all(sentences, TRAVEL);
+    let graph = links(&mut pieces)?;
+    // The cost list may not carry units of its own: "in thousands of
+    // crowns" could not be compared with a unit written on each entry.
+    if graph.unit.is_some() {
         return None;
     }
-    let plan_noun = plan.link_noun;
-    if let Some(listed) = plan.listed {
-        // A listed place with no link could never be reached.
-        let known = listed.iter().all(|name| graph.place(name).is_some());
-        if listed.len() != plan.stated || !known {
-            return None;
+    let mut units: Vec<String> = Vec::new();
+    let mut musts: Vec<usize> = Vec::new();
+    let (mut goals, mut joining, mut answer) = (0, false, None);
+    for piece in pieces.iter_mut() {
+        let extra: Vec<&str> = units.iter().flat_map(|unit| unit.split(' ')).collect();
+        if let Some(found) = reply(piece, &extra) {
+            once(&mut answer, found)?;
+            continue;
         }
+        piece.eat_all(re!(
+            r"\b(?:two-way|bidirectional|(?:(?:each |all )?(?:usable|passable|walkable|open|run|runs|running|go|goes|going|work|works|walked|used|travelled|driven|crossed|that can be (?:walked|used|travelled|driven|crossed)|can be (?:walked|used|travelled|driven|crossed)) )?(?:both ways|either way|(?:in )?(?:both|either) directions?))\b"
+        ));
+        eat_listing(piece);
+        // Everything is to end up joined together.
+        joining |= piece.eat_all(re!(
+            r"\b(?:(?:into|in|as|to form|forming|form) )?(?:one|a single|a)(?: single| connected| linked)? (?:network|system|web|grid)\b"
+        )) > 0;
+        joining |= piece.eat_all(re!(
+            r"\b(?:every|any|each) [a-z]+ (?:can |could |may |is able to )?(?:reach|reaches|get to|be reached from|is (?:joined|linked|connected) to)(?: every| any| each)? other(?: one| [a-z]+)?\b|\b(?:get |go |travel |pass )?from (?:any|every|each) [a-z]+ to (?:any|every|each) other(?: one| [a-z]+)?\b|\b(?:links?|joins?|connects?|linking|joining|connecting) (?:all|every one of)(?: of)?(?: the)?\b|\ball(?: of)?(?: the)? (?:[a-z]+ ){1,3}(?:are|is|be|get) (?:joined|linked|connected)\b|\b(?:joined|linked|connected)(?: up)?(?: together)?\b|\b(?:connect|join|link)(?: up)?\b"
+        )) > 0;
+        piece.eat_all(re!(
+            r"\b(?:possibly |perhaps |maybe |whether directly or |directly or )?(?:by way of|via|through|passing through|going through|by passing through|indirectly through) (?:others|(?:other|another|some other|intermediate) [a-z]+)\b|\bif (?:need be|necessary|needed|required)\b|\bdirectly or indirectly\b"
+        ));
+        // Links that must be part of the answer whatever else is chosen.
+        let named = named_links(
+            piece,
+            &graph,
+            re!(r"\b(?:the )?([a-z][a-z0-9']*)-([a-z][a-z0-9']*)\b"),
+        )?;
+        if !named.is_empty() {
+            let forced = piece.eat_all(re!(
+                r"\b(?:must|has to|have to|is to|needs to|shall|will)(?: definitely| certainly)? be (?:laid|built|included|used|installed|made|chosen|dug|constructed|kept|part of (?:the|any) [a-z]+)\b|\b(?:(?:has|have|had) (?:already )?(?:been )?|is |was |already )?(?:promised|agreed|guaranteed|committed|compulsory|mandatory|obligatory)\b|\binsists?(?: on| that)?\b|\b(?:requires?|demands?) that\b|\bbe (?:laid|built|included|installed|constructed|dug)\b|\bno matter what(?: else)?(?: is (?:chosen|built|laid|picked))?\b|\bwhatever else(?: is| gets| may be)?(?: chosen| built| laid| picked| selected| decided)?\b|\bin any case\b|\bregardless\b|\bcome what may\b"
+            ));
+            if forced == 0 {
+                return None;
+            }
+            for (link, _) in named {
+                if musts.contains(&link) {
+                    return None;
+                }
+                musts.push(link);
+            }
+        }
+        piece.eat_all(re!(
+            r"\b(?:that )?(?:includes?|including|contains?|containing|uses?|using) (?:that|this|the promised|the required) one\b"
+        ));
+        // What is asked for: the least total cost.
+        let found = piece.eat_all(re!(
+            r"\b(?:the )?(?:lowest|least|smallest|minimum|minimal|cheapest)(?: possible)?(?: total| overall| combined)? (?:cost|price|outlay|spend|expense|bill|budget|sum|total)\b"
+        ));
+        goals += found;
+        if found > 0 {
+            let heads = piece.eat_all(re!(
+                r"\b(?:what(?:'s| is| will be| would be)|find|give|determine|compute|calculate|work out|state|report|tell me)\b"
+            ));
+            if heads != 1 {
+                return None;
+            }
+        }
+        piece.eat_all(re!(r"\b(?:total )?costs?\b|\bprices?\b"));
+        units.extend(units_after_in(piece));
+    }
+    if !joining || goals != 1 {
+        return None;
+    }
+    tally(&mut pieces, &graph)?;
+    #[rustfmt::skip]
+    const ALLOW: &[&str] = &[
+        "only", "all", "every", "each", "any", "other", "can", "may", "must", "whole", "need",
+        "allowed", "permitted",
+    ];
+    let unit = units.first();
+    if !units.iter().all(|other| unit == Some(other))
+        || !matches!(answer, Some(Reply::Digits))
+        || pieces
+            .iter()
+            .any(|piece| !piece.clean(ALLOW) || piece.mentions(&graph.places))
+    {
+        return None;
     }
     let mut parent: Vec<usize> = (0..graph.places.len()).collect();
     let mut total: u64 = 0;
     let mut joins = 0;
     // Promised links come first; the rest are taken cheapest first.
-    let mut order = Vec::new();
-    for (a, b, link_noun) in musts {
-        let at = graph.link(a, b)?;
-        if !same_noun(link_noun, plan_noun) || order.contains(&at) {
-            return None;
-        }
-        order.push(at);
-    }
-    let promised = order.len();
+    let promised = musts.len();
+    let mut order = musts;
     let mut rest: Vec<usize> = (0..graph.links.len())
         .filter(|at| !order.contains(at))
         .collect();

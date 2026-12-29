@@ -1,7 +1,10 @@
 //! Filling questions: devices that switch on and off at clock times until a
 //! vessel is full. The running-total engine is shared with the work crews.
 
-use super::common::{clauses, clock, count, form, hhmm, label, plain, span, Form, Q};
+use super::common::{hhmm, Form, Q};
+use super::devices::{devices, flow_verb, vessel, Devices, ASSUMED, SWITCH};
+use super::read::{grounded, scan, timed, Item, Line, Problem, Val};
+use super::words::HAPPENINGS;
 
 /// A source switching on or off at a minute of the day.
 pub(super) type Event = (i128, usize, bool);
@@ -68,266 +71,370 @@ pub(super) fn finish(
     }
 }
 
-#[derive(Default)]
-struct Tank {
-    devices: Vec<(String, Q)>,
-    noun: Option<String>,
-}
-
-/// A device name without its article or "alone" markers.
-fn solo(s: &str) -> Option<&str> {
-    let mut s = s.strip_prefix("the ").unwrap_or(s);
-    for tail in [" alone", " on its own", " by itself"] {
-        s = s.strip_suffix(tail).unwrap_or(s);
-    }
-    // The label after the kind may be any letter or number, "a" included.
-    let (kind, tag) = s.split_once(' ').unwrap_or((s, "0"));
-    (plain(kind, 1) && (tag == "0" || label(tag))).then_some(s)
-}
-
-/// Reads "inlet A alone would fill an empty tank in 6 hours, and ...".
-fn flows(s: &str, tank: &mut Tank) -> Option<()> {
-    let s = re!(
-        r",? when (?:it is )?open (?:with|and) (?:both|all|all the|both the|all (?:two|three|four|five)|the|every|the other) [a-z]+ (?:are )?(?:turned |shut |switched )?(?:off|shut|closed),?"
-    )
-    .replace(s, " alone");
-    let mut verb = None;
-    for clause in clauses(&s) {
-        // Either "X would fill the tank in T" or "X takes T to fill the tank".
-        let full = re!(
-            r"^(?P<who>.+?) (?:(?:would|could|can|will) (?P<verb>fill|empty|drain)|(?P<does>fills|empties|drains)) (?:(?:an?|the) (?P<state>empty |full )?(?P<noun>[a-z]+)|it)(?: completely)? in (?P<time>.+)$"
-        )
-        .captures(clause)
-        .or_else(|| {
-            re!(
-                r"^(?P<who>.+?) (?:would take|takes|would need|needs) (?P<time>.+?) to (?P<verb>fill|empty|drain) (?:(?:an?|the) (?P<state>empty |full )?(?P<noun>[a-z]+)|it)(?: completely)?(?: alone| on its own| by itself)?$"
-            )
-            .captures(clause)
-        });
-        let (subject, time) = if let Some(c) = full {
-            let fills = c
-                .name("verb")
-                .or(c.name("does"))?
-                .as_str()
-                .starts_with("fill");
-            match (fills, c.name("state").map(|m| m.as_str())) {
-                (true, Some("full ")) | (false, Some("empty ")) => return None,
-                _ => {}
-            }
-            match (c.name("noun").map(|m| m.as_str()), &tank.noun) {
-                (Some(noun), Some(known)) if noun != known => return None,
-                (Some(noun), None) => tank.noun = Some(noun.to_string()),
-                (None, None) => return None,
-                _ => {}
-            }
-            verb = Some(fills);
-            (c.name("who")?.as_str(), c.name("time")?.as_str())
-        } else {
-            // "..., inlet B in 4 hours" borrows the verb of the clause before it.
-            let c = re!(r"^(.+?) in (.+)$").captures(clause)?;
-            (c.get(1)?.as_str(), c.get(2)?.as_str())
-        };
-        let fills = verb?;
-        let key = solo(subject)?;
-        let mut time = time;
-        for tail in [" alone", " on its own", " by itself"] {
-            time = time.strip_suffix(tail).unwrap_or(time);
+/// The rate of each device from one sentence of filling and draining times.
+fn flows(line: &Line, devices: &Devices, rates: &mut [Option<Q>]) -> Option<()> {
+    let found = scan(line, SWITCH, |at| {
+        if let Some(fills) = flow_verb(line, at) {
+            return Some((if fills { 'f' } else { 'x' }, 1, Val::None));
         }
-        let minutes = span(time)?;
-        if !minutes.positive() || tank.devices.iter().any(|d| d.0 == key) {
+        // The vessel a rate starts from: `e` empty, `u` full.
+        match line.text(at) {
+            "empty" => return Some(('e', 1, Val::None)),
+            "full" => return Some(('u', 1, Val::None)),
+            word if word == devices.vessel => return Some((' ', 1, Val::None)),
+            _ => {}
+        }
+        devices.mention(line, at)
+    });
+    // "If the other inlet is off" needs a device said to be off.
+    let stated = found.shape.contains('0');
+    let vouched: &[&str] = if stated {
+        &["other", "others", "if"]
+    } else {
+        &[]
+    };
+    found.safe(line, vouched).then_some(())?;
+    // "with both inlets off" only says that the stated time is a solo time.
+    let mut items: Vec<&Item> = Vec::new();
+    for item in &found.items {
+        match item.kind {
+            '1' => {}
+            '0' => {
+                let lead = (0..item.at)
+                    .rev()
+                    .find(|i| matches!(line.text(*i), "with" | "while" | "when" | "and" | "if"))?;
+                let before = items.len();
+                while items
+                    .last()
+                    .is_some_and(|m| "DG".contains(m.kind) && m.at > lead)
+                {
+                    items.pop();
+                }
+                (items.len() < before).then_some(())?;
+            }
+            _ => items.push(item),
+        }
+    }
+    let mut fills: Option<bool> = None;
+    let mut at = 0;
+    while at < items.len() {
+        // Each clause is one device, one length of time and at most one
+        // verb; the time may come first ("it takes 5 hours for tap A").
+        let (mut head, mut time, mut verb) = (None, None, None);
+        let (mut dry, mut brim) = (false, false);
+        while let Some(item) = items.get(at) {
+            match item.kind {
+                'D' if head.is_none() => head = Some(item),
+                'd' if time.is_none() => time = item.q(),
+                'D' | 'd' if head.is_some() && time.is_some() => break,
+                'f' | 'x' if verb.is_none() => verb = Some(item.kind == 'f'),
+                'e' => dry = true,
+                'u' => brim = true,
+                _ => return None,
+            }
+            at += 1;
+        }
+        fills = verb.or(fills);
+        // Filling starts from empty and draining from full, never the reverse.
+        if (fills? && brim) || (!fills? && dry) {
             return None;
         }
+        let minutes = time.filter(|m| m.positive())?;
         let rate = Q::ONE.over(minutes)?;
-        let rate = if fills { rate } else { Q::ZERO.minus(rate)? };
-        tank.devices.push((key.to_string(), rate));
+        let slot = rates.get_mut(head?.index()?)?;
+        if slot.is_some() {
+            return None;
+        }
+        *slot = Some(if fills? { rate } else { Q::ZERO.minus(rate)? });
     }
     Some(())
 }
 
-fn pick_one(devices: &[(String, Q)], s: &str) -> Option<Vec<usize>> {
-    let s = s.strip_prefix("the ").unwrap_or(s);
-    if let Some(i) = devices.iter().position(|d| d.0 == s) {
-        return Some(vec![i]);
-    }
-    // "both inlets", "all three pipes": every device of that kind.
-    let (lead, plural) = s.rsplit_once(' ').unwrap_or(("", s));
-    let kind = plural.strip_suffix('s')?;
-    let members: Vec<usize> = (0..devices.len())
-        .filter(|i| {
-            devices
-                .get(*i)
-                .is_some_and(|d| d.0.split(' ').next() == Some(kind))
-        })
-        .collect();
-    let size = i128::try_from(members.len()).ok()?;
-    let fits = match lead {
-        "" | "all" | "all the" => size >= 1,
-        "both" | "both the" => size == 2,
-        _ => count(lead.strip_prefix("all ").unwrap_or(lead)) == Some(size) && size >= 2,
-    };
-    fits.then_some(members)
-}
-
-fn pick(devices: &[(String, Q)], s: &str) -> Option<Vec<usize>> {
-    let mut out = Vec::new();
-    for part in s.split(" and ") {
-        for i in pick_one(devices, part)? {
-            if out.contains(&i) {
-                return None;
-            }
-            out.push(i);
-        }
-    }
-    Some(out)
-}
-
-fn running(s: &str) -> Option<bool> {
-    match s {
-        "turned on" | "switched on" | "opened" | "started" | "open" | "on" | "running" => {
-            Some(true)
-        }
-        "turned off" | "switched off" | "shut off" | "stopped" | "shut" | "closed" | "off" => {
-            Some(false)
-        }
-        _ => None,
-    }
-}
-
+#[derive(Default)]
 struct Filling {
-    tank: Tank,
     start: Option<i128>,
     sets: Vec<Event>,
     otherwise: Vec<Option<bool>>,
+    kept: Vec<usize>,
+    asked: bool,
+    /// The devices and state of the interval stated last.
+    recent: Option<(Vec<usize>, bool)>,
+    /// The clock time read last.
+    said: Option<i128>,
+    /// That time, when the sentence before gave no other.
+    lone: Option<i128>,
 }
 
 impl Filling {
-    /// One statement about the state of things at minute `at`.
-    fn state(&mut self, clause: &str, at: i128) -> Option<()> {
-        if let Some(c) = re!(r"^the ([a-z]+) is (?:completely )?empty$").captures(clause) {
-            if Some(c.get(1)?.as_str()) != self.tank.noun.as_deref()
-                || self.start.is_some_and(|s| s != at)
-            {
-                return None;
-            }
-            self.start = Some(at);
-            return Some(());
+    /// Reads statements such as "pipe A is on, the drain is shut" that all
+    /// hold at one minute.
+    fn states(&mut self, items: &[&Item], at: i128) -> Option<()> {
+        let shape: String = items.iter().map(|m| m.kind).collect();
+        let forward = re!(r"^(?:E|[DGP]+[10])+$").is_match(&shape);
+        if !forward && !re!(r"^(?:E|[10][DG]+)+$").is_match(&shape) {
+            return None;
         }
-        let c = re!(
-            r"^(.+?) (?:is|are) (?:also |then |now )?(turned on|switched on|opened|started|open|on|running|turned off|switched off|shut off|stopped|shut|closed|off)(?: again)?$"
-        )
-        .captures(clause)?;
-        let state = running(c.get(2)?.as_str())?;
-        for i in pick(&self.tank.devices, c.get(1)?.as_str())? {
-            self.sets.push((at, i, state));
+        let (mut who, mut last): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+        let mut state = None;
+        for item in items {
+            match item.kind {
+                'E' => {
+                    if self.start.is_some_and(|s| s != at) {
+                        return None;
+                    }
+                    self.start = Some(at);
+                }
+                'D' | 'G' => who.extend(item.list()),
+                'P' => who.extend(last.iter().copied()),
+                _ if forward => {
+                    if who.is_empty() {
+                        return None;
+                    }
+                    let on = item.kind == '1';
+                    self.sets.extend(who.iter().map(|i| (at, *i, on)));
+                    last = std::mem::take(&mut who);
+                }
+                _ => {
+                    if let Some(on) = state.replace(item.kind == '1') {
+                        self.sets.extend(who.drain(..).map(|i| (at, i, on)));
+                    }
+                }
+            }
+        }
+        if let Some(on) = state {
+            self.sets.extend(who.iter().map(|i| (at, *i, on)));
         }
         Some(())
+    }
+
+    fn fallback(&mut self, who: &[usize], state: bool, other: bool) -> Option<()> {
+        for &i in who {
+            let slot = self.otherwise.get_mut(i)?;
+            if other == state || slot.is_some() {
+                return None;
+            }
+            *slot = Some(other);
+        }
+        Some(())
+    }
+
+    /// One sentence without lengths of time.
+    fn line(&mut self, lines: &[Line], line: &Line, index: usize, devices: &Devices) -> Option<()> {
+        let said = self.said;
+        let found = scan(line, SWITCH, |at| {
+            if line.text(at) == devices.vessel {
+                return Some((' ', 1, Val::None));
+            }
+            if line.text(at) == "it" {
+                return Some(('P', 1, Val::None));
+            }
+            // "At that moment" is the time the sentence before gave.
+            let again = line.text(at) == "at"
+                && matches!(line.text(at + 1), "that" | "this")
+                && matches!(line.text(at + 2), "moment" | "time" | "instant" | "point");
+            if again {
+                return Some(('@', 3, Val::N(said?)));
+            }
+            timed(line, at).or_else(|| devices.mention(line, at))
+        });
+        found.safe(line, &[]).then_some(())?;
+        // The time of the sentence before, when it gave exactly one.
+        let lone = self.lone.take();
+        let stated = found.items.iter().rev().find(|m| "@<>&".contains(m.kind));
+        self.said = stated.and_then(Item::n).or(self.said);
+        let shape = found.shape.as_str();
+        let all = |c: &regex::Captures, group: usize| -> Vec<usize> {
+            let Some(m) = c.get(group) else {
+                return Vec::new();
+            };
+            let part = found.items.get(m.start()..m.end()).unwrap_or(&[]);
+            part.iter().flat_map(|item| item.list()).collect()
+        };
+        let time = |at: usize| found.get(at).and_then(|item| item.n());
+        let on = |c: &regex::Captures, group: usize| c.get(group).map(|m| m.as_str() == "1");
+        let times = shape.bytes().filter(|b| b"@<>&t".contains(b)).count();
+        // Where something happens at a time, every word must be understood:
+        // an unknown word there may be an event of its own.
+        if times > 0 && !grounded(lines, line, &found, HAPPENINGS) {
+            return None;
+        }
+        if times == 1 && shape.contains('@') {
+            self.lone = self.said;
+        }
+        if times == 0 {
+            if line.asks {
+                let wh =
+                    line.has("when") || (line.has("what") && line.has_any(&["time", "moment"]));
+                let fits = re!(r"^P?F$").is_match(shape) && wh && !self.asked;
+                self.asked = true;
+                return (fits && grounded(lines, line, &found, &["full"])).then_some(());
+            }
+            if let Some(c) = re!(r"^(?:([DG]+)1|([DG]+)!0|(Z)0)uP?F$").captures(shape) {
+                self.kept.extend((1..=3).flat_map(|g| all(&c, g)));
+                return Some(());
+            }
+            if re!(r"^(?:#?[DG])*#[DG](?:#?[DG])*$").is_match(shape) {
+                // "two feed pipes and one outlet" must agree with the devices.
+                let mut count = None;
+                for item in &found.items {
+                    match (item.kind, count.take()) {
+                        ('#', None) => count = Some(item.n()),
+                        (_, Some(n)) => {
+                            (n == i128::try_from(item.list().len()).ok()).then_some(())?
+                        }
+                        _ => {}
+                    }
+                }
+                return Some(());
+            }
+            if let Some(c) = re!(r"^(?:O([DG]*)P?([10])|([DG]*)P?([10])O)$").captures(shape) {
+                // "At all other times it is shut" speaks of the interval just given.
+                let (who, state) = self.recent.take()?;
+                let named: Vec<usize> = all(&c, 1).into_iter().chain(all(&c, 3)).collect();
+                (named.is_empty() || named == who).then_some(())?;
+                return self.fallback(&who, state, on(&c, 2).or(on(&c, 4))?);
+            }
+            // An opening sentence may simply introduce the devices.
+            // "At 07:00 the pool is empty; the left tap is opened ...": a
+            // sentence of states right after a single time shares that time.
+            let states = re!(r"^(?:[DGP]+[10])+$|^(?:[10][DG]+)+$").is_match(shape);
+            let dangling = found
+                .rest(line)
+                .any(|w| matches!(w, "at" | "from" | "until"));
+            if let (true, false, Some(at)) = (states, dangling, lone) {
+                let items: Vec<&Item> = found.items.iter().collect();
+                return self.states(&items, at);
+            }
+            let devices_only = shape.bytes().all(|b| b"DGFE#P".contains(&b));
+            if index == 0 && shape.contains(['D', 'G']) && devices_only {
+                return Some(());
+            }
+            let idle = shape.bytes().all(|b| b"10EF".contains(&b));
+            return (idle && (index == 0 || line.has_any(ASSUMED))).then_some(());
+        }
+        if let Some(c) = re!(r"^([DG]+)([10])<[>&](?:P?([10])O|OP?([10]))?$")
+            .captures(shape)
+            .or_else(|| re!(r"^<[>&]([DG]+)([10])(?:P?([10])O|OP?([10]))?$").captures(shape))
+        {
+            let lead = shape.find('<')?;
+            let (from, to) = (time(lead)?, time(lead + 1)?);
+            let (who, state) = (all(&c, 1), on(&c, 2)?);
+            (from < to).then_some(())?;
+            match on(&c, 3).or(on(&c, 4)) {
+                Some(other) => self.fallback(&who, state, other)?,
+                None => self.recent = Some((who.clone(), state)),
+            }
+            for i in who {
+                self.sets.push((from, i, state));
+                self.sets.push((to, i, !state));
+            }
+            return Some(());
+        }
+        if times == 1 && shape.contains('@') {
+            // One time speaks for the whole sentence only from its start or
+            // its end, or right after "the tank is empty".
+            let place = shape.find('@')?;
+            let edge = place == 0
+                || place + 1 == shape.len()
+                || shape.get(..place) == Some("E")
+                || shape.ends_with('F');
+            edge.then_some(())?;
+            let at = time(place)?;
+            let rest: Vec<&Item> = found.items.iter().filter(|m| m.kind != '@').collect();
+            let kinds: String = rest.iter().map(|m| m.kind).collect();
+            // "... and stays on until the tank is full" may close the sentence.
+            let kept = re!(r"^(.*[DG]1)P?1uP?F$").captures(&kinds);
+            let body = kept
+                .as_ref()
+                .and_then(|c| c.get(1))
+                .map_or(kinds.len(), |m| m.end());
+            self.states(rest.get(..body)?, at)?;
+            if kept.is_some() {
+                let last = rest
+                    .get(..body)?
+                    .iter()
+                    .rev()
+                    .find(|m| "DG".contains(m.kind))?;
+                self.kept.extend(last.list());
+            }
+            return Some(());
+        }
+        if let Some(c) = re!(r"^(?:[DGP]*[10]@)+(?:P?([10])O|OP?([10]))?$").captures(shape) {
+            let (mut who, mut state): (Vec<usize>, Option<bool>) = (Vec::new(), None);
+            let (mut fresh, mut first) = (true, None);
+            for item in &found.items {
+                match item.kind {
+                    'D' | 'G' => {
+                        if !fresh {
+                            who.clear();
+                        }
+                        who.extend(item.list());
+                        fresh = true;
+                    }
+                    '1' | '0' => state = Some(item.kind == '1'),
+                    '@' => {
+                        let (at, state) = (item.n()?, state.take()?);
+                        if who.is_empty() {
+                            return None;
+                        }
+                        first = first.or(Some(state));
+                        self.sets.extend(who.iter().map(|i| (at, *i, state)));
+                        fresh = false;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(other) = on(&c, 1).or(on(&c, 2)) {
+                // The stated interval is the stretch between the two times.
+                (shape.matches('@').count() == 2).then_some(())?;
+                self.fallback(&who, first?, other)?;
+            }
+            return Some(());
+        }
+        if re!(r"^(?:@(?:[DG]+[10])+)+$").is_match(shape) {
+            let mut group: Vec<&Item> = Vec::new();
+            let mut at = None;
+            for item in &found.items {
+                if item.kind == '@' {
+                    if let Some(at) = at {
+                        self.states(&group, at)?;
+                    }
+                    group.clear();
+                    at = item.n();
+                } else {
+                    group.push(item);
+                }
+            }
+            return self.states(&group, at?);
+        }
+        None
     }
 }
 
 /// When a vessel fed and drained by switched devices is full.
-pub(super) fn cistern(lines: &[String]) -> Option<String> {
-    let mut tank = Tank::default();
-    let mut rest = Vec::new();
-    for s in lines {
-        if re!(r"\b(?:(?:would|could|can|will|to) (?:fill|empty|drain)|fills|empties|drains) ")
-            .is_match(s)
-        {
-            flows(s, &mut tank)?;
-        } else {
-            rest.push(s.as_str());
-        }
-    }
-    let noun = tank.noun.clone()?;
-    let n = tank.devices.len();
-    if !(1..=8).contains(&n) {
+pub(super) fn cistern(problem: &Problem) -> Option<String> {
+    let lines = &problem.lines;
+    let full = lines.iter().any(|l| l.has("full"));
+    if problem.form != Form::Clock || !full || !lines.iter().any(|l| l.spans() > 0) {
         return None;
     }
+    let devices = devices(lines, vessel(lines)?)?;
+    let n = devices.names.len();
+    let mut rates = vec![None; n];
     let mut job = Filling {
-        tank,
-        start: None,
-        sets: Vec::new(),
         otherwise: vec![None; n],
+        ..Filling::default()
     };
-    let mut kept: Vec<usize> = Vec::new();
-    let (mut asked, mut layout) = (false, false);
-    for s in rest {
-        if let Some(found) = form(s) {
-            if found != Form::Clock || layout {
-                return None;
-            }
-            layout = true;
-        } else if re!(
-            r"^(?:all )?(?:the )?(?:flow )?rates are (?:constant|steady)(?: and (?:simply )?(?:add or subtract|add|add up|are additive|combine))?$"
-        )
-        .is_match(s)
-        {
-        } else if let Some(c) = re!(
-            r"^(?:at what time|what time|when) (?:is|will|does) (?:it|the ([a-z]+)) (?:be |become |first |completely )*(?:full|fill up)$"
-        )
-        .captures(s)
-        {
-            if asked || c.get(1).is_some_and(|m| m.as_str() != noun) {
-                return None;
-            }
-            asked = true;
-        } else if let Some(c) = re!(
-            r"^(.+?) (?:stay|stays|remain|remains|are left|is left) (?:on|open|running) until (?:it|the ([a-z]+)) is full$"
-        )
-        .captures(s)
-        {
-            if c.get(2).is_some_and(|m| m.as_str() != noun) {
-                return None;
-            }
-            kept.extend(pick(&job.tank.devices, c.get(1)?.as_str())?);
-        } else if let Some(c) = re!(
-            r"^(.+?) (?:is|are) (open|on|running|shut|closed|off) from (\d{1,2}:\d\d) (?:until|to|till) (\d{1,2}:\d\d)(?:,? and (?:is |are )?(open|on|running|shut|closed|off) at all other times)?$"
-        )
-        .captures(s)
-        {
-            let state = running(c.get(2)?.as_str())?;
-            let (from, to) = (clock(c.get(3)?.as_str())?, clock(c.get(4)?.as_str())?);
-            if from >= to {
-                return None;
-            }
-            for i in pick(&job.tank.devices, c.get(1)?.as_str())? {
-                if let Some(other) = c.get(5) {
-                    let slot = job.otherwise.get_mut(i)?;
-                    if running(other.as_str())? == state || slot.is_some() {
-                        return None;
-                    }
-                    *slot = Some(!state);
-                }
-                job.sets.push((from, i, state));
-                job.sets.push((to, i, !state));
-            }
-        } else if let Some(c) = re!(
-            r"^(.+?) (?:is|are) (opened|turned on|switched on|started|shut|closed|turned off|switched off|stopped) at (\d{1,2}:\d\d),? and (?:is |are )?(?:then )?(opened|turned on|switched on|started|shut|closed|turned off|switched off|stopped)(?: again)? at (\d{1,2}:\d\d)$"
-        )
-        .captures(s)
-        {
-            // "The drain is opened at 09:00 and shut again at 10:00."
-            let who = pick(&job.tank.devices, c.get(1)?.as_str())?;
-            for (word, time) in [(2, 3), (4, 5)] {
-                let state = running(c.get(word)?.as_str())?;
-                let at = clock(c.get(time)?.as_str())?;
-                job.sets.extend(who.iter().map(|i| (at, *i, state)));
-            }
-        } else if let Some(c) = re!(r"^at (\d{1,2}:\d\d),? (.+)$").captures(s) {
-            let at = clock(c.get(1)?.as_str())?;
-            for piece in re!(r", and |, ").split(c.get(2)?.as_str()) {
-                if job.state(piece, at).is_none() {
-                    for part in piece.split(" and ") {
-                        job.state(part, at)?;
-                    }
-                }
-            }
-        } else {
-            let c = re!(r"^(.+) at (\d{1,2}:\d\d)$").captures(s)?;
-            job.state(c.get(1)?.as_str(), clock(c.get(2)?.as_str())?)?;
+    for (index, line) in lines.iter().enumerate() {
+        match (line.spans() > 0, line.clocks() > 0) {
+            (true, false) => flows(line, &devices, &mut rates)?,
+            (false, _) => job.line(lines, line, index, &devices)?,
+            (true, true) => return None,
         }
     }
+    let rates: Vec<Q> = rates.into_iter().collect::<Option<_>>()?;
     let start = job.start?;
-    if !asked || !layout {
+    if !job.asked {
         return None;
     }
     let mut initial = Vec::new();
@@ -353,15 +460,14 @@ pub(super) fn cistern(lines: &[String]) -> Option<String> {
         let state = first
             .or(otherwise)
             .or(earliest.filter(|on| *on).map(|_| false))?;
-        if kept.contains(&i) && later.iter().any(|e| !e.2) {
+        if job.kept.contains(&i) && later.iter().any(|e| !e.2) {
             return None;
         }
         initial.push(state);
         events.extend(later);
     }
-    let rates: Vec<Q> = job.tank.devices.iter().map(|d| d.1).collect();
     let (done, on) = finish(start, &rates, &initial, &events)?;
-    if kept.iter().any(|i| on.get(*i) != Some(&true)) {
+    if job.kept.iter().any(|i| on.get(*i) != Some(&true)) {
         return None;
     }
     hhmm(done.whole()?)

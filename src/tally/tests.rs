@@ -286,3 +286,222 @@ fn arrangements_defer_when_unclear() {
         "Eight different pots stand in a single row on a ledge: three ferns, three palms and two orchids. In how many different orders can the eight pots be arranged so that a fern is at each end and the three ferns stand together?",
     ]);
 }
+
+// Other people's wording: third-person stories, new values, other sentence
+// shapes. The expected values come from a separate script that lists every
+// case.
+#[test]
+fn counts_ranges_in_other_words() {
+    check(&[
+        ("Among the whole numbers from 150 through 2400, how many can be divided by 9 or 14 yet have no 3 among their digits?", "291"),
+        ("Count the integers n with 500 <= n <= 3500 that are odd, contain the digit 6 and are not multiples of 3. Answer with the number only.", "190"),
+        ("Of the three-digit whole numbers, how many are even and have digits that add up to 13?", "35"),
+        ("Of the numbers 1 through 800, how many are divisible by 4 or 10 or 25, yet not divisible by 8?", "156"),
+    ]);
+}
+
+#[test]
+fn looser_range_reading_still_defers() {
+    defer(&[
+        // An extra rule in a sentence of its own.
+        "Among the whole numbers from 150 through 2400, how many can be divided by 9 or 14 yet have no 3 among their digits? Leave out the perfect squares.",
+        // A rule word that is not known.
+        "Count the integers n with 500 <= n <= 3500 that are odd, resemble the digit 6 and are not multiples of 3.",
+        // A number nothing is done with.
+        "Of the three-digit whole numbers, how many are even and have digits that add up to 13 in base 7?",
+        // A question about what would be.
+        "Of the three-digit whole numbers, how many would be even if 1 were added and have digits that add up to 13?",
+        // A list that does not say whether one or all must divide.
+        "Of the numbers 1 through 800, how many are divisible by 4, 10, 25, yet not divisible by 8?",
+    ]);
+}
+
+#[test]
+fn finds_counts_from_remainders_in_other_words() {
+    check(&[
+        ("A grocer's stockroom holds more than 400 but fewer than 900 jars. Shelved in rows of 13, 6 jars are left over; in rows of 8, 3 are left over; in rows of 5, 1 is left over. How many jars are in the stockroom?", "851"),
+        ("Nadia's album has more than 1100 but fewer than 1900 stamps. Sorting them into piles of 9 leaves 5, into piles of 11 leaves 8 and into piles of 16 leaves 3. How many stamps does Nadia have? Reply with the number only.", "1427"),
+        ("The number of seats in a hall is at least 300 and at most 800. Dividing it by 7 gives remainder 4, dividing it by 12 gives remainder 5, and dividing it by 10 gives remainder 9. What is the number of seats?", "389"),
+        ("A school has between 900 and 1900 pupils. When the pupils line up in rows of 12 there are 7 left over, in rows of 13 there are 3 left over, and in rows of 7 there is 1 left over. How many pupils attend the school?", "1303"),
+    ]);
+}
+
+#[test]
+fn looser_remainder_reading_still_defers() {
+    defer(&[
+        // Something happens after the count is described.
+        "A grocer's stockroom holds more than 400 but fewer than 900 jars. Shelved in rows of 13, 6 jars are left over; in rows of 8, 3 are left over; in rows of 5, 1 is left over. A clerk drops a jar. How many jars are in the stockroom?",
+        // A rule word that is not known.
+        "A grocer's stockroom holds more than 400 but fewer than 900 jars. Shelved in rows of 13, 6 jars are short; in rows of 8, 3 are short; in rows of 5, 1 is short. How many jars are in the stockroom?",
+        // A number nothing is done with.
+        "A grocer's stockroom with 4 aisles holds more than 400 but fewer than 900 jars. Shelved in rows of 13, 6 jars are left over; in rows of 8, 3 are left over; in rows of 5, 1 is left over. How many jars are in the stockroom?",
+        // A question about what would be.
+        "Nadia's album has more than 1100 but fewer than 1900 stamps. Sorting them into piles of 9 leaves 5, into piles of 11 leaves 8 and into piles of 16 leaves 3. How many stamps would Nadia have after giving away a pile?",
+        // The question is about the groups, not the things.
+        "A school has between 900 and 1900 pupils. When the pupils line up in rows of 12 there are 7 left over, in rows of 13 there are 3 left over, and in rows of 7 there is 1 left over. How many rows are there?",
+        // A quotient is not a remainder.
+        "The number of seats in a hall is at least 300 and at most 800. Dividing it by 7 gives quotient 4, dividing it by 12 gives quotient 5, and dividing it by 10 gives quotient 9. What is the number of seats?",
+    ]);
+}
+
+#[test]
+fn reduces_powers_in_other_words() {
+    check(&[
+        ("Work out the remainder that 8^123 + 5^77 + 12^40 leaves on division by 19.", "15"),
+        ("What remainder results when 9^150 * 4^33 + 2 is divided by 31? Answer with the number only.", "4"),
+        ("Let M = 6^71 + 13^52. Determine the remainder when M is divided by 37.", "1"),
+        ("Determine 3^1000 + 5^1001 + 7^1002 modulo 19.", "4"),
+    ]);
+}
+
+#[test]
+fn looser_power_reading_still_defers() {
+    defer(&[
+        // One more step after the remainder.
+        "Work out the remainder that 8^123 + 5^77 + 12^40 leaves on division by 19, then double it.",
+        // A quotient is not a remainder.
+        "Work out the quotient that 8^123 + 5^77 + 12^40 leaves on division by 19.",
+        // A number nothing is done with.
+        "What remainder results when 9^150 * 4^33 + 2 is divided by 31 in base 5?",
+        // A question about what would be.
+        "Let M = 6^71 + 13^52. What would the remainder be if M were halved and then divided by 37?",
+        // A minus sign with nothing before it.
+        "Find the remainder when - 3^4 is divided by 11.",
+    ]);
+}
+
+#[test]
+fn finds_codes_in_other_words() {
+    check(&[
+        ("Olga's suitcase lock takes a three-digit code. No digit is repeated and the digits add up to 23. The middle digit is 2 less than the first digit, and the last digit is odd. Which code opens the lock?", "869"),
+        ("The four digits of Ravi's alarm code are all different and sum to 19. The second digit is three times the first, and the fourth digit is 1 more than the third. What is the alarm code? Give only the four digits.", "1378"),
+        ("A porter remembers a five-digit door code in which every digit is different. Its digits add up to 28. Its first digit is 8 and its last digit is half its first digit. Its second digit is 3 less than its third digit, and its fourth digit is 1. What is the door code?", "86914"),
+        ("Marta set a four-digit PIN for her phone. All of its digits are different, and together they add up to 19. The first digit is three times the last digit. The third digit is 1 more than the second digit. What is Marta's PIN? Reply with the four digits only.", "3781"),
+    ]);
+}
+
+#[test]
+fn looser_code_reading_still_defers() {
+    defer(&[
+        // An extra rule in a sentence of its own.
+        "Olga's suitcase lock takes a three-digit code. No digit is repeated and the digits add up to 23. The middle digit is 2 less than the first digit, and the last digit is odd. The code is lucky. Which code opens the lock?",
+        // A rule word that is not known.
+        "Olga's suitcase lock takes a three-digit code. No digit is repeated and the digits add up to 23. The middle digit is roughly 2 less than the first digit, and the last digit is odd. Which code opens the lock?",
+        // A number nothing is done with.
+        "Olga's suitcase lock, bought for 30 euros, takes a three-digit code. No digit is repeated and the digits add up to 23. The middle digit is 2 less than the first digit, and the last digit is odd. Which code opens the lock?",
+        // A question about what would be.
+        "The four digits of Ravi's alarm code are all different and sum to 19. The second digit is three times the first, and the fourth digit is 1 more than the third. What would the alarm code be if its digits were reversed?",
+        // The question is about something else.
+        "Marta set a four-digit PIN for her phone. All of its digits are different, and together they add up to 19. The first digit is three times the last digit. The third digit is 1 more than the second digit. What colour is Marta's phone?",
+    ]);
+}
+
+#[test]
+fn fills_in_letters_in_other_words() {
+    check(&[
+        ("Yusuf wrote down the six-digit number 7C52D8, where C and D each hide one digit. The number is divisible by 99. What number did Yusuf write?", "785268"),
+        ("In the five-digit number 83K46, K stands for a single digit. The number is a multiple of 9. What is the number? Reply with the five digits only.", "83646"),
+        ("The seven-digit number 4G1958H is divisible by 88, where G and H are digits. What is G + H?", "12"),
+        ("Digits P and Q make the six-digit number 7P41Q8 divisible by 99. What is the six-digit number?", "794178"),
+    ]);
+}
+
+#[test]
+fn looser_letter_reading_still_defers() {
+    defer(&[
+        // An extra rule in a sentence of its own.
+        "Yusuf wrote down the six-digit number 7C52D8, where C and D each hide one digit. The number is divisible by 99. It is a happy number. What number did Yusuf write?",
+        // A rule word that is not known.
+        "Yusuf wrote down the six-digit number 7C52D8, where C and D each hide one digit. The number is nearly divisible by 99. What number did Yusuf write?",
+        // A number nothing is done with.
+        "Yusuf wrote down the six-digit number 7C52D8 on page 3, where C and D each hide one digit. The number is divisible by 99. What number did Yusuf write?",
+        // A question about what would be.
+        "Yusuf wrote down the six-digit number 7C52D8, where C and D each hide one digit. The number is divisible by 99. What number would Yusuf have written if C were 0?",
+        // Something happens after the number is described.
+        "Yusuf wrote down the six-digit number 7C52D8, where C and D each hide one digit. The number is divisible by 99. Yusuf then erased it. What number did Yusuf write?",
+    ]);
+}
+
+#[test]
+fn chance_of_a_draw_in_other_words() {
+    check(&[
+        ("A crate holds 5 green, 4 yellow and 3 orange peppers. Lena takes four peppers out at random, without putting any back. What is the probability that all three colours appear among the four peppers? Give a fraction in lowest terms.", "6/11"),
+        ("From a drawer with 7 black gloves and 5 brown gloves, three gloves are picked at random without replacement. What is the chance that at least two of them are brown? Reply as a reduced fraction a/b.", "4/11"),
+        ("Omar has a bag with 3 white, 3 red and 4 blue counters. He draws two counters at random with replacement. What is the probability that the two counters are the same colour? Answer as a fraction in lowest terms.", "17/50"),
+        ("A tray has 6 plain, 3 iced and 2 glazed buns. Three buns are taken at random without replacement. Given that no glazed bun is taken, what is the probability that exactly one iced bun is taken? Write a reduced fraction a/b.", "15/28"),
+    ]);
+}
+
+#[test]
+fn looser_draw_reading_still_defers() {
+    defer(&[
+        // Something happens between the draw and the question.
+        "A crate holds 5 green, 4 yellow and 3 orange peppers. Lena takes four peppers out at random, without putting any back. Lena then swaps one pepper. What is the probability that all three colours appear among the four peppers? Give a fraction in lowest terms.",
+        // A rule word that is not known.
+        "A crate holds 5 green, 4 yellow and 3 orange peppers. Lena takes four peppers out at random, without putting any back. What is the probability that all three colours fail to appear among the four peppers? Give a fraction in lowest terms.",
+        // A number nothing is done with.
+        "A crate holds 5 green, 4 yellow and 3 orange peppers and 2 onions. Lena takes four peppers out at random, without putting any back. What is the probability that all three colours appear among the four peppers? Give a fraction in lowest terms.",
+        // A question about what would be.
+        "A crate holds 5 green, 4 yellow and 3 orange peppers. Lena takes four peppers out at random, without putting any back. If one green pepper were removed first, what is the probability that all three colours appear among the four peppers? Give a fraction in lowest terms.",
+        // A kind without a count.
+        "A crate holds 5 green, 4 yellow and orange peppers. Lena takes four peppers out at random, without putting any back. What is the probability that all three colours appear among the four peppers? Give a fraction in lowest terms.",
+        // A kind without a count, at the end of the list.
+        "From a drawer with 7 black gloves, 5 brown gloves and a grey glove, three gloves are picked at random without replacement. What is the chance that at least two of them are brown? Reply as a reduced fraction a/b.",
+    ]);
+}
+
+#[test]
+fn chance_with_dice_in_other_words() {
+    check(&[
+        ("Priya rolls two fair six-sided dice, and the product of the two numbers is even. What is the probability that their sum is 7? Give a reduced fraction a/b.", "2/9"),
+        ("Four fair dice are thrown. Given that all four show different numbers, what is the probability that at least one of them shows a 6? Answer with a fraction in lowest terms.", "2/3"),
+        ("A fair eight-sided die is rolled twice and the two results add up to at least 12. What is the probability that the first roll is an 8? Reply as a reduced fraction a/b.", "1/3"),
+        ("Three fair six-sided dice are rolled and the largest number shown is 4. Find the probability that the sum of the three numbers is 9, as a reduced fraction a/b.", "9/37"),
+    ]);
+}
+
+#[test]
+fn looser_dice_reading_still_defers() {
+    defer(&[
+        // Something happens between the roll and the question.
+        "Priya rolls two fair six-sided dice, and the product of the two numbers is even. She rolls the lower die again. What is the probability that their sum is 7? Give a reduced fraction a/b.",
+        // The dice are not called fair.
+        "Priya rolls two weighted six-sided dice, and the product of the two numbers is even. What is the probability that their sum is 7? Give a reduced fraction a/b.",
+        // A number nothing is done with.
+        "Priya, aged 9, rolls two fair six-sided dice, and the product of the two numbers is even. What is the probability that their sum is 7? Give a reduced fraction a/b.",
+        // A question about what would be.
+        "Four fair dice are thrown. Given that all four show different numbers, what would the probability be that at least one of them shows a 6 if a fifth die were added? Answer with a fraction in lowest terms.",
+        // A rule word that is not known.
+        "A fair eight-sided die is rolled twice and the two results differ by at least 12. What is the probability that the first roll is an 8? Reply as a reduced fraction a/b.",
+    ]);
+}
+
+#[test]
+fn arrangements_in_other_words() {
+    check(&[
+        ("Seven different dishes are set out in a line on a counter: three cups, two bowls and two plates. In how many ways can they be ordered if the two bowls must be next to each other and no two cups are adjacent?", "288"),
+        ("A florist places 2 roses, 3 tulips and 1 lily, all different, in a single row. How many arrangements are there in which the lily is at the left end and the three tulips are all together? Reply with the number only.", "36"),
+        ("Six distinct tiles hang in a row. Two are squares, two are circles and two are stars. The two squares must not be adjacent, and the two stars must be adjacent. How many orders are possible?", "144"),
+        ("A gallery hangs eight different prints in a single row. Three are etchings, three are woodcuts and two are posters. How many arrangements are possible if the three etchings must hang side by side and the two posters cannot hang side by side? Reply with the number only.", "2880"),
+    ]);
+}
+
+#[test]
+fn looser_row_reading_still_defers() {
+    defer(&[
+        // An extra rule in a sentence of its own.
+        "Seven different dishes are set out in a line on a counter: three cups, two bowls and two plates. In how many ways can they be ordered if the two bowls must be next to each other and no two cups are adjacent? The largest cup goes first.",
+        // A rule word that is not known.
+        "Seven different dishes are set out in a line on a counter: three cups, two bowls and two plates. In how many ways can they be ordered if the two bowls must be opposite each other and no two cups are adjacent?",
+        // A number nothing is done with.
+        "Seven different dishes are set out in a line on a counter with 2 drawers: three cups, two bowls and two plates. In how many ways can they be ordered if the two bowls must be next to each other and no two cups are adjacent?",
+        // A question about what would be.
+        "Seven different dishes are set out in a line on a counter: three cups, two bowls and two plates. In how many ways could they be ordered if one cup were removed and the two bowls must be next to each other?",
+        // Being allowed to is not having to.
+        "Six distinct tiles hang in a row. Two are squares, two are circles and two are stars. The two squares must not be adjacent, and the two stars may be adjacent. How many orders are possible?",
+        // A kind without a count.
+        "A florist places 2 roses, 3 tulips and a lily, all different, in a single row. How many arrangements are there in which the lily is at the left end and the three tulips are all together?",
+        // The things are not called different.
+        "Seven dishes are set out in a line on a counter: three cups, two bowls and two plates. In how many ways can they be ordered if the two bowls must be next to each other and no two cups are adjacent?",
+    ]);
+}

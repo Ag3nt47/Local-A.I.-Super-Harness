@@ -25,6 +25,8 @@ mod filter;
 mod join;
 #[path = "sheets/late.rs"]
 mod late;
+#[path = "sheets/lex.rs"]
+mod lex;
 #[path = "sheets/mean.rs"]
 mod mean;
 #[path = "sheets/prorate.rs"]
@@ -65,3 +67,6 @@ pub(super) fn solve(task: &str) -> Option<String> {
 #[cfg(test)]
 #[path = "sheets/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "sheets/tests2.rs"]
+mod tests2;

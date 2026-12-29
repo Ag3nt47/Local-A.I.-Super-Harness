@@ -1,4 +1,4 @@
-//! Shared reading: sentences, tables and reply forms.
+//! Shared reading: sentences and tables.
 
 use super::exact::dec;
 
@@ -118,25 +118,25 @@ pub(super) fn same_word(a: &str, b: &str) -> bool {
                 .strip_suffix('y')
                 .is_some_and(|stem| many.strip_suffix("ies") == Some(stem))
     };
-    !a.is_empty() && !b.is_empty() && (a == b || plural(&a, &b) || plural(&b, &a))
+    // "rated 4.5 or above" speaks of the column "rating".
+    let verb = |noun: &str, done: &str| {
+        noun.strip_suffix("ing")
+            .is_some_and(|stem| stem.len() >= 3 && done.strip_suffix("ed") == Some(stem))
+    };
+    !a.is_empty()
+        && !b.is_empty()
+        && (a == b || plural(&a, &b) || plural(&b, &a) || verb(&a, &b) || verb(&b, &a))
 }
 
 pub(super) struct Table<'a> {
+    /// The line above the header, in lower case; empty when there is none.
+    pub title: String,
     /// Lower case, underscores read as spaces.
     pub head: Vec<String>,
     pub rows: Vec<Vec<&'a str>>,
 }
 
 impl<'a> Table<'a> {
-    /// The one column whose header is this word.
-    pub(super) fn col(&self, word: &str) -> Option<usize> {
-        let word = word.replace('_', " ");
-        let mut hits = (0..self.head.len())
-            .filter(|&i| self.head.get(i).is_some_and(|h| same_word(h, word.trim())));
-        let first = hits.next()?;
-        hits.next().is_none().then_some(first)
-    }
-
     pub(super) fn cells(&self, col: usize) -> impl Iterator<Item = &'a str> + '_ {
         self.rows
             .iter()
@@ -170,9 +170,9 @@ pub(super) fn flag(cell: &str) -> Option<bool> {
 pub(super) fn table<'a>(block: &[&'a str]) -> Option<Table<'a>> {
     let delimited = |l: &str| l.contains(['|', ',', '\t']);
     // A short undelimited first line is the table's title.
-    let lines = match block {
-        [first, rest @ ..] if rest.len() >= 2 && !delimited(first) => rest,
-        _ => block,
+    let (title, lines) = match block {
+        [first, rest @ ..] if rest.len() >= 2 && !delimited(first) => (*first, rest),
+        _ => ("", block),
     };
     let (first, rest) = lines.split_first()?;
     let sep = ['|', '\t', ','].into_iter().find(|&c| first.contains(c))?;
@@ -211,120 +211,8 @@ pub(super) fn table<'a>(block: &[&'a str]) -> Option<Table<'a>> {
     if rows.is_empty() || rows.len() > 200 || rows.iter().any(|r| r.len() != head.len()) {
         return None;
     }
-    Some(Table { head, rows })
-}
-
-/// Words that state a rule or a condition. A scene-setting sentence has none.
-const RULE_WORDS: &str =
-    "if unless except excluding only not never no without instead suppose but however half \
-    double twice triple discount discounted free cap capped minimum maximum least most than \
-    ignore exclude skip round rounded per plus minus times before after above below over \
-    under between first last top bottom when whenever also then or must should cannot always \
-    extra bonus waived exempt treat assume";
-
-/// Word beginnings that do the same in any of their forms.
-const RULE_STEMS: &str =
-    "doubl halv tripl exclud ignor skip waiv discount exempt penal surcharg bonus refund \
-    deduct cancel count";
-
-pub(super) fn tokens(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '\'' || c == '-'))
-        .filter(|w| !w.is_empty())
-}
-
-/// True for free text that sets no rule: no figures, no rule words and none of the
-/// words the data itself uses.
-pub(super) fn idle(text: &str, taken: &[&str]) -> bool {
-    !text
-        .bytes()
-        .any(|b| b.is_ascii_digit() || matches!(b, b'$' | b'%' | b':' | b'='))
-        && tokens(text).all(|w| {
-            let lower = w.to_ascii_lowercase();
-            !RULE_WORDS.split(' ').any(|rule| rule == lower)
-                && !RULE_STEMS.split(' ').any(|stem| lower.starts_with(stem))
-                && !taken.iter().any(|t| same_word(t, &lower))
-        })
-}
-
-/// An opening sentence that only sets the scene.
-pub(super) fn intro(sentence: &Sentence, taken: &[&str]) -> bool {
-    !sentence.ask && sentence.rule.is_none() && idle(&sentence.text, taken)
-}
-
-/// The words a table uses for its flags and repeated labels; a scene-setter may not
-/// lean on them, because those are what a rule would select on.
-pub(super) fn taken<'a>(tables: &[&'a Table<'a>]) -> Vec<&'a str> {
-    let mut out = Vec::new();
-    for t in tables {
-        for (c, name) in t.head.iter().enumerate() {
-            let repeats = t
-                .cells(c)
-                .enumerate()
-                .any(|(i, a)| t.cells(c).skip(i + 1).any(|b| a.eq_ignore_ascii_case(b)));
-            if t.is_flag(c) {
-                out.push(name.as_str());
-            } else if repeats && !t.is_number(c) {
-                out.extend(t.cells(c).flat_map(tokens).filter(|w| w.len() > 1));
-            }
-        }
-    }
-    out
-}
-
-/// Strips the request that opens a reply-form sentence, and a closing "and nothing else".
-pub(super) fn reply(text: &str) -> Option<&str> {
-    let found = re!(
-        r"(?i-u)^(?:please )?(?:(?:reply|answer|respond|return|give|output|provide|report|state|write)(?: me)?(?: back)?(?: with| as)?(?: only| just)?(?: with| as)?|your (?:reply|answer|response|output) (?:should|must) be(?: only| just)?)\s+"
-    )
-    .find(text)?;
-    let rest = text.get(found.end()..)?;
-    let close = re!(r"(?i-u),? (?:and|with) nothing else$")
-        .find(rest)
-        .map_or(rest.len(), |m| m.start());
-    rest.get(..close)
-}
-
-/// A money reply: the amount alone, two decimals, no currency sign. Any describing
-/// words must come from the question itself, so they cannot ask for something new.
-pub(super) fn money_form(rest: &str, context: &str) -> bool {
-    let Some(c) = re!(
-        r"(?i-u)^(?:only |just )?(?:the |a )?((?:[a-z]+ ){0,3}?)(?:amount|total|charge|sum|figure|number|bill|fees?|value)(?: only)?,?(?: with| to| as| in)?(?: exactly)? (?:two|2) decimals?(?: places?)?(?:,| and|, and)(?: with)? (?:no|without(?: a| any| the)?) (?:currency|dollar|pound|euro) ?(?:sign|symbol)s?$"
-    )
-    .captures(rest) else {
-        return false;
-    };
-    const PLAIN: [&str; 7] = [
-        "total", "overall", "combined", "grand", "final", "full", "whole",
-    ];
-    let known: Vec<&str> = tokens(context).collect();
-    tokens(c.get(1).map_or("", |m| m.as_str())).all(|w| {
-        PLAIN.contains(&w.to_ascii_lowercase().as_str()) || known.iter().any(|k| same_word(k, w))
-    })
-}
-
-/// What the question is about: its opening sentence and anything it asks.
-pub(super) fn context(doc: &Doc) -> String {
-    let opening = doc.prose.first().map(|s| s.text.as_str());
-    let asked = doc
-        .prose
-        .iter()
-        .skip(1)
-        .filter(|s| s.ask)
-        .map(|s| s.text.as_str());
-    opening
-        .into_iter()
-        .chain(asked)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Splits "a, b and c" into its items.
-pub(super) fn list(text: &str) -> Vec<&str> {
-    re!(r"(?i-u)\s*(?:,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+)\s*")
-        .split(text)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect()
+    let title = title.trim_end_matches(':').to_ascii_lowercase();
+    Some(Table { title, head, rows })
 }
 
 /// Stores a rule once; a second statement of the same rule defers.

@@ -2,14 +2,13 @@
 //! listing every equally likely outcome.
 use super::clauses::test;
 use super::cond::{prime, Cmp, Test};
-use super::text::{cap, fraction, number, ordinal, small, Reply};
-use super::Question;
+use super::text::{cap, number, ordinal, small};
 
 /// More outcomes than this would take too long to list.
-const OUTCOMES: u64 = 300_000;
+pub(super) const OUTCOMES: u64 = 300_000;
 
 /// What can be asked about one roll of all the dice.
-enum Event {
+pub(super) enum Event {
     Sum(Test),
     Product(Test),
     /// How many dice show one of the faces in the mask.
@@ -28,7 +27,7 @@ enum Event {
 }
 
 impl Event {
-    fn holds(&self, roll: &[u64]) -> Option<bool> {
+    pub(super) fn holds(&self, roll: &[u64]) -> Option<bool> {
         let shown = |mask: u32, face: u64| mask.checked_shr(face as u32).unwrap_or(0) & 1 == 1;
         let same = |face: &u64| roll.iter().filter(|f| *f == face).count();
         Some(match self {
@@ -121,7 +120,7 @@ fn faces(words: &str, sides: u64) -> Option<u32> {
 
 macro_rules! face {
     () => {
-        r"((?:an? )?[a-z0-9-]+(?: or (?:an? )?[a-z0-9-]+)?|an? [a-z]+ number|(?:a (?:number|value|score) )?(?:[a-z]+ than|at least|at most) [a-z0-9-]+)"
+        r"(?:the (?:number|value|face|score) )?((?:an? )?[a-z0-9-]+(?: or (?:an? )?[a-z0-9-]+)?|an? [a-z]+ number|(?:a (?:number|value|score) )?(?:[a-z]+ than|at least|at most) [a-z0-9-]+)"
     };
 }
 
@@ -131,8 +130,13 @@ macro_rules! shown {
         concat!(
             r"(?:the (?:(",
             num!(),
-            r") )?(?:numbers|values|scores|faces|dice|results|rolls)",
-            r"(?: shown| rolled| showing| thrown| obtained)?|they)"
+            r") )?(?:top |upper |uppermost |upturned )?",
+            r"(?:numbers|values|scores|faces|dice|results|rolls|outcomes)",
+            r"(?: (?:on|of|from) the dice)?",
+            r"(?: shown| rolled| showing| thrown| obtained| facing up| on top",
+            r"| (?:that|which) (?:come|comes|came|show|shows|turn|turns) up| (?:that|which) (?:appear|show)",
+            r"| (?:she|he|you|they|we|i) (?:gets?|rolls?|sees?|obtains?|throws?|got|rolled|threw))?",
+            r"|they)"
         )
     };
 }
@@ -150,7 +154,8 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
     if let Some(found) = re!(
         r"^(?:the (sum|total|product)(?: of ",
         shown!(),
-        r")?|the (sum|total|product) (?:shown|rolled|score)|their (sum|total|product)) ",
+        r")?|the (sum|total|product) (?:shown|rolled|score|showing)",
+        r"|(?:their|the combined|the overall) (sum|total|product)) ",
         r"(?:is|equals|comes to) ",
         test!(),
         "$"
@@ -171,16 +176,22 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
     if let Some(found) = re!(
         "^",
         shown!(),
-        r" (?:add up to|sum to|total|add to|have (?:a )?(?:sum|total) of) (",
-        num!(),
-        ")$"
+        r" (?:add up to|sum to|total|add to|have (?:a )?(?:sum|total) of|(multiply to",
+        r"|have (?:a )?product of)) ",
+        test!(),
+        "$"
     )
     .captures(text)
     {
         if !whole(cap(&found, 1)) {
             return None;
         }
-        return Some(Event::Sum(Test::Is(Cmp::Eq, number(cap(&found, 2))?)));
+        let check = test(cap(&found, 3))?;
+        return Some(if found.get(2).is_some() {
+            Event::Product(check)
+        } else {
+            Event::Sum(check)
+        });
     }
     if let Some(found) = re!(
         r"^(?:(at least|exactly|at most|only|precisely) (",
@@ -189,7 +200,10 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
         num!(),
         r"))?)(?: of the (?:(",
         num!(),
-        r") )?dice| of them| dice| die)? (?:shows?|is|are|lands? on|comes? up) ",
+        r") )?(?:dice|rolls|throws|scores|numbers|results|values|faces)",
+        r"| of the (?:two|three|four|five|six)| of them| dice| die",
+        r"| rolls?| throws?)? ",
+        r"(?:shows?|is|are|lands? on|comes? up|turns? up) ",
         face!(),
         "$"
     )
@@ -212,12 +226,58 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
         };
         return (count <= dice).then_some(Event::Count(mask, cmp, count));
     }
+    // "A 4 appears on at least one die", "a 4 is rolled at least once".
+    if let Some(found) = re!(
+        "^(?:the (?:number|value|face|score) |an? )(",
+        num!(),
+        r") (?:appears?|shows?(?: up)?|turns? up|comes? up|is rolled|is showing|is shown",
+        r"|is thrown|occurs?|is seen)(?: on (at least|exactly|at most) (",
+        num!(),
+        r")(?: of the(?: ",
+        num!(),
+        r")?)? (?:dice|die)| (at least once|exactly once|at least twice|exactly twice))?$"
+    )
+    .captures(text)
+    {
+        let mask = faces(cap(&found, 1), sides)?;
+        let (cmp, count) = match (cap(&found, 2), cap(&found, 4)) {
+            ("", "" | "at least once") => (Cmp::Ge, 1),
+            ("", "exactly once") => (Cmp::Eq, 1),
+            ("", "at least twice") => (Cmp::Ge, 2),
+            ("", _) => (Cmp::Eq, 2),
+            (word, _) => (amount(word), small(cap(&found, 3))?),
+        };
+        return (count <= dice).then_some(Event::Count(mask, cmp, count));
+    }
+    // "At least one 4 is rolled", "no 4 appears", "there are exactly two 4s".
+    if let Some(found) = re!(
+        r"^(?:there (?:is|are) )?(?:(at least|exactly|at most) (",
+        num!(),
+        r")|(no))(?: (?:number|face|value))? (",
+        num!(),
+        r")(?:'?s)?(?: (?:is|are) (?:rolled|shown|showing|thrown|seen)| appears?",
+        r"| shows?(?: up)?| comes? up| turns? up)?",
+        r"(?: (?:among|on|in) (?:them|the dice|the numbers(?: shown| rolled)?))?$"
+    )
+    .captures(text)
+    {
+        let mask = faces(cap(&found, 4), sides)?;
+        let (cmp, count) = if found.get(3).is_some() {
+            (Cmp::Eq, 0)
+        } else {
+            (amount(cap(&found, 1)), small(cap(&found, 2))?)
+        };
+        // A bare "at least one 4" with no verb is too thin to trust.
+        let stated = text.starts_with("there ") || text.split(' ').count() > 4;
+        return (stated && count <= dice).then_some(Event::Count(mask, cmp, count));
+    }
     if let Some(found) = re!(
         r"^(?:(?:all|both)(?: (",
         num!(),
-        r"))?(?: of the)? (?:dice|numbers|values|scores|faces)(?: shown| rolled)?|",
+        r"))?(?: of the| of them)?(?: (?:dice|numbers|values|scores|faces|results|rolls))?",
+        r"(?: shown| rolled)?|",
         shown!(),
-        r") (?:are|show) (?:all )?(?:(different|distinct)|the same|equal|identical)",
+        r") (?:are|show|have|give) (?:all )?(?:(different|distinct)|the same|equal|identical)",
         r"(?: numbers?| values?)?$",
         r"|^no two(?: of the)? (?:dice|numbers) (?:show |are )(?:the same|equal)(?: number)?$"
     )
@@ -246,8 +306,9 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
         return Some(Event::Most(amount(cap(&found, 1)), count));
     }
     if let Some(found) = re!(
-        r"^the (first|second|third|fourth|fifth|sixth|last) (?:die|roll|throw|number)",
-        r"(?: rolled| shown| thrown)? (?:shows|is|lands on|comes up) ",
+        r"^the (first|second|third|fourth|fifth|sixth|last) ",
+        r"(?:die|roll|throw|number|result|toss|value|score|outcome)",
+        r"(?: rolled| shown| thrown)? (?:shows|is|lands on|comes up|gives) ",
         face!(),
         "$"
     )
@@ -263,9 +324,11 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
         };
     }
     if let Some(found) = re!(
-        r"^the (first|second|third|fourth|fifth|sixth) (?:die|roll|throw|number) (?:shows|is) ",
+        r"^the (first|second|third|fourth|fifth|sixth) ",
+        r"(?:die|roll|throw|number|result|toss|value|score|outcome) (?:shows|is) ",
         r"(?:a )?(greater|larger|higher|bigger|smaller|lower|less)(?: number)? than ",
-        r"the (first|second|third|fourth|fifth|sixth)(?: die| roll| throw| number| one)?$"
+        r"the (first|second|third|fourth|fifth|sixth)",
+        r"(?: die| roll| throw| number| one| result| toss| value| score| outcome)?$"
     )
     .captures(text)
     {
@@ -280,7 +343,9 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
     }
     let found = re!(
         r"^the (?:(largest|highest|greatest|biggest|maximum)|smallest|lowest|least|minimum) ",
-        r"(?:number|value|score|roll)(?: shown| rolled)? (?:is|equals) ",
+        r"(?:(?:number|value|score|roll|result|face)(?: shown| rolled| showing)?",
+        r"|of the (?:numbers|values|scores|rolls|results|faces)(?: shown| rolled)?) ",
+        r"(?:is|equals) ",
         test!(),
         "$"
     )
@@ -291,8 +356,40 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
     ))
 }
 
-fn event(text: &str, dice: usize, sides: u64) -> Option<Event> {
-    if let Some(one) = single(text, dice, sides) {
+/// Fold other tenses and other words for "exactly" and "shows" into the
+/// wording the event patterns know.
+fn tidy(text: &str) -> String {
+    let swaps: [(&regex::Regex, &str); 11] = [
+        (re!(r"\bone or more\b"), "at least one"),
+        (re!(r"\b(?:precisely|just)\b"), "exactly"),
+        (re!(r"\bwas\b"), "is"),
+        (re!(r"\bwere\b"), "are"),
+        (re!(r"\b(?:showed|displayed|displays)\b"), "shows"),
+        (re!(r"\bdisplay\b"), "show"),
+        (re!(r"\b(?:came|turned) up\b"), "comes up"),
+        (re!(r"\blanded on\b"), "lands on"),
+        (
+            re!(
+                r"^(?:it is (?:known|given|found|seen|observed|noted) that|(?:you|we) (?:are told|know|learn|see|observe|find) that",
+                r"|(?:you|we) are told|it turns out that|are told that|is told that) "
+            ),
+            "",
+        ),
+        (re!(r"\bdistinct\b"), "different"),
+        (re!(r"\bfaces showing\b"), "faces"),
+    ];
+    let mut text = text.trim().trim_end_matches(',').to_string();
+    for (pattern, with) in swaps {
+        if pattern.is_match(&text) {
+            text = pattern.replace_all(&text, with).into_owned();
+        }
+    }
+    text
+}
+
+pub(super) fn event(text: &str, dice: usize, sides: u64) -> Option<Event> {
+    let text = tidy(text);
+    if let Some(one) = single(&text, dice, sides) {
         return Some(one);
     }
     let parts: Option<Vec<Event>> = text
@@ -300,79 +397,4 @@ fn event(text: &str, dice: usize, sides: u64) -> Option<Event> {
         .map(|part| single(part.trim_end_matches(','), dice, sides))
         .collect();
     parts.filter(|parts| parts.len() <= 6).map(Event::All)
-}
-
-pub(super) fn solve(question: &Question) -> Option<String> {
-    let [setup, ask] = question.low.as_slice() else {
-        return None;
-    };
-    if !(setup.contains("dice") || setup.contains(" die ")) {
-        return None;
-    }
-    if question.reply != Some(Reply::Fraction) {
-        return None;
-    }
-    let found = re!(
-        r"^(?:(",
-        num!(),
-        r") ((?:fair |standard |ordinary |unbiased |regular |normal )+)(?:(",
-        num!(),
-        r")-sided )?dice are (?:rolled|thrown|tossed)",
-        r"(?: once| together| at once| simultaneously| at the same time)?(?:,? and (.+))?",
-        r"|(?:a|one) (?:single )?((?:fair |standard |ordinary |unbiased |regular |normal )+)(?:(",
-        num!(),
-        r")-sided )?(?:die|dice) is (?:rolled|thrown|tossed) (twice|(",
-        num!(),
-        ") times))$"
-    )
-    .captures(setup)?;
-    let (dice, sides) = if found.get(1).is_some() {
-        (small(cap(&found, 1))?, cap(&found, 3))
-    } else if cap(&found, 7) == "twice" {
-        (2, cap(&found, 6))
-    } else {
-        (small(cap(&found, 8))?, cap(&found, 6))
-    };
-    // "... are rolled and the numbers shown total 10" states what is known.
-    let known = found.get(4).map(|m| m.as_str());
-    let sides = if sides.is_empty() { 6 } else { number(sides)? };
-    let outcomes = sides.checked_pow(u32::try_from(dice).ok()?)?;
-    if !(1..=8).contains(&dice) || !(2..=20).contains(&sides) || outcomes > OUTCOMES {
-        return None;
-    }
-    let found = re!(
-        r"^(?:given that (.+?), )?(?:what is|what's|find|calculate|determine|work out) ",
-        r"the (?:probability|chance) that (.+?)(?:,? given that (.+))?$"
-    )
-    .captures(ask)?;
-    let wanted = event(cap(&found, 2), dice, sides)?;
-    let given = match (known, found.get(1), found.get(3)) {
-        (None, None, None) => None,
-        (Some(text), None, None) => Some(event(text, dice, sides)?),
-        (None, Some(text), None) | (None, None, Some(text)) => {
-            Some(event(text.as_str(), dice, sides)?)
-        }
-        _ => return None,
-    };
-    let (mut hits, mut base) = (0u128, 0u128);
-    let mut roll = vec![1u64; dice];
-    for _ in 0..outcomes {
-        let counted = match &given {
-            Some(given) => given.holds(&roll)?,
-            None => true,
-        };
-        if counted {
-            base += 1;
-            hits += u128::from(wanted.holds(&roll)?);
-        }
-        // Step to the next outcome like an odometer.
-        for face in roll.iter_mut().rev() {
-            if *face < sides {
-                *face += 1;
-                break;
-            }
-            *face = 1;
-        }
-    }
-    fraction(hits, base)
 }

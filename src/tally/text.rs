@@ -154,30 +154,276 @@ pub(super) enum Reply {
     Fraction,
 }
 
-/// Read a sentence that only says how to reply.
-pub(super) fn reply(sentence: &str) -> Option<Reply> {
-    let found = re!(
-        r"^(?:please )?(?:(?:reply|answer|respond|give|write|type|return|provide|state|report|enter",
-        r"|output|express|use|show)(?: me| it| your answer| the answer| the probability",
-        r"| the result| your reply)? )?(?:(?:with|in|as|using|just|only|simply) )*",
-        r"(?:(?:the|a|an|one|your) )?(?:(?:single|final|whole|plain|bare) )*",
-        r"(?:(number|integer|count|numeral|digits?)|(",
-        num!(),
-        r") digits",
-        r"|((?:fully |completely )?(?:(?:reduced|simplified|common|simple|proper|irreducible) )?",
-        r"fraction(?: (?:reduced |written |expressed )?(?:in|to) (?:its )?",
-        r"(?:lowest|simplest|reduced) (?:terms|form))?",
-        r"(?:(?:,? (?:in|of) the form(?: of)?| as| like| written as)? a/b)?|a/b))",
-        r"(?: only| alone)?(?:,? (?:and |with )?nothing else)?$"
-    )
-    .captures(sentence)?;
-    if found.get(1).is_some() {
-        Some(Reply::Number)
-    } else if let Some(count) = found.get(2) {
-        Some(Reply::Digits(number(count.as_str())?))
-    } else {
-        Some(Reply::Fraction)
+/// Replace typographic punctuation by plain ASCII. Any other character
+/// outside ASCII is not something a tool here reads.
+pub(super) fn fold(task: &str) -> Option<String> {
+    let mut out = String::with_capacity(task.len());
+    let mut marks = task.chars().peekable();
+    while let Some(mark) = marks.next() {
+        match mark {
+            '\u{2018}' | '\u{2019}' => out.push('\''),
+            '\u{201c}' | '\u{201d}' => out.push('"'),
+            '\u{2212}' => out.push('-'),
+            '\u{d7}' => out.push('*'),
+            '\u{2264}' => out.push_str("<="),
+            '\u{2265}' => out.push_str(">="),
+            '\u{a0}' | '\u{2009}' | '\u{202f}' => out.push(' '),
+            // A dash set off by spaces is punctuation; otherwise a hyphen.
+            '\u{2013}' | '\u{2014}' => {
+                let open = out.ends_with(' ') || mark == '\u{2014}';
+                if open && marks.peek().is_none_or(|next| !next.is_ascii_digit()) {
+                    let kept = out.trim_end().len();
+                    out.truncate(kept);
+                    out.push(',');
+                    if marks.peek().is_some_and(|next| !next.is_whitespace()) {
+                        out.push(' ');
+                    }
+                } else {
+                    out.push('-');
+                }
+            }
+            plain if plain.is_ascii() => out.push(plain),
+            _ => return None,
+        }
     }
+    Some(out)
+}
+
+/// Read a sentence that only says how to reply. The words may come in any
+/// order, but every one of them has to be about the form of the answer.
+pub(super) fn reply(sentence: &str) -> Option<Reply> {
+    #[rustfmt::skip]
+    const VERBS: &[&str] = &[
+        "reply", "answer", "respond", "give", "write", "type", "return", "provide", "state",
+        "report", "enter", "output", "express", "present", "submit", "supply", "send",
+    ];
+    #[rustfmt::skip]
+    const FILLERS: &[&str] = &[
+        "please", "with", "in", "as", "using", "by", "just", "only", "simply", "solely", "purely",
+        "the", "a", "an", "your", "my", "me", "it", "its", "this", "that", "single", "final",
+        "whole", "plain", "bare", "exact", "should", "be", "must", "is", "to", "written",
+        "expressed", "given", "form", "of", "like", "itself", "alone", "result", "value",
+        "probability", "chance", "for", "and",
+    ];
+    const NUMERIC: &[&str] = &[
+        "number",
+        "integer",
+        "numeral",
+        "numerals",
+        "count",
+        "figure",
+        "digits",
+        "digit",
+        "numeric",
+        "numerical",
+        "numerically",
+    ];
+    #[rustfmt::skip]
+    const FRACTIONAL: &[&str] = &[
+        "fraction", "a/b", "p/q", "m/n", "reduced", "simplified", "common", "simple", "proper",
+        "irreducible", "lowest", "simplest", "terms", "fully", "completely",
+    ];
+    const CODES: &[&str] = &[
+        "code",
+        "pin",
+        "combination",
+        "string",
+        "sequence",
+        "password",
+        "passcode",
+    ];
+    // What may follow "no" or "without": things the reply must leave out.
+    #[rustfmt::skip]
+    const LEFT_OUT: &[&str] = &[
+        "any", "else", "other", "extra", "additional", "further", "text", "words", "word",
+        "explanation", "explanations", "working", "workings", "units", "unit", "commentary",
+        "comments", "punctuation", "spaces", "reasoning", "steps", "symbols", "or", "and",
+    ];
+    let words: Vec<&str> = sentence
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | ':' | ';' | '"'))
+        .flat_map(|word| match word.split_once('-') {
+            Some((count, "digit")) => [count, "digit"],
+            _ => [word, ""],
+        })
+        .filter(|word| !word.is_empty())
+        .collect();
+    let (mut numeric, mut fractional, mut digits, mut told) = (false, false, None, false);
+    let mut at = 0;
+    while let Some(&word) = words.get(at) {
+        let next = words.get(at + 1).copied().unwrap_or("");
+        at += 1;
+        if matches!(word, "no" | "without" | "nothing") {
+            // The rest only lists what to leave out.
+            if !words.iter().skip(at).all(|word| LEFT_OUT.contains(word)) {
+                return None;
+            }
+            told = true;
+            break;
+        }
+        if VERBS.contains(&word) || matches!(word, "only" | "just" | "alone" | "should" | "must") {
+            told = true;
+        }
+        if word == "answer" || VERBS.contains(&word) || FILLERS.contains(&word) {
+            continue;
+        }
+        if matches!(next, "digit" | "digits") && number(word).is_some() {
+            digits = number(word);
+        } else if NUMERIC.contains(&word) {
+            // "The number of ..." would be a count of something else.
+            if next == "of" {
+                return None;
+            }
+            numeric = true;
+        } else if FRACTIONAL.contains(&word) {
+            fractional = true;
+        } else if !(CODES.contains(&word) && digits.is_some()) {
+            return None;
+        }
+    }
+    if !told && words.len() > 3 {
+        return None;
+    }
+    if fractional {
+        (digits.is_none()).then_some(Reply::Fraction)
+    } else if let Some(count) = digits {
+        Some(Reply::Digits(count))
+    } else {
+        numeric.then_some(Reply::Number)
+    }
+}
+
+/// Words that state a number, a rule, a negation, a condition or a second
+/// request. One of them left unread means part of the question was not
+/// understood.
+pub(super) fn loaded(word: &str) -> bool {
+    #[rustfmt::skip]
+    const LOADED: &[&str] = &[
+        "about", "above", "add", "added", "adding", "additional", "additionally", "adds",
+        "adjacent", "after", "afterwards", "again", "alike", "all", "allowed", "almost", "alone",
+        "already", "also", "alternate", "alternately", "alternating", "although", "another",
+        "anti", "any", "anymore", "apart", "apiece", "approximately", "around", "arrive",
+        "arrived", "arrives", "ascending", "assume", "assuming", "ate", "average", "avoid",
+        "avoids", "back", "backward", "backwards", "barely", "before", "begin", "beginning",
+        "begins", "below", "beside", "between", "beyond", "biased", "bigger", "biggest", "block",
+        "both", "bottom", "bought", "bracelet", "breaks", "broke", "broken", "but", "buys", "can",
+        "cannot", "carousel", "center", "centre", "chance", "change", "changed", "changes",
+        "circle", "circular", "column", "condition", "conditions", "consecutive", "constraint",
+        "contiguous", "copies", "copy", "could", "couple", "crooked", "cube", "cubed", "cycle",
+        "cyclic", "decimal", "decreasing", "descending", "despite", "died", "dies", "differ",
+        "difference", "different", "differing", "differs", "digit", "digits", "discard",
+        "discarded", "discards", "disregard", "disregarding", "distinct", "distinguishable",
+        "divided", "divisible", "divisor", "divisors", "double", "doubled", "dozen", "drop",
+        "dropped", "drops", "duplicate", "duplicates", "each", "eaten", "eats", "either", "empty",
+        "end", "ending", "ends", "equal", "equals", "escaped", "escapes", "even", "every",
+        "exactly", "exceed", "exceeding", "exceeds", "except", "exclude", "excludes", "excluding",
+        "expectation", "expected", "explain", "explanation", "extra", "factor", "factors", "fail",
+        "fails", "false", "few", "fewer", "fewest", "finish", "finishes", "first", "forbidden",
+        "front", "furthermore", "gain", "gained", "gains", "gave", "given", "gives", "greater",
+        "greatest", "grid", "half", "halved", "halves", "hardly", "higher", "highest", "how",
+        "however", "hundred", "hypothetically", "identical", "if", "ignore", "ignored", "ignoring",
+        "imagine", "incorrect", "increasing", "indistinguishable", "initially", "inside",
+        "instead", "interchangeable", "just", "justify", "lack", "lacking", "lacks", "larger",
+        "largest", "last", "later", "leading", "least", "left", "leftover", "less", "likely",
+        "lines", "loaded", "longer", "loop", "lose", "loses", "lost", "lower", "lowest", "many",
+        "match", "matches", "matching", "maximum", "may", "maybe", "mean", "meanwhile", "median",
+        "middle", "might", "million", "minimum", "minus", "mirror", "miss", "misses", "missing",
+        "mistaken", "more", "moreover", "most", "much", "multiple", "multiples", "multiplied",
+        "must", "nearest", "nearly", "necklace", "need", "needed", "needs", "negative", "neighbor",
+        "neighbors", "neighbour", "neighbours", "neither", "never", "new", "next", "no", "nobody",
+        "non", "nonadjacent", "none", "nonzero", "nor", "not", "nothing", "now", "odd", "odds",
+        "often", "once", "only", "opposite", "or", "order", "originally", "other", "others",
+        "otherwise", "outside", "over", "pair", "pairs", "palindrome", "palindromic", "per",
+        "percent", "percentage", "perhaps", "plus", "possibly", "precisely", "pretend", "prevent",
+        "previous", "prime", "probability", "probably", "product", "prove", "provided", "pseudo",
+        "quarter", "quotient", "quotients", "racks", "random", "randomly", "rarely", "rather",
+        "reflection", "reflections", "refuse", "refuses", "regardless", "remainder", "remaining",
+        "remove", "removed", "removes", "repeat", "repeated", "repeating", "repeats", "repetition",
+        "repetitions", "replace", "replaced", "replacement", "replacing", "required", "requires",
+        "rest", "restore", "restored", "restores", "restriction", "return", "returned",
+        "returning", "returns", "reversal", "reverse", "reversed", "rigged", "right", "ring",
+        "rotation", "rotations", "roughly", "round", "rounded", "rows", "rule", "rules", "same",
+        "scarcely", "second", "seldom", "sells", "semi", "separate", "separated", "several",
+        "shelves", "short", "should", "show", "shy", "single", "smaller", "smallest", "sold",
+        "some", "sometimes", "square", "squared", "start", "starting", "starts", "steals", "still",
+        "stolen", "stop", "stops", "such", "sum", "suppose", "supposing", "swap", "swapped",
+        "symmetric", "symmetry", "than", "then", "third", "thirds", "though", "thousand", "thrice",
+        "times", "together", "top", "total", "touching", "trailing", "treble", "trick", "triple",
+        "tripled", "twice", "twin", "un", "unbroken", "under", "unequal", "unfair", "unique",
+        "unless", "unlike", "unordered", "until", "upside", "usually", "vanish", "vanished",
+        "vertical", "weighted", "were", "what", "wheel", "when", "whenever", "which", "who",
+        "whole", "whose", "why", "within", "without", "would", "wrong", "yet",
+    ];
+    word.bytes().any(|c| !c.is_ascii_lowercase() && c != b'\'')
+        || word.ends_with("n't")
+        || number(word).is_some()
+        || ordinal(word).is_some()
+        || plural(word).is_some()
+        || LOADED.contains(&word)
+}
+
+/// The words of a stretch of text, without punctuation. The mark left by
+/// `cut` is not a word.
+pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| {
+        c.is_whitespace() || matches!(c, ',' | ';' | ':' | '(' | ')' | '"' | '~' | '.' | '?' | '!')
+    })
+    .flat_map(|word| {
+        // A hyphen joins two words; one at an edge is a minus sign or a
+        // dash and stays, so that it is never lost from view.
+        let joins = !(word.starts_with('-') || word.ends_with('-'));
+        word.split(move |c| c == '-' && joins)
+    })
+    .map(|word| word.trim_matches('\''))
+    .filter(|word| !word.is_empty())
+}
+
+/// Whether what is left of a stretch of text is harmless: no loaded word
+/// other than the ones the caller expects there.
+pub(super) fn idle(text: &str, allowed: &[&str]) -> bool {
+    words(text).all(|word| allowed.contains(&word) || !loaded(word))
+}
+
+/// Whether the words before a list only lead up to it. A comma or "and"
+/// right before it means the list began earlier, with an entry that was
+/// not read, unless the words there are a plain lead-in such as "of these,".
+pub(super) fn opens(before: &str) -> bool {
+    #[rustfmt::skip]
+    const LEADS: &[&str] = &[
+        "of", "these", "them", "those", "which", "in", "total", "all", "altogether", "namely",
+        "here", "there", "are", "is",
+    ];
+    let before = before.trim_end();
+    if before.ends_with(" and") || before.ends_with(" or") {
+        return false;
+    }
+    match before.strip_suffix(',') {
+        Some(lead) => {
+            let said: Vec<&str> = words(lead).collect();
+            let last = said.iter().rev().take(3);
+            !said.is_empty() && last.clone().all(|word| LEADS.contains(word))
+        }
+        None => true,
+    }
+}
+
+/// Take the first match out of the text and hand it to `read`. A mark is
+/// left behind so that later patterns cannot join the two sides. Nothing is
+/// taken when the pattern is absent or `read` turns the match down.
+pub(super) fn cut<T>(
+    text: &mut String,
+    pattern: &regex::Regex,
+    read: impl FnOnce(&regex::Captures) -> Option<T>,
+) -> Option<T> {
+    let found = pattern.captures(text)?;
+    let range = found.get(0)?.range();
+    let value = read(&found)?;
+    text.replace_range(range, " ~ ");
+    Some(value)
+}
+
+/// The text of a named group, or nothing when it took no part.
+pub(super) fn named<'a>(found: &regex::Captures<'a>, group: &str) -> &'a str {
+    found.name(group).map_or("", |m| m.as_str())
 }
 
 fn gcd(a: u128, b: u128) -> u128 {

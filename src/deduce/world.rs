@@ -35,6 +35,16 @@ pub(super) enum Clue {
         hi: i32,
         span: Span,
     },
+    /// `ka` times the number of `a` plus `kb` times the number of `b`
+    /// lies in the range. Numbers are positions counted from one.
+    Sum {
+        a: Who,
+        b: Who,
+        ka: i32,
+        kb: i32,
+        lo: i32,
+        hi: i32,
+    },
     Not(Box<Clue>),
     All(Vec<Clue>),
     Any(Vec<Clue>),
@@ -85,7 +95,7 @@ impl Clue {
             Clue::Has(who, cat, _) => of(who).max(*cat),
             Clue::Same(a, b) => of(a).max(of(b)),
             Clue::At(who, _) => of(who),
-            Clue::Gap { a, b, .. } => of(a).max(of(b)),
+            Clue::Gap { a, b, .. } | Clue::Sum { a, b, .. } => of(a).max(of(b)),
             Clue::Not(inner) => inner.level(),
             Clue::All(list) | Clue::Any(list) => list.iter().map(Clue::level).max().unwrap_or(0),
         }
@@ -98,7 +108,7 @@ impl Clue {
         };
         match self {
             Clue::Has(w, cat, value) => who(w) && *cat < cats && *value < n,
-            Clue::Same(a, b) | Clue::Gap { a, b, .. } => who(a) && who(b),
+            Clue::Same(a, b) | Clue::Gap { a, b, .. } | Clue::Sum { a, b, .. } => who(a) && who(b),
             Clue::At(w, _) => who(w),
             Clue::Not(inner) => inner.sound(n, cats),
             Clue::All(list) | Clue::Any(list) => list.iter().all(|c| c.sound(n, cats)),
@@ -178,6 +188,18 @@ impl World {
                     Span::RoundApart => round.min(n - round),
                 };
                 Some((*lo..=*hi).contains(&gap))
+            }
+            Clue::Sum {
+                a,
+                b,
+                ka,
+                kb,
+                lo,
+                hi,
+            } => {
+                let (a, b) = (self.place(*a)? + 1, self.place(*b)? + 1);
+                let sum = i64::from(*ka) * i64::from(a) + i64::from(*kb) * i64::from(b);
+                Some((i64::from(*lo)..=i64::from(*hi)).contains(&sum))
             }
             Clue::Not(inner) => self.check(inner).map(|held| !held),
             Clue::All(list) => self.fold(list, false),

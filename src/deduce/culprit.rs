@@ -2,80 +2,175 @@
 //! are true: every suspect is tried against every way the statements
 //! could be true or false.
 
-use super::text::{self, group, Sentence};
-use super::truth::{joined, spoken, Claim};
+use super::claim::{joined, speaker, Claim};
+use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use std::sync::LazyLock;
 
-pub(super) fn solve(sentences: &[Sentence]) -> Option<String> {
-    let (first, rest) = sentences.split_first()?;
-    let caps = re!(
-        r"^(?:Exactly one|Only one|One) of (?:(?:the )?(\w+) ([a-z]+)",
-        aside!(),
-        "|",
-        names!(),
-        ") ([a-z].+)$"
-    )
-    .captures(first.text)?;
-    let people = text::names(caps.get(3).or(caps.get(4))?.as_str())?;
-    let noun = group(&caps, 2);
-    let n = people.len();
-    if caps
-        .get(1)
-        .is_some_and(|m| text::count(m.as_str()) != Some(n))
-    {
+// The opening, and the sentence that says how many statements are true.
+const COUNTS: Table = &[
+    ("statement|statements|claim|claims|remarks", "stmt"),
+    (
+        "true|correct|truthful|telling the truth|tells the truth|told the truth|tell the truth|honest",
+        "T",
+    ),
+    (
+        "false|untrue|lying|lies|lied|a lie|incorrect|wrong|lie",
+        "F",
+    ),
+    ("other|others|rest|remaining|remainder", "other"),
+    ("all but", "allbut"),
+    // Said of the one who did it: nothing more than "one of them".
+    (
+        "nobody else was involved|no one else was involved|nobody else took part|no one else took part|acted alone|acting alone|worked alone|working alone",
+        "",
+    ),
+    ("all", "all"),
+    ("only|just", "="),
+    ("someone|somebody|one person|a single person", "1"),
+    ("these|those|them|of|is|are|was|were|it|among|been|has|have|had", ""),
+];
+
+// What a suspect says about who did it.
+const WORDS: Table = &[
+    ("i|me|myself", "me"),
+    ("innocent|blameless", "inn"),
+    ("telling the truth|tells the truth|told the truth|truthful|honest", "T"),
+    ("lying|lies|lied|a liar", "F"),
+    ("true|correct", "T"),
+    ("false|untrue|wrong|incorrect", "F"),
+    ("statement|claim", "stmt"),
+    ("one of|either of", "either"),
+    ("or else", "or"),
+    (
+        "it|was|is|am|did|do|does|done|one|culprit|guilty|responsible|to blame|that|both|person|guilty party|guilty one|else",
+        "",
+    ),
+];
+
+// Words that change other puzzles but only tell the story here.
+const STORY: &str = "stmt ?missing ?removed ?empty ?moved ?changed ?before ?after ?later ?then \
+    ?afterwards ?next ?again ?back ?during ?when ?while ?until ?previous ?second ?third ?half \
+    ?also ?too ?every ?all ?any ?always ?best ?worst ?highest ?lowest ?yet ?far ?current ?share ?shared ?shares ?sharing ?together";
+
+static OPENING: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[COUNTS, text::BASE]));
+static CLAIMS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[WORDS, text::BASE]));
+static REPLIES: LazyLock<Lexicon> =
+    LazyLock::new(|| Lexicon::new(&[&[("culprit|guilty|person", "")], text::REPLY, text::BASE]));
+
+pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
+    let doc = Doc::new(sentences, &OPENING)?;
+    let n = doc.people.len();
+    if !(2..=8).contains(&n) {
         return None;
     }
-    let deed = group(&caps, 5);
-
-    // Statements and the sentence saying how many of them are true.
+    let reader = |lexicon| Reader {
+        people: &doc.people,
+        values: &[],
+        extra: &[],
+        lexicon,
+    };
     let mut talk: Vec<(usize, String)> = Vec::new();
-    let mut tally: Option<String> = None;
-    let mut used = 0;
-    for sentence in rest.iter().take_while(|s| !s.ask) {
-        if let Some((speaker, said)) = spoken(sentence) {
-            let me = people.iter().position(|p| p == speaker)?;
-            talk.push((me, text::canon(said, &people, &[])));
-        } else if tally.is_none() {
-            tally = Some(sentence.text.to_ascii_lowercase());
-        } else {
-            break;
+    let mut tally = None;
+    let mut deed: Vec<String> = Vec::new();
+    let mut nouns: Vec<String> = Vec::new();
+    let mut counters: Vec<String> = Vec::new();
+    let (mut single, mut listed) = (false, false);
+    let mut lead = text::Lead::default();
+    for line in &doc.body {
+        if let Some(quote) = &line.quote {
+            // The deed's own words ("ate", "biscuit") carry nothing in a claim.
+            let told: Vec<(String, String)> = nouns
+                .iter()
+                .flat_map(|noun| text::forms(noun))
+                .map(|form| (form, String::new()))
+                .collect();
+            let claims = Reader {
+                people: &doc.people,
+                values: &[],
+                extra: &told,
+                lexicon: &CLAIMS,
+            };
+            let said = claims.read(quote);
+            talk.push((speaker(line, &doc.people)?, said));
+            continue;
         }
-        used += 1;
+        let said = reader(&OPENING).read(&line.words);
+        if !lead.admits(&said, &[]) {
+            return None;
+        }
+        if let Some(counted) = counted(&said) {
+            if tally.replace(counted).is_some() {
+                return None;
+            }
+            counters.extend(text::unknown(&said).map(str::to_string));
+            continue;
+        }
+        // The opening: one of the listed people did something. It comes
+        // before anybody speaks.
+        let one = re!(r"(?:^| )(?:= )?1\b");
+        let rest = one.replace_all(&said, "");
+        // "The boss's cake" is one thing of the story.
+        let rest = re!(r"(\?[a-z-]+) 's").replace_all(&rest, "$1");
+        // "One of them did it" is the only use the opening has for a
+        // "one"; "moved up one place" is something else. "Each made one
+        // statement" is not what says one of them did it either.
+        let lower: Vec<String> = line.words.iter().map(|w| w.to_ascii_lowercase()).collect();
+        let ones = lower.iter().filter(|w| ["one", "1"].contains(&w.as_str()));
+        let of_them = lower.windows(2).filter(
+            |pair| matches!(pair, [one, of] if ["one", "1"].contains(&one.as_str()) && of == "of"),
+        );
+        // "One of them, and only one": the second repeats the first.
+        let word = |at: usize| lower.get(at).map_or("", String::as_str);
+        let again = (1..lower.len()).filter(|at| {
+            ["only", "just", "exactly"].contains(&word(at - 1))
+                && ["one", "1"].contains(&word(*at))
+                && word(at + 1) != "of"
+        });
+        let (ones, of_them) = (ones.count(), of_them.count());
+        let again = again.count().min(of_them);
+        if ones > of_them + again && !said.contains("stmt") {
+            return None;
+        }
+        // Once it is known who they are and that one of them did it,
+        // the only thing left to say is who spoke.
+        let told = single && listed && !said.contains("stmt");
+        if !talk.is_empty() || told {
+            return None;
+        }
+        // Words of the story that matter in other puzzles but not here.
+        let story: Vec<&str> = STORY.split(' ').collect();
+        listed |= text::scene(&rest, n, &story)?;
+        single |= of_them > 0 && !said.contains("stmt");
+        deed.extend(line.words.iter().map(|w| w.to_ascii_lowercase()));
+        nouns.extend(text::unknown(&rest).map(str::to_string));
     }
     let total = talk.len();
-    if !(2..=8).contains(&total) {
+    let tally = tally?;
+    // What the count is of must be the people of the opening, by any
+    // word used for them there.
+    let speakers = ["suspect", "suspects", "speaker", "speakers"];
+    let counts_them = counters
+        .iter()
+        .all(|word| text::member(word, &nouns) || speakers.contains(&word.as_str()));
+    if !(2..=8).contains(&total) || !single || !listed || !counts_them {
         return None;
     }
-    let caps = re!(
-        r"^(exactly|only) (\w+) (?:of (?:these |the |those )?(?:(\w+) )?)?([a-z]+) (?:is|are) ",
-        "(true|telling the truth|false|lying)",
-        r"(?:[,;]? (?:and )?the (?:other|rest)(?: (\w+))? (?:is|are) (true|telling the truth|false|lying))?$"
-    )
-    .captures(tally.as_deref()?)?;
-    let truth = |word: &str| matches!(word, "true" | "telling the truth");
-    let k = text::count(group(&caps, 2))?;
-    let stated = caps.get(3).map(|m| text::count(m.as_str()));
-    let others = caps.get(6).map(|m| text::count(m.as_str()));
     // Counting speakers instead of statements needs one statement each.
-    let per_person = !matches!(
-        group(&caps, 4),
-        "statements" | "statement" | "claims" | "claim"
-    );
-    if per_person && !text::member(group(&caps, 4), noun) {
-        return None;
-    }
     let once = (0..n).all(|p| talk.iter().filter(|(me, _)| *me == p).count() == 1);
-    let rest_fits = caps
-        .get(7)
-        .is_none_or(|m| truth(m.as_str()) != truth(group(&caps, 5)));
-    if k > total
-        || stated.is_some_and(|s| s != Some(total))
-        || others.is_some_and(|o| o != Some(total - k))
-        || (per_person && !once)
-        || !rest_fits
-    {
+    let fits = tally.k <= total
+        && tally.total.is_none_or(|t| t == total)
+        && tally
+            .others
+            .is_none_or(|o| Some(o) == total.checked_sub(tally.k))
+        && (tally.statements || once);
+    if !fits {
         return None;
     }
-    let wanted = if truth(group(&caps, 5)) { k } else { total - k };
+    let wanted = if tally.truth {
+        tally.k
+    } else {
+        total - tally.k
+    };
 
     let index = |who: usize| {
         let mut own = talk.iter().enumerate().filter(|(_, (me, _))| *me == who);
@@ -103,25 +198,80 @@ pub(super) fn solve(sentences: &[Sentence]) -> Option<String> {
     };
     let who = guilty(false).filter(|who| guilty(true) == Some(*who))?;
 
-    let [question, reply] = rest.get(used..)? else {
-        return None;
+    // The question asks who did the deed, in the opening's own words or
+    // in stock ones such as "Who did it?".
+    let question = doc.question.as_ref()?;
+    let stock = reader(&CLAIMS).read(question) == "who";
+    let (asker, asked) = question.split_first()?;
+    let same =
+        |a: &str, b: &str| a.strip_suffix('s').unwrap_or(a) == b.strip_suffix('s').unwrap_or(b);
+    let told = |word: &String| {
+        let word = word.to_ascii_lowercase();
+        let small = [
+            "a", "an", "the", "of", "them", "it", "was", "is", "that", "did", "has", "had",
+        ];
+        small.contains(&word.as_str()) || deed.iter().any(|t| same(t, &word))
     };
-    let asked = question.text.strip_prefix("Who ")?;
-    let stock = [
-        "did it",
-        "was it",
-        "is the culprit",
-        "is responsible",
-        "is guilty",
-    ]
-    .contains(&asked);
-    let whole = |tail: &str| tail.is_empty() || tail.starts_with(' ');
-    let same_deed = asked.contains(' ') && deed.strip_prefix(asked).is_some_and(whole);
-    if !(stock || same_deed) || !question.ask || !text::name_only(&reply.text.to_ascii_lowercase())
+    let same_deed = asked.len() >= 2 && asked.iter().all(told);
+    let asks = ["Who", "Which"].contains(&asker.as_str()) && (stock || same_deed);
+    let reply = reader(&REPLIES).read(&doc.reply);
+    if !asks || !text::name_only(&reply, &nouns) {
+        return None;
+    }
+    doc.people.get(who).cloned()
+}
+
+/// How many statements are true or false, as the puzzle states it.
+struct Tally {
+    k: usize,
+    truth: bool,
+    total: Option<usize>,
+    others: Option<usize>,
+    /// The count is of statements, not of the people who made them.
+    statements: bool,
+}
+
+// "Exactly one of these five statements is true and the other four are false."
+fn counted(said: &str) -> Option<Tally> {
+    // "Of these five statements, exactly one is true" puts the total first.
+    let total_first = re!(r"^(\d) (stmt) , ((?:= )?\d) (T|F)\b").replace(said, "$3 $1 $2 $4");
+    // "One is true; the other five are not."
+    let rest_denied = re!(r"\b(T|F)( (?:&|;|,|, &) (?:all )?other(?: \d)?(?: stmt)?) not$");
+    let opposite = |caps: &regex::Captures| {
+        let other = if group(caps, 1) == "T" { "F" } else { "T" };
+        format!("{}{} {other}", group(caps, 1), group(caps, 2))
+    };
+    let said = rest_denied.replace(&total_first, opposite);
+    let said = said.as_ref();
+    let caps = re!(
+        r"^(?:(?:=|(allbut)) )?(\d)(?: (\d))?(?: (stmt)| \?([a-z]+))? (T|F)",
+        r"(?: (?:&|;|,|, &) (?:(?:all )?other(?: (\d))?|()(?:= )?(\d))(?: stmt| \?[a-z]+)?(?: all)? (T|F))?$"
+    )
+    .captures(said)?;
+    let number = |at: usize| caps.get(at).map(|m| text::count(m.as_str()));
+    let truth = group(&caps, 6) == "T";
+    // "The other four are false", or just "four are false".
+    let rest = if caps.get(9).is_some() { 9 } else { 7 };
+    let (k, total, others) = (number(2)??, number(3), number(rest));
+    let rest_fits = caps.get(10).is_none_or(|m| (m.as_str() == "T") != truth);
+    if total == Some(None) || others == Some(None) || !rest_fits || !text::harmless(group(&caps, 5))
     {
         return None;
     }
-    people.get(who).cloned()
+    let (total, others) = (total.flatten(), others.flatten());
+    // "All but one are false" says how many are true.
+    let (k, truth, others) = match (caps.get(1), total) {
+        (None, _) => (k, truth, others),
+        (Some(_), None) if others.is_none() => (k, !truth, None),
+        _ => return None,
+    };
+    Some(Tally {
+        k,
+        truth,
+        total,
+        others,
+        statements: caps.get(4).is_some(),
+    })
 }
 
 // One statement about who did it, said by `me`.
@@ -132,59 +282,53 @@ fn deed_claim(
     index: &dyn Fn(usize) -> Option<usize>,
 ) -> Option<Claim> {
     let person = |token: &str| match token {
-        "i" | "me" => Some(me),
+        "me" => Some(me),
         _ => token
             .strip_prefix('@')
             .and_then(text::digit)
             .filter(|p| *p < n),
     };
-    let any = |list: &str, join: &str| -> Option<Claim> {
-        let parts = text::split_list(list);
-        let joins = list.matches(" and ").count()
-            + list.matches(" or ").count()
-            + list.matches(" nor ").count();
-        if parts.len() > 1 && (joins != 1 || !list.contains(join)) {
-            return None;
-        }
-        let did: Option<Vec<Claim>> = parts
-            .into_iter()
-            .map(|p| person(p).map(Claim::Did))
-            .collect();
-        Some(Claim::Any(did?))
-    };
-    if let Some(caps) = re!(r"^it (?:was|is)(n't| not)? (?:one of |either )?((?:@\d|me)(?:, (?:@\d|me))*(?:,? or (?:@\d|me))?)$").captures(said) {
-        return Some(any(group(&caps, 2), " or ")?.when(caps.get(1).is_some()));
+    // What somebody else said is true or false.
+    if let Some(caps) = re!(r"^(@\d)(?: 's stmt)? (not )?(T|F)$").captures(said) {
+        let lying = caps.get(2).is_some() != (group(&caps, 3) == "F");
+        return Some(Claim::True(index(person(group(&caps, 1))?)?).when(lying));
     }
-    if let Some(caps) = re!(r"^it (?:was|is) neither (@\d|me) nor (@\d|me)$").captures(said) {
-        let pair = [1, 2].map(|at| person(group(&caps, at)).map(Claim::Did));
-        let [Some(a), Some(b)] = pair else {
-            return None;
-        };
-        return Some(Claim::Any(vec![a, b]).when(true));
-    }
-    if let Some(caps) = re!(
-        r"^((?:@\d|i)(?:, (?:@\d|i))*(?:,? or (?:@\d|i))?) (?:did it|(did not do it|didn't do it))$"
-    )
-    .captures(said)
-    {
-        let single = !group(&caps, 1).contains(' ');
-        if caps.get(2).is_some() && !single {
-            return None;
-        }
-        return Some(any(group(&caps, 1), " or ")?.when(caps.get(2).is_some()));
-    }
-    if let Some(caps) =
-        re!(r"^(@\d|i) (?:is|am|was) (not )?(?:(the one|the culprit|guilty|responsible)|innocent)$")
-            .captures(said)
-    {
-        let innocent = caps.get(3).is_none();
-        return Some(Claim::Did(person(group(&caps, 1))?).when(caps.get(2).is_some() != innocent));
-    }
+    // One or more people named as guilty, or cleared.
     let caps = re!(
-        r"^(@\d)(?: (?:(is lying|lied|is not telling the truth)|is telling the truth|told the truth)",
-        r"|'s statement is (?:(false|not true)|true))$"
+        r"^(not |neither |nor |either )?((?:@\d|me)(?: (?:, |or |, or |nor |& |, & )(?:@\d|me))*)(?: who)?( not)?(?: who)?( inn)?(?: either)?$"
     )
     .captures(said)?;
-    let lying = caps.get(2).is_some() || caps.get(3).is_some();
-    Some(Claim::True(index(person(group(&caps, 1))?)?).when(lying))
+    let list = group(&caps, 2);
+    let joins = |word: &str| list.split(' ').filter(|t| *t == word).count();
+    let names: Option<Vec<usize>> = list
+        .split(' ')
+        .filter(|t| ![",", "or", "nor", "&"].contains(t))
+        .map(person)
+        .collect();
+    let names = names.filter(|names| text::distinct(names))?;
+    let lead = group(&caps, 1);
+    let denials = usize::from(matches!(lead, "not " | "neither " | "nor "))
+        + usize::from(caps.get(3).is_some())
+        + usize::from(caps.get(4).is_some());
+    let several = names.len() > 1;
+    let (ors, nors, ands) = (joins("or"), joins("nor"), joins("&"));
+    let fine = match (lead, several) {
+        // "Neither did B" carries on from a denial before it.
+        (_, false) => lead != "either " && denials <= 2,
+        // "It was A, B or C", "It was not A or B".
+        ("" | "not " | "either ", true) if ors == 1 && nors + ands == 0 => {
+            caps.get(3).is_none() && caps.get(4).is_none()
+        }
+        // "It was one of A and B."
+        ("either ", true) if ands == 1 && ors + nors == 0 => {
+            caps.get(3).is_none() && caps.get(4).is_none()
+        }
+        // "It was neither A nor B".
+        ("neither ", true) => nors >= 1 && ors + ands == 0 && denials == 1,
+        // "A and B are innocent", "A and B did not do it".
+        ("", true) => ands == 1 && ors + nors == 0 && denials == 1,
+        _ => false,
+    };
+    let did = Claim::Any(names.into_iter().map(Claim::Did).collect());
+    fine.then(|| did.when(denials % 2 == 1))
 }

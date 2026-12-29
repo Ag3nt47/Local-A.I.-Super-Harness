@@ -1,7 +1,8 @@
 //! Row conditions written in words, such as "a rating of 4.5 or higher".
 
-use super::exact::dec;
-use super::text::{flag, same_word, tokens, Table};
+use super::exact::{count, dec, UNIT};
+use super::lex::{Hit, Named, Sent};
+use super::text::{flag, Table};
 
 #[derive(Clone, Copy)]
 pub(super) enum Cmp {
@@ -12,168 +13,323 @@ pub(super) enum Cmp {
     Eq,
 }
 
+#[derive(Clone)]
 pub(super) enum Test {
     Flag { col: usize, want: bool },
     Number { col: usize, cmp: Cmp, bound: i128 },
 }
 
 impl Test {
-    pub(super) fn holds(&self, row: &[&str]) -> Option<bool> {
+    fn holds(&self, row: &[&str]) -> Option<bool> {
         match *self {
             Test::Flag { col, want } => Some(flag(row.get(col)?)? == want),
             Test::Number { col, cmp, bound } => {
                 let value = dec(row.get(col)?)?;
-                Some(match cmp {
-                    Cmp::Ge => value >= bound,
-                    Cmp::Le => value <= bound,
-                    Cmp::Gt => value > bound,
-                    Cmp::Lt => value < bound,
-                    Cmp::Eq => value == bound,
-                })
+                Some(compare(value, cmp, bound))
             }
         }
     }
 }
 
-/// Finds the one bound a clause states and returns the clause without it.
-fn bound(lower: &str) -> Option<(Cmp, i128, String)> {
+pub(super) fn compare(value: i128, cmp: Cmp, bound: i128) -> bool {
+    match cmp {
+        Cmp::Ge => value >= bound,
+        Cmp::Le => value <= bound,
+        Cmp::Gt => value > bound,
+        Cmp::Lt => value < bound,
+        Cmp::Eq => value == bound,
+    }
+}
+
+/// The conditions of one sentence, and whether rows that meet them stay or go.
+#[derive(Clone)]
+pub(super) struct Filter {
+    tests: Vec<Test>,
+    drop: bool,
+}
+
+impl Filter {
+    /// Rows stay when they meet every condition, or go when they meet any.
+    pub(super) fn keeps(&self, row: &[&str]) -> Option<bool> {
+        let (mut all, mut any) = (true, false);
+        for test in &self.tests {
+            let holds = test.holds(row)?;
+            all &= holds;
+            any |= holds;
+        }
+        Some(if self.drop { !any } else { all })
+    }
+}
+
+/// Takes every bound a sentence states: where it starts, how it compares, the figure.
+pub(super) fn bounds(sent: &mut Sent) -> Option<Vec<(usize, Cmp, i128)>> {
+    // The longer wordings come first so "no more than" is not read as "more than".
     let forms = [
         (
-            re!(r"(?-u)\b(\d+(?:\.\d+)?) or (?:higher|more|above|greater|better|over)\b"),
-            Cmp::Ge,
-        ),
-        (
-            re!(r"(?-u)\b(\d+(?:\.\d+)?) or (?:lower|fewer|less|below|under)\b"),
-            Cmp::Le,
-        ),
-        (
             re!(
-                r"(?-u)\b(?:at least|no (?:fewer|less|lower) than|not (?:fewer|less|lower) than|a minimum of) (\d+(?:\.\d+)?)\b"
+                r"(?-u)\$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) or (?:higher|more|above|greater|better|over|upwards?|up)\b"
             ),
             Cmp::Ge,
         ),
         (
             re!(
-                r"(?-u)\b(?:at most|no (?:more|higher|greater) than|not (?:more|higher|greater) than|a maximum of) (\d+(?:\.\d+)?)\b"
+                r"(?-u)\$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) or (?:lower|fewer|less|below|under|worse|down)\b"
             ),
             Cmp::Le,
         ),
         (
             re!(
-                r"(?-u)\b(?:more than|over|above|greater than|higher than|exceeding) (\d+(?:\.\d+)?)\b"
+                r"(?-u)\b(?:at least|no (?:fewer|less|lower) than|not (?:fewer|less|lower) than|a minimum of|minimum of) \$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+            ),
+            Cmp::Ge,
+        ),
+        (
+            re!(
+                r"(?-u)\b(?:at most|no (?:more|higher|greater) than|not (?:more|higher|greater) than|a maximum of|maximum of|up to) \$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+            ),
+            Cmp::Le,
+        ),
+        (
+            re!(
+                r"(?-u)\b(?:more than|over|above|greater than|higher than|exceeding|exceeds|in excess of) \$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
             ),
             Cmp::Gt,
         ),
         (
-            re!(r"(?-u)\b(?:fewer than|less than|under|below|lower than) (\d+(?:\.\d+)?)\b"),
+            re!(
+                r"(?-u)\b(?:fewer than|less than|under|below|lower than|short of) \$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+            ),
             Cmp::Lt,
         ),
-        (re!(r"(?-u)\bexactly (\d+(?:\.\d+)?)\b"), Cmp::Eq),
+        (
+            re!(
+                r"(?-u)\bexactly \$?(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+            ),
+            Cmp::Eq,
+        ),
     ];
+    let mut out = Vec::new();
     for (pattern, cmp) in forms {
-        if let Some(c) = pattern.captures(lower) {
-            let all = c.get(0)?;
-            let rest = format!(
-                "{} {}",
-                lower.get(..all.start()).unwrap_or(""),
-                lower.get(all.end()..).unwrap_or("")
-            );
-            return Some((cmp, dec(c.get(1)?.as_str())?, rest));
+        for hit in sent.takes(pattern) {
+            let figure = sent.low(&hit, 1);
+            let value = match dec(figure) {
+                Some(value) => value,
+                None => count(figure)?.checked_mul(UNIT)?,
+            };
+            out.push((hit.from, cmp, value));
         }
     }
-    None
+    Some(out)
 }
 
-const FILLER: [&str; 34] = [
-    "have", "has", "having", "had", "with", "a", "an", "the", "of", "who", "that", "which", "is",
-    "are", "was", "were", "hold", "holds", "holding", "their", "its", "whose", "total", "number",
-    "count", "do", "does", "did", "be", "been", "they", "it", "got", "get",
-];
 const DENIAL: [&str; 9] = [
-    "not", "no", "never", "without", "lack", "lacks", "lacking", "don't", "doesn't",
-];
-const BARRED: [&str; 16] = [
-    "than", "least", "most", "or", "and", "exactly", "between", "but", "except", "unless", "if",
-    "either", "neither", "nor", "both", "only",
+    "not", "no", "never", "without", "lack", "lacks", "lacking", "non", "neither",
 ];
 
-/// Finds the one column a phrase names, and whether the phrase denies it. Every
-/// other word must be a joining word, except one loose noun straight after the
-/// column name, as in "missed shifts" or "van licence".
-pub(super) fn subject(
-    text: &str,
-    table: &Table,
-    joining: &[&str],
-    barred: &[&str],
-) -> Option<(usize, bool)> {
-    let words: Vec<&str> = tokens(text).collect();
-    let (mut col, mut denied, mut loose, mut named, mut at) = (None, false, false, false, 0);
-    while let Some(word) = words.get(at) {
-        // A header may be several words long; the longest that fits here wins.
-        let hit = (0..table.head.len())
-            .filter_map(|i| {
-                let parts: Vec<&str> = table.head.get(i)?.split(' ').collect();
-                let fits = parts.iter().enumerate().all(|(k, part)| {
-                    words.get(at + k).is_some_and(|w| {
-                        if k + 1 == parts.len() {
-                            same_word(part, w)
-                        } else {
-                            part == w
-                        }
-                    })
-                });
-                fits.then_some((parts.len(), i))
-            })
-            .max();
-        if let Some((length, i)) = hit {
-            if col.replace(i).is_some() {
-                return None;
-            }
-            named = true;
-            at += length;
-            continue;
-        }
-        if barred.contains(word) {
-            return None;
-        } else if DENIAL.contains(word) {
-            denied = true;
-        } else if !joining.contains(word) {
-            if !named || loose {
-                return None;
-            }
-            loose = true;
-        }
-        named = false;
-        at += 1;
-    }
-    Some((col?, denied))
-}
-
-/// Reads one condition against the table's columns.
-pub(super) fn condition(clause: &str, table: &Table) -> Option<Test> {
-    let lower = clause.to_ascii_lowercase();
-    let (limit, rest) = match bound(&lower) {
-        Some((cmp, value, rest)) => (Some((cmp, value)), rest),
-        None => (None, lower),
-    };
-    if rest.bytes().any(|b| b.is_ascii_digit()) {
+/// Reads the conditions of a sentence about which rows stay. The sentence is cut
+/// at commas and "and"; each part names one column, with a bound when it holds
+/// figures. The first column may be named freely, as the word for a row.
+pub(super) fn filter(sent: &mut Sent, table: &Table) -> Option<Filter> {
+    if sent.ask {
         return None;
     }
-    let (col, denied) = subject(&rest, table, &FILLER, &BARRED)?;
-    match limit {
-        Some((cmp, bound)) if !denied && table.is_number(col) && !table.is_flag(col) => {
-            Some(Test::Number { col, cmp, bound })
-        }
-        None if table.is_flag(col) => Some(Test::Flag { col, want: !denied }),
-        _ => None,
+    let drop = sent.takes(re!(
+        r"(?-u)\b(?:drop\w*|remov\w+|exclud\w+|discard\w*|disqualif\w+|eliminat\w+|reject\w*|rule[ds]? out|leave out|left out|leaving out|omit\w*|ignor\w+|skip\w*|filter(?:ed)? out|screen(?:ed)? out|struck off|strike|set aside|disregard\w*|(?:do|does|are|is) not (?:count|qualify|counted|eligible|considered|used|included))\b"
+    ));
+    let keep = sent.takes(re!(
+        r"(?-u)\b(?:only (?:if|when)|keep|kept|only|stays?|remains?|qualif\w+|eligible|must|needs?|requires?|required|shortlist\w*|consider\w*|includ\w+|use|retain\w*|select\w*|counts?|counted)\b"
+    ));
+    // "Must be ignored": beside a word for leaving out, a modal says nothing.
+    let modal = |hit: &Hit| {
+        matches!(
+            sent.low(hit, 0),
+            "must" | "need" | "needs" | "require" | "requires" | "required"
+        )
+    };
+    let keep: Vec<&Hit> = keep
+        .iter()
+        .filter(|h| drop.is_empty() || !modal(h))
+        .collect();
+    let drop = match (drop.is_empty(), keep.is_empty()) {
+        (false, true) => true,
+        (true, false) => false,
+        _ => return None,
+    };
+    let limits = bounds(sent)?;
+    let cols: Vec<Named> = sent.columns(table);
+    // Where each part ends: a comma, or the word "and"; "or" when rows are left out.
+    let mut cuts: Vec<usize> = sent
+        .text()
+        .bytes()
+        .enumerate()
+        .filter(|(_, b)| *b == b',')
+        .map(|(i, _)| i)
+        .collect();
+    let (ands, ors) = (sent.find(&["and"]), sent.find(&["or"]));
+    cuts.extend(ands.iter().map(|&i| sent.at(i)));
+    if drop {
+        cuts.extend(ors.iter().map(|&i| sent.at(i)));
     }
+    cuts.push(sent.text().len());
+    cuts.sort_unstable();
+    for named in cols.iter().filter(|n| n.col == 0) {
+        sent.mark_named(named);
+    }
+    let mut tests = Vec::new();
+    let mut start = 0;
+    for end in cuts {
+        let begin = start;
+        let inside = |place: usize| (start..end).contains(&place);
+        let here: Vec<&Named> = cols
+            .iter()
+            .filter(|n| n.col != 0 && inside(sent.at(n.first)))
+            .collect();
+        let limit: Vec<&(usize, Cmp, i128)> = limits.iter().filter(|l| inside(l.0)).collect();
+        let denials: Vec<usize> = (0..sent.len())
+            .filter(|&i| {
+                let word = sent.word(i);
+                sent.free(i)
+                    && inside(sent.at(i))
+                    && (DENIAL.contains(&word) || word.ends_with("n't"))
+            })
+            .collect();
+        // Words the reading does not account for. A few are the nouns of the
+        // sentence; more than that could be a condition that went unread.
+        let spare = |from: usize, to: usize| {
+            (0..sent.len())
+                .filter(|&i| {
+                    sent.free(i)
+                        && (from..to).contains(&sent.at(i))
+                        && !PLAIN.contains(&sent.word(i))
+                        && !DENIAL.contains(&sent.word(i))
+                })
+                .count()
+        };
+        start = end;
+        match (&here[..], &limit[..]) {
+            ([], []) => {
+                // Only the opening words may hold the noun for a row; anything
+                // else here would be a condition in words that were not read.
+                if spare(begin, end) > usize::from(begin == 0) {
+                    return None;
+                }
+            }
+            ([named], []) if table.is_flag(named.col) && denials.len() <= 1 => {
+                if !few(&spare, begin, end, named, sent) {
+                    return None;
+                }
+                tests.push(Test::Flag {
+                    col: named.col,
+                    want: denials.is_empty(),
+                });
+                for i in denials {
+                    sent.mark_words(i, i + 1);
+                }
+            }
+            ([named], [(_, cmp, bound)])
+                if table.is_number(named.col)
+                    && !table.is_flag(named.col)
+                    && denials.is_empty() =>
+            {
+                if !sent.plainly(named) || !few(&spare, begin, end, named, sent) {
+                    return None;
+                }
+                tests.push(Test::Number {
+                    col: named.col,
+                    cmp: *cmp,
+                    bound: *bound,
+                });
+            }
+            _ => return None,
+        }
+    }
+    for named in &cols {
+        sent.mark_named(named);
+    }
+    // Leaving rows out on several grounds needs "or" between them to be clear.
+    // Keeping rows on one ground "or" another is not read here.
+    // "anyone who A, and anyone who B" names two groups, which is as clear.
+    let regroups = |i: &usize| {
+        matches!(
+            sent.word(i + 1),
+            "anyone" | "anybody" | "those" | "everyone" | "everybody" | "any" | "all" | "whoever"
+        )
+    };
+    let unclear = if drop {
+        let by_or = !ors.is_empty() && ands.is_empty();
+        let by_group = ors.is_empty() && !ands.is_empty() && ands.iter().all(regroups);
+        tests.len() > 1 && !by_or && !by_group
+    } else {
+        !ors.is_empty()
+    };
+    if tests.is_empty() || unclear || !sent.clean(&["also", "both"], &[]) {
+        return None;
+    }
+    Some(Filter { tests, drop })
 }
 
-/// Splits "a, b, and c" into separate conditions.
-pub(super) fn clauses(text: &str) -> Vec<&str> {
-    re!(r"(?i-u)\s*,\s*(?:and\s+)?|\s+and\s+")
-        .split(text)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect()
+/// Joining words that say nothing by themselves.
+const PLAIN: [&str; 49] = [
+    "a",
+    "an",
+    "the",
+    "to",
+    "who",
+    "that",
+    "which",
+    "whose",
+    "with",
+    "of",
+    "for",
+    "on",
+    "in",
+    "at",
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "have",
+    "has",
+    "had",
+    "having",
+    "hold",
+    "holds",
+    "their",
+    "its",
+    "his",
+    "her",
+    "they",
+    "it",
+    "list",
+    "shortlist",
+    "and",
+    "or",
+    "these",
+    "those",
+    "all",
+    "any",
+    "anyone",
+    "by",
+    "as",
+    "from",
+    "each",
+    "every",
+    "anybody",
+    "everyone",
+    "whoever",
+];
+
+/// At most one spare word before the column's name and one after it. The
+/// opening part may hold one more, the noun for a row.
+fn few(
+    spare: &dyn Fn(usize, usize) -> usize,
+    begin: usize,
+    end: usize,
+    named: &Named,
+    sent: &Sent,
+) -> bool {
+    spare(begin, sent.at(named.first)) <= 1 + usize::from(begin == 0)
+        && spare(sent.at(named.end), end) <= 1
 }
