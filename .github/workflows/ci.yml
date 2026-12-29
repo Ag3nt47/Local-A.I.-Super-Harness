@@ -6,6 +6,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release for the version in Cargo.toml (run from main)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,8 +43,10 @@ jobs:
       - name: Report advancement and hold tags until every candidate task passes
         if: ${{ !cancelled() && matrix.target == 'linux-x86_64' }}
         shell: bash
+        env:
+          PUBLISH: ${{ inputs.release }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          if [[ "$GITHUB_REF_TYPE" == tag || "$PUBLISH" == true ]]; then
             python3 -B evals/advance.py
           else
             python3 -B evals/advance.py --report-only
@@ -77,7 +84,11 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # A pushed version tag publishes. So does a manual run from main with
+    # "release" ticked, which names the tag after the built version.
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main')
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -95,5 +106,19 @@ jobs:
           set -euo pipefail
           test "$(find . -type f | wc -l)" -eq 5
           sha256sum lash-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "SwitchBlade $GITHUB_REF_NAME" --generate-notes \
-            --repo "$GITHUB_REPOSITORY" lash-* SHA256SUMS
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "SwitchBlade $GITHUB_REF_NAME" --generate-notes \
+              --repo "$GITHUB_REPOSITORY" lash-* SHA256SUMS
+          else
+            name=$(ls lash-*-linux-x86_64)
+            version=${name#lash-}
+            version=${version%-linux-x86_64}
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            # Never move or reuse a tag that already exists.
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --silent 2>/dev/null; then
+              echo "Tag v$version already exists." >&2
+              exit 1
+            fi
+            gh release create "v$version" --target "$GITHUB_SHA" --title "SwitchBlade v$version" --generate-notes \
+              --repo "$GITHUB_REPOSITORY" lash-* SHA256SUMS
+          fi
