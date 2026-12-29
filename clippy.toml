@@ -1,0 +1,3 @@
+# The command-line enum is built once, so its size does not matter. On Windows
+# its largest variant is just over the default of 200 bytes.
+enum-variant-size-threshold = 400

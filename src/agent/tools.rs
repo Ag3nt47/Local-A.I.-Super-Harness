@@ -580,7 +580,7 @@ impl<'a> Kit<'a> {
         }
         if let Some(why) = self.broken(path) {
             // A file that was broken before may take several edits to mend.
-            let _ = old.map(&write);
+            let _ = old.map(write);
             let before = old.and_then(|_| self.broken(path));
             if before.is_none() {
                 if old.is_none() {

@@ -94,6 +94,8 @@ Exit codes: 0 proven, 3 finished without proof, 1 not solved.
   checks, in the sandbox.
 - Windows has no built-in sandbox here. Use `--sandbox docker:IMAGE`, or accept
   the risk with `--sandbox off`.
+- The tests of the whole loop use shell scripts as checks, so they run on Linux
+  and macOS only. On Windows only its parts are tested.
 - Files that look like secrets are found by name. A key in the middle of a
   source file is copied like the rest of it.
 - `lash serve` is unchanged. It still makes at most one model call per request.

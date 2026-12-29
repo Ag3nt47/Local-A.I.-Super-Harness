@@ -1740,7 +1740,8 @@ fn change_line(diff: &str) -> String {
     }
 }
 
-#[cfg(test)]
+// Their checks are shell scripts.
+#[cfg(all(test, unix))]
 pub(crate) mod tests {
     use super::*;
     use crate::agent::{backend::tests::scripted, record, space::tests::Scratch};
@@ -1787,7 +1788,6 @@ pub(crate) mod tests {
             .collect()
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_step_is_done_when_the_check_passes_and_not_before() {
         let s = Scratch::new();
@@ -1834,7 +1834,6 @@ pub(crate) mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn failures_lead_to_samples_then_a_bigger_model_then_a_lesson() {
         let s = Scratch::new();
@@ -1877,7 +1876,6 @@ pub(crate) mod tests {
         assert!(asked.lock().unwrap().is_empty());
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn an_unsolved_step_leaves_nothing_behind() {
         let s = Scratch::new();
@@ -1899,7 +1897,6 @@ pub(crate) mod tests {
         assert!(kinds(&report).contains(&"stuck".into()));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn without_proof_the_result_says_so_and_a_reviewer_looks() {
         let s = Scratch::new();
@@ -1923,7 +1920,6 @@ pub(crate) mod tests {
         assert!(seen.lock().unwrap()[3].contains("A reviewer found a fault: high is 8, not 9"));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_plan_runs_step_by_step_with_its_own_checks() {
         let s = Scratch::new();
@@ -1956,7 +1952,6 @@ pub(crate) mod tests {
             .contains("\"done\""));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn plans_are_sampled_judged_and_pruned() {
         let s = Scratch::new();
@@ -1990,7 +1985,6 @@ pub(crate) mod tests {
         assert!(plan.contains("Change the high limit"), "{plan}");
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn code_blocks_do_the_work_for_models_that_break_json() {
         let s = Scratch::new();
@@ -2038,7 +2032,6 @@ pub(crate) mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_form_that_does_not_land_is_swapped() {
         let s = Scratch::new();
@@ -2065,7 +2058,6 @@ pub(crate) mod tests {
         assert!(seen[1].contains("response_format") && !seen[2].contains("response_format"));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_model_that_only_talks_is_asked_for_one_named_function() {
         let s = Scratch::new();
@@ -2110,6 +2102,12 @@ pub(crate) mod tests {
                 && !seen[2].contains("response_format")
         );
     }
+}
+
+#[cfg(test)]
+mod parts {
+    use super::*;
+    use crate::agent::space::tests::Scratch;
 
     #[test]
     fn small_helpers() {

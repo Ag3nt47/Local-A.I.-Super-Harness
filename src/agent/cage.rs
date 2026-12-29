@@ -468,9 +468,16 @@ pub(crate) mod tests {
     #[test]
     fn words_follow_quotes() {
         assert_eq!(
-            words(r#"a "b c" 'd "e' "" f\ g"#).unwrap(),
-            ["a", "b c", "d \"e", "", "f g"]
+            words(r#"a "b c" 'd "e' "" f"#).unwrap(),
+            ["a", "b c", "d \"e", "", "f"]
         );
+        // A backslash joins words, except on Windows, where it parts folders.
+        let escaped = words(r"venv\python f\ g").unwrap();
+        if cfg!(windows) {
+            assert_eq!(escaped, [r"venv\python", r"f\", "g"]);
+        } else {
+            assert_eq!(escaped, ["venvpython", "f g"]);
+        }
         assert!(words("a 'b").is_none());
         assert!(words("  ").is_none());
     }
