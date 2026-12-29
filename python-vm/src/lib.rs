@@ -7,6 +7,7 @@ use std::cell::RefCell;
 mod compat;
 mod guard;
 mod shims;
+mod strict;
 
 thread_local! {
     static BUFFER: RefCell<[u8; 4352]> = const { RefCell::new([0; 4352]) };
@@ -59,9 +60,20 @@ fn lazy(source: String) -> String {
 }
 
 fn evaluate(code: &str, mode: u32) -> Option<String> {
+    // The third bit asks for the checks of an answer that must be exact.
+    let (exact, mode) = (mode & 4 != 0, mode & 3);
+    let checked;
+    let code = if exact {
+        checked = strict::apply(code)?;
+        checked.as_str()
+    } else {
+        code
+    };
     let mut printed = String::new();
     let runner = MontyRun::new(
-        lazy(shims::apply(compat::lower(&guard::prepare(code)?)?)),
+        lazy(shims::apply(shims::wraps(compat::lower(&guard::prepare(
+            code,
+        )?)?))),
         "trace.py",
         vec![],
         CompileOptions::default(),

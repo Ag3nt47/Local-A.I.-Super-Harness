@@ -154,10 +154,24 @@ impl Language {
     }
 }
 
+/// Added to a Python mode, this asks the guest to refuse a program whose
+/// result could differ from CPython: one that could show the order of a
+/// set, or that handles an error the interpreter raised by itself.
+pub(super) const EXACT: i32 = 4;
+
 pub(super) fn evaluate(code: &str, mode: Output) -> Option<String> {
+    python(code, mode as i32)
+}
+
+/// Evaluate a program for an answer that must match CPython.
+pub(super) fn exact(code: &str, mode: Output) -> Option<String> {
+    python(code, mode as i32 | EXACT)
+}
+
+fn python(code: &str, mode: i32) -> Option<String> {
     // The printed form of some objects holds a memory address, which
     // differs between interpreters and runs. It is never an answer.
-    execute(&PYTHON, code, mode as i32).filter(|output| {
+    execute(&PYTHON, code, mode).filter(|output| {
         !output.split(" at 0x").skip(1).any(|rest| {
             rest.trim_start_matches(|c: char| c.is_ascii_hexdigit())
                 .starts_with('>')

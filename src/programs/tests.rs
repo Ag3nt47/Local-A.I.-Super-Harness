@@ -101,8 +101,9 @@ fn stated_examples_that_do_not_decide() {
         "This Python 3 function doubles a number. For instance twice(3) is 6. Which body replaces ___? Reply with the letter only.\ndef twice(n):\n    return ___\nA) n + 2\nB) n - 1",
         // The requirement is described in words only.
         "This Python 3 function must equal the sum of squares. Which body replaces ___? Reply with the letter only.\ndef sq(xs):\n    return ___\nA) sum(x * x for x in xs)\nB) sum(xs)",
-        // A candidate that stops with an error leaves the question open.
-        "This Python 3 function halves a number. For instance half(8) is 4. Which body replaces ___? Reply with the letter only.\ndef half(n):\n    return ___\nA) n // 2\nB) n // 0",
+        // A candidate that stops for a reason other than its data leaves the
+        // question open: the guest may lack what it uses.
+        "This Python 3 function halves a number. For instance half(8) is 4. Which body replaces ___? Reply with the letter only.\ndef half(n):\n    return ___\nA) n // 2\nB) n.halved()",
     ] {
         assert_eq!(solve(task), None, "{task}");
     }
@@ -144,5 +145,222 @@ fn questions_asked_in_other_words() {
         "Write result's value as a JSON array and nothing else, in JavaScript.\nconst total = [1];",
     ] {
         assert_eq!(solve(task), None, "{task}");
+    }
+}
+
+#[test]
+fn a_story_does_not_change_what_is_asked() {
+    let walk = "def ladder(n):\n    steps = []\n    while n > 1:\n        n = n // 2 if n % 2 == 0 else 3 * n + 1\n        steps.append(n)\n    return steps\ntrail = ladder(6)\npeak = max(trail)\nprint(len(trail), peak)";
+    let stock = "stock = {'nut': 4, 'bolt': 9}\nfor name, delta in [('nut', 3), ('gear', 2), ('bolt', -4)]:\n    stock[name] = stock.get(name, 0) + delta\nlow = sorted(k for k, v in stock.items() if v < 6)";
+    let ask = |header: &str, code: &str| solve(&format!("{header}\n{code}")).map(|p| p.1);
+    for (header, code, expected) in [
+        // The story uses words that would be conditions, forms or output
+        // verbs if they stood in the question.
+        ("A walker halves even numbers and triples odd ones before each step is recorded. Which two integers does this Python 3 script display? Give only the two integers separated by one space.", walk, "8 16"),
+        ("Print jobs pile up while integers are halved. What ends up in peak once this Python snippet has run? Answer with the integer only.", walk, "16"),
+        ("What is written to stdout by this Python code when it is run? Just the output line, nothing else.", walk, "8 16"),
+        ("In this Python snippet, what is the list low once every statement has run? Reply with a JSON array only.", stock, "[\"bolt\", \"gear\"]"),
+        ("What does stock hold at the end of this Python code? Give it as a JSON object only.", stock, "{\"nut\": 7, \"bolt\": 5, \"gear\": 2}"),
+        ("After this Python runs, what is the value of `peak`? Integer only.", walk, "16"),
+    ] {
+        assert_eq!(ask(header, code).as_deref(), Some(expected), "{header}");
+    }
+    for header in [
+        // The same words in the question itself keep their meaning.
+        "What would this Python program print if n started at 7? Reply with the exact output line only.",
+        "Suppose the 6 is changed to 7. What does this Python program print? Reply with the exact output line only.",
+        "If the loop stopped early the trail would be shorter. What does this Python program print? Reply with the exact output line only.",
+        "What does this Python program print after the first iteration? Reply with the exact output line only.",
+        // A part of the output, a count of it or a judgement about it.
+        "What does this Python program print? Reply with the last number only.",
+        "How many characters does this Python program print? Reply with the integer only.",
+        "Is the printed peak in this Python program even? Reply with the exact output line only.",
+        "What is the length of trail in this Python program? Integer only.",
+        "What does this Python program print with the 6 replaced by 7? Reply with the exact output line only.",
+        "What does this Python program print when n is 7? Reply with the exact output line only.",
+        // An aside that changes the run is not a note on the reply form.
+        "What does this Python program print (with the 6 replaced by 7)? Reply with the exact output line only.",
+        // The variable and the output are both named.
+        "What does this Python program print for peak? Reply with the integer only.",
+        // No reply form at all.
+        "What does this Python program print?",
+    ] {
+        assert_eq!(ask(header, walk), None, "{header}");
+    }
+}
+
+#[test]
+fn a_call_written_in_the_question() {
+    let module = "def fold(text, width):\n    out = []\n    for i in range(0, len(text), width):\n        out.append(text[i:i + width][::-1])\n    return '-'.join(out)\n\ndef weigh(xs):\n    return sum(i * x for i, x in enumerate(xs, 1))";
+    let ask = |header: &str, code: &str| solve(&format!("{header}\n{code}")).map(|p| p.1);
+    for (header, expected) in [
+        ("In this Python module, what does fold('abcdefg', 3) return? Reply with the string only, without quotes.", "cba-fed-g"),
+        ("What is the value of weigh([3, 1, 4]) in this Python code? Answer with the integer only.", "17"),
+        ("What does weigh([2, 2]) evaluate to in this Python 3 file? Reply with a JSON array only.", ""),
+    ] {
+        let expected = (!expected.is_empty()).then_some(expected);
+        assert_eq!(ask(header, module).as_deref(), expected, "{header}");
+    }
+    for (header, code) in [
+        // The call is said to print, which this function does not do.
+        ("What does fold('abcdefg', 3) print in this Python module? Reply with the string only.", module.to_owned()),
+        // Two different calls.
+        ("What do weigh([1]) and weigh([2]) return in this Python code? Answer with the integer only.", module.to_owned()),
+        // The program already runs something, which could change the result.
+        ("What does weigh([3, 1, 4]) return in this Python code? Answer with the integer only.", format!("{module}\nprint(weigh([1]))")),
+        ("What does bump(2) return in this Python code? Answer with the integer only.", "seen = []\ndef bump(n):\n    seen.append(n)\n    return len(seen)\nbump(9)".to_owned()),
+    ] {
+        assert_eq!(ask(header, &code), None, "{header}");
+    }
+}
+
+#[test]
+fn only_what_cpython_would_also_answer() {
+    let ask = |code: &str| {
+        solve(&format!(
+            "What does this Python program print? Reply with the exact output line only.\n{code}"
+        ))
+        .map(|p| p.1)
+    };
+    for (code, expected) in [
+        ("seen = set()\norder = []\nfor ch in 'mississippi':\n    if ch not in seen:\n        seen.add(ch)\n        order.append(ch)\nprint(''.join(order), len(seen))", "misp 4"),
+        ("a = {1, 2, 3, 4}\nb = {3, 4, 5}\nprint(sorted(a & b), sorted(a ^ b), len(a | b), 5 in a)", "[3, 4] [1, 2, 5] 5 False"),
+        ("def safe(xs, i):\n    try:\n        return xs[i]\n    except IndexError:\n        return -1\nprint(safe([4, 5], 1), safe([4, 5], 7))", "5 -1"),
+        ("def need(n):\n    if n < 0:\n        raise ValueError('below zero')\n    return n\ntry:\n    need(-1)\nexcept ValueError as err:\n    print('refused:', err)", "refused: below zero"),
+    ] {
+        assert_eq!(ask(code).as_deref(), Some(expected), "{code}");
+    }
+    for code in [
+        // CPython orders a set by hash. The guest keeps insertion order.
+        "tags = {'b', 'a', 'c'}\nprint(list(tags))",
+        "print({3, 1, 2})",
+        "def uniq(xs):\n    return list(set(xs))\nprint(uniq([3, 1, 3, 2]))",
+        "t = tuple({9, 8})\nprint(t)",
+        // The wording of an error the interpreter raised.
+        "try:\n    value = int('4x')\nexcept ValueError as err:\n    print(err)",
+        // Something the guest lacks must not pass for a handled error.
+        "try:\n    from collections import OrderedDict\n    print('has')\nexcept Exception:\n    print('lacks')",
+        "try:\n    print(len(5))\nexcept TypeError:\n    print('type')",
+    ] {
+        assert_eq!(ask(code), None, "{code}");
+    }
+    // The older reader of plain questions runs under the same checks.
+    assert_eq!(
+        solve("What does this Python code print? Answer only.\nprint(list({3, 1, 2}))"),
+        None
+    );
+}
+
+#[test]
+fn console_output_and_values_in_javascript() {
+    let sum = "const marks = [7, 2, 9, 4];\nconst kept = marks.filter(m => m > 3).map(m => m * 2);\nlet total = 0;\nfor (const k of kept) total += k;\nconsole.log(total);";
+    let text = "const parts = ['ab', 'cd', 'ef'];\nconst joined = parts.map(p => p.toUpperCase()).reverse().join('+');\nconst size = joined.length;";
+    let ask = |header: &str, code: &str| solve(&format!("{header}\n{code}")).map(|p| p.1);
+    for (header, code, expected) in [
+        ("What number does this JavaScript log? Number only.", sum, "40"),
+        ("This JS snippet doubles the marks above three. What is printed to the console? Reply with the integer only.", sum, "40"),
+        ("What is the value of joined in this JavaScript snippet? Reply with the string only, without quotes.", text, "EF+CD+AB"),
+        ("What does size hold after this Node.js code runs? Integer only.", text, "8"),
+        ("What does this JavaScript print? Reply with the exact output line only.", "const xs = [5, 1, 4];\nxs.sort((a, b) => a - b);\nconsole.log(xs.join('-'), xs.length);", "1-4-5 3"),
+    ] {
+        assert_eq!(ask(header, code).as_deref(), Some(expected), "{header}");
+    }
+    for (header, code) in [
+        ("What would this JavaScript log if marks were empty? Number only.", sum),
+        ("How many times does this JavaScript log? Number only.", sum),
+        // The variable and the console are both named.
+        ("What is the value of total that this JavaScript logs? Number only.", sum),
+        // Node prints these differently from the text the guest builds.
+        ("What does this JavaScript print? Reply with the exact output line only.", "console.log(-0);"),
+        ("What does this JavaScript print? Reply with the exact output line only.", "console.log(10n ** 3n);"),
+        ("What does this JavaScript print? Reply with the exact output line only.", "console.log('%d items', 4);"),
+        ("What does this JavaScript print? Reply with the exact output line only.", "console.log([1, 2]);"),
+        // Two languages named.
+        ("What does this JavaScript print, unlike Python? Reply with the exact output line only.", "console.log(1);"),
+    ] {
+        assert_eq!(ask(header, code), None, "{header}");
+    }
+}
+
+#[test]
+fn rows_and_single_values_in_sqlite() {
+    let trips = "CREATE TABLE trips(driver TEXT, km INTEGER);\nINSERT INTO trips VALUES ('ana', 12), ('ben', 30), ('ana', 8), ('cy', 30), ('ben', 1);\nSELECT driver FROM trips GROUP BY driver HAVING SUM(km) > 15 ORDER BY SUM(km) DESC, driver;";
+    let ask = |header: &str, code: &str| solve(&format!("{header}\n{code}")).map(|p| p.1);
+    assert_eq!(
+        ask(
+            "What does the final SQLite query return? Reply with a JSON array of strings only.",
+            trips
+        )
+        .as_deref(),
+        Some("[\"ben\",\"cy\",\"ana\"]")
+    );
+    assert_eq!(
+        ask(
+            "Which name does this SQLite query give? Reply with the string only.",
+            "SELECT upper('mo') || 'e';"
+        )
+        .as_deref(),
+        Some("MOe")
+    );
+    for header in [
+        // A count of the rows, or one of them, is not the result itself.
+        "How many rows does the final SQLite query return? Reply with the integer only.",
+        "Which driver is in the first row the final SQLite query returns? Reply with the string only.",
+        "What would the final SQLite query return if ben drove less? Reply with a JSON array of strings only.",
+        "What does the final SQLite query return? Reply with a JSON array of integers only.",
+        "What does the final SQLite query return? Reply with a JSON array of two strings only.",
+    ] {
+        assert_eq!(ask(header, trips), None, "{header}");
+    }
+}
+
+#[test]
+fn requirements_stated_in_other_ways() {
+    let clamp = "def clamp_all(xs, lo, hi):\n    return [___ for x in xs]\n\nA. min(max(x, lo), hi)\nB. max(min(x, lo), hi)\nC. min(x, hi)\nD. max(x, lo)";
+    let share = "def share(total, people):\n    return ___\n\n(A) total // people\n(B) int(total / people)\n(C) round(total / people)\n(D) total % people";
+    let pay = "CREATE TABLE pay(name TEXT, dept TEXT, amount INTEGER);\nINSERT INTO pay VALUES ('al', 'x', 5), ('bea', 'x', 9), ('col', 'y', 7), ('di', 'y', 7), ('ed', 'x', 2);\nSELECT name FROM pay WHERE amount = (SELECT ___ FROM pay AS p WHERE p.dept = pay.dept) ORDER BY name;\n\nA. MAX(amount)\nB. MIN(amount)\nC. AVG(amount)\nD. COUNT(*)";
+    let square = "total = 0\nfor n in [4, 9, 2]:\n    total = ___\nprint(total)\n\nA. total + n * n\nB. total + n\nC. n * n\nD. total * n";
+    let head = "def head(xs):\n    return ___\n\nA. xs[0]\nB. xs[1]\nC. xs[-1]\nD. xs[2]";
+    let ask = |header: &str, code: &str| solve(&format!("{header}\n{code}")).map(|p| p.1);
+    for (header, code, expected) in [
+        ("This Python 3 function has to pin every value into the range lo..hi: clamp_all([5, -2, 11], 0, 9) has to give [5, 0, 9]. Which expression fills the ___? Reply with the letter only.", clamp, "A"),
+        ("clamp_all([5, -2, 11], 0, 9) => [5, 0, 9]. Pick the option for the ___ in this Python function. Reply with the letter only.", clamp, "A"),
+        ("In this Python 3 function clamp_all([5, -2, 11], 0, 9) is expected to return [5, 0, 9]. Which expression is it? Answer A, B, C or D.", clamp, "A"),
+        // The value before the call.
+        ("The Python 3 function below ought to return [0, 9, 9] for clamp_all([-4, 9, 30], 0, 9). Which of the four options makes it do so? Reply with the letter only.", clamp, "A"),
+        // Words decide where the examples do not: no floats on the way.
+        ("Splitting a bill in Python 3 with integer arithmetic only, whatever the number of digits: share(9, 2) is 4 and share(8, 2) is 4. Which body is right? One letter.", share, "A"),
+        ("I need the top earner of each department. With this SQLite data the query has to return bea, col and di, in that order. Which aggregate replaces ___? Reply with the letter only.", pay, "A"),
+        ("This Python script should print 101. Which update belongs in the blank? Reply with the letter only.", square, "A"),
+        // A candidate that fails on the data itself does not meet the example.
+        ("This Python 3 function must return the first item: head([3, 4]) must be 3. Which expression fills the ___? Reply with the letter only.", head, "A"),
+        ("A JavaScript monogram helper: initials(['ada', 'bo', 'cy']) should return 'ABC'. Which expression goes in the gap? Reply with the letter only.", "function initials(names) {\n  return names.map(n => ___).join('');\n}\n\nA. n[0].toUpperCase()\nB. n.toUpperCase()\nC. n[0]\nD. n.slice(1)", "A"),
+    ] {
+        assert_eq!(ask(header, code).as_deref(), Some(expected), "{header}");
+    }
+    // Another way of marking the gap.
+    assert_eq!(
+        ask("This Python 3 function must return the first item: head([3, 4]) must be 3. Which expression fills the gap? Reply with the letter only.", &head.replace("___", "<BLANK>")).as_deref(),
+        Some("A")
+    );
+    for (header, code) in [
+        // What the code does now is no requirement.
+        ("This Python function currently misbehaves: clamp_all([5, -2, 11], 0, 9) returns [5, 5, 11]. Which expression fills the ___? Reply with the letter only.", clamp),
+        ("clamp_all([5, -2, 11], 0, 9) returns [9, 9, 11] and it should return [5, 0, 9]. Which expression fills the ___ in this Python function? Reply with the letter only.", clamp),
+        ("clamp_all([5, -2, 11], 0, 9) gives [5, 5, 11], which is wrong. Which expression fills the ___ in this Python function? Reply with the letter only.", clamp),
+        // The reply is not a letter.
+        ("This Python 3 function has to pin every value into the range lo..hi: clamp_all([5, -2, 11], 0, 9) must be [5, 0, 9]. Which expression fills the ___? Explain your choice.", clamp),
+        ("This Python 3 function has to pin every value into the range lo..hi: clamp_all([5, -2, 11], 0, 9) must be [5, 0, 9]. What does option B return for that call? Reply with the JSON array only.", clamp),
+        // Two candidates meet the example, and no words set them apart.
+        ("Splitting a bill in Python 3: share(9, 2) is 4 and share(8, 2) is 4. Which body is right? One letter.", share),
+        ("This Python 3 function must return some item of a pair: head([3, 3]) must be 3. Which expression fills the ___? Reply with the letter only.", head),
+        // A result that may not be a float can still be reached through one.
+        ("This Python 3 function never returns a float: share(9, 2) is 4 and share(8, 2) is 4. Which body is right? One letter.", share),
+        // Rows without a stated order.
+        ("With this SQLite data the query has to return bea, col, di. Which aggregate replaces ___? Reply with the letter only.", pay),
+        // A value that is no complete value.
+        ("This Python 3 function scales its input: clamp_all([1], 0, 9) must be 4 times shorter. Which expression fills the ___? Reply with the letter only.", clamp),
+    ] {
+        assert_eq!(ask(header, code), None, "{header}");
     }
 }

@@ -1,4 +1,5 @@
-use super::vm::{evaluate, Output};
+use super::vm::{exact, Output};
+use super::Form;
 
 // Monty lacks a few stdlib functions. Bind only the referenced subset inside
 // the same guest. These helpers get no access to the host Python installation.
@@ -92,27 +93,64 @@ fn compatible(code: &str) -> Option<String> {
     Some(source)
 }
 
-/// "According to this program, how many ...": the question is about what the
-/// program works out, and its single closing print statement is that result.
-fn narrated(h: &str, code: &str) -> bool {
-    re!(r"\baccording to (?:this|the|that) (?:python (?:3 )?)?(?:program|script|code)\b")
-        .is_match(h)
+/// A question about what the program works out, where its single closing
+/// print statement is that result: "According to this program, how many
+/// ...", "How many ... does this script count".
+fn narrated(f: &str, code: &str) -> bool {
+    re!(r"(?x)
+          \baccording\s+to\s+(?:this|the|that)\s+(?:python\s+(?:3\s+)?)?
+          (?:program|script|code|snippet|function|simulation)\b
+        | \b(?:this|the|that)\s+(?:python\s+(?:3\s+)?)?
+          (?:program|script|code|snippet|simulation)(?:\s+below)?\s+
+          (?:report|count|find|compute|calculate|give|produce|determine|work\s+out|come\s+up\s+with
+            |arrive\s+at|end\s+up\s+with)\b")
+    .is_match(f)
         && code.matches("print(").count() == 1
         && code.lines().last().is_some_and(|l| l.starts_with("print("))
 }
 
+/// Every variable the program assigns at the top level.
+fn assigned(code: &str) -> Vec<&str> {
+    let line = re!(
+        r"(?m)^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::[^=\n]+)?(?:[-+*/%|&^]|//|<<|>>)?=[^=]"
+    );
+    line.captures_iter(code)
+        .filter_map(|c| c.get(1))
+        .flat_map(|m| m.as_str().split(','))
+        .map(str::trim)
+        .collect()
+}
+
+/// The value of an expression once the program has run, in the stated form.
+fn valued(code: &str, expr: &str, form: Form, f: &str) -> Option<String> {
+    let adapted = compatible(code);
+    let code = adapted.as_deref().unwrap_or(code);
+    let literal = || exact(&format!("{code}\n{expr}"), Output::Literal);
+    match form {
+        Form::Array | Form::Object | Form::Json => {
+            let source = format!("{code}\nimport json\nprint(json.dumps({expr}))");
+            let text = exact(&source, Output::Printed)?;
+            let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+            form.holds(f, &value).then_some(text)
+        }
+        Form::Integer => literal().filter(|v| v.parse::<i128>().is_ok()),
+        Form::Number => {
+            literal().filter(|v| v.parse::<i128>().is_ok() || re!(r"^-?\d+\.\d+$").is_match(v))
+        }
+        Form::Truth => literal().filter(|v| matches!(v.as_str(), "True" | "False")),
+        // A string is given as its text, never in its quoted form.
+        Form::Text if re!(r"\b(?:string|text|word)\b").is_match(f) => {
+            literal().filter(|v| v.starts_with(['\'', '"']))?;
+            let text = exact(&format!("{code}\n{expr}"), Output::Value)?;
+            form.shows(f, &text).then_some(text)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn solve(header: &str, code: &str) -> Option<String> {
-    // A bracketed aside about the reply form is not part of the question.
-    // Neither is a note on how to write a sign, nor a first sentence that
-    // only says what the asker wants to find out.
-    let aside = re!(r"(?x)
-          \s*\((?:keep|include|with|without|no|omit|drop)\b[^()]*\)
-        | ,?\s+(?i:including|with|keeping)\s+(?i:a|the|its|any)\s+(?i:leading\s+)?(?i:minus\s+|negative\s+)?sign
-          (?:\s+if\s+(?i:it\s+has\s+one|there\s+is\s+one|present|negative))?
-        | ^I\s+(?:am\s+trying|want|need|would\s+like)\s+to\s+(?:see|check|know|understand|confirm|find\s+out)\b[^.?!]*\.\s+");
-    let plain = aside.replace_all(header, "");
-    let lower = plain.to_ascii_lowercase();
-    let (header, h) = (plain.as_ref(), lower.as_str());
+    let lower = header.to_ascii_lowercase();
+    let h = lower.as_str();
     if h.contains("chunk") && h.contains("fill in") && h.contains("no short") {
         let c = re!(r"(?i)\b(?:exactly|length|size)\s+(\d+)\s+(?:bytes|items|elements|characters)")
             .captures(h)?;
@@ -143,99 +181,63 @@ pub(super) fn solve(header: &str, code: &str) -> Option<String> {
             else if compact.starts_with(name) && compact.contains('='){return None;}
         }
         if init!=1 || updates==0 || !h.contains("integer"){return None;}
-        let value=evaluate(&format!("{code}\n{name}"),Output::Value)?;
+        let value=exact(&format!("{code}\n{name}"),Output::Value)?;
         return Some(value.parse::<u64>().ok()?.to_string());
     }
-    let hypothetical = h.contains(" if ")
-        || [
-            "last line",
-            "first line",
-            "before ",
-            "would ",
-            "skip ",
-            "without ",
-        ]
-        .iter()
-        .any(|x| h.contains(x));
-    let printing = [
-        "print",
-        "report",
-        "output",
-        "display",
-        "comes out",
-        "come out",
-        "shown",
-        "stdout",
-    ]
-    .iter()
-    .any(|x| h.contains(x))
-        || narrated(h, code);
+    // Only the question and what follows it say what is asked. The story
+    // before it describes the program in words that can mislead.
+    let (lead, focus) = super::parts(header);
+    let f = focus.to_ascii_lowercase();
+    if super::staged(&lead.to_ascii_lowercase())
+        || super::conditional(&f)
+        || super::derived(&f)
+        || f.contains("last line")
+        // A program with its own `print` or `json` is not what these sources assume.
+        || re!(r"(?m)^\s*(?:def\s+print\b|(?:print|json)\s*=[^=])").is_match(code)
+    {
+        return None;
+    }
+    let form = Form::read(&f);
+    let shows = super::printing(&f);
+    let prints = code.contains("print(");
     // A question about one variable the program leaves behind.
-    let names = re!(r"(?m)^([A-Za-z_]\w*)(?:\s*,\s*[A-Za-z_]\w*)*\s*(?:[-+*/%|&^]|//|<<|>>)?=[^=]")
+    if let Some(name) = super::asked(focus, &assigned(code)) {
+        // The same words could ask for the variable or for the output.
+        if shows && prints {
+            return None;
+        }
+        return valued(code, name, form, &f);
+    }
+    // A question that writes out one call of a function the program defines.
+    let defined = re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(")
         .captures_iter(code)
         .filter_map(|c| c.get(1).map(|m| m.as_str()))
         .collect::<Vec<_>>();
-    if let (Some(name), false, false) = (super::asked(header, &names), printing, hypothetical) {
-        let adapted = compatible(code);
-        let code = adapted.as_deref().unwrap_or(code);
-        if h.contains("json") {
-            let source = format!("{code}\nimport json\nprint(json.dumps({name}))");
-            let text = evaluate(&source, Output::Printed)?;
-            let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-            let fits = match &value {
-                serde_json::Value::Array(items) => {
-                    !h.contains("json object")
-                        && (!h.contains("integers") || items.iter().all(|v| v.is_i64()))
-                }
-                serde_json::Value::Object(_) => !h.contains("json array"),
-                _ => false,
-            };
-            return fits.then_some(text);
+    let quoted = super::calls(focus, &defined);
+    if let Some((_, call)) = quoted.first() {
+        // The call is answered on its own only where the program does
+        // nothing but define things, so that no earlier call changes it.
+        let idle = code.lines().all(|line| {
+            line.is_empty()
+                || line.starts_with([' ', '\t', '#', '@', ')', ']', '}'])
+                || ["def ", "import ", "from ", "class "]
+                    .iter()
+                    .any(|start| line.starts_with(start))
+                || re!(r"^[A-Za-z_]\w*\s*=[^=]").is_match(line)
+                    && super::calls(line, &defined).is_empty()
+        });
+        if quoted.iter().any(|(_, other)| other != call) || !idle || prints {
+            return None;
         }
-        if h.contains("integer") || h.contains("digits") {
-            let value = evaluate(&format!("{code}\n{name}"), Output::Literal)?;
-            return value.parse::<i128>().is_ok().then_some(value);
-        }
-        return None;
+        return re!(r"\b(?:returns?|returned|evaluates?|gives?|produces?|yields?|value\s+of|result\s+of|hands?\s+back|what\s+is|what's|comput\w+|calculat\w+)\b")
+            .is_match(&f)
+            .then(|| valued(code, call, form, &f))?;
     }
-    if !printing || !code.contains("print(") || hypothetical {
+    if !(shows || narrated(&f, code)) || !prints {
         return None;
     }
     // Programs that need no adaptation run as they are.
     let source = compatible(code).unwrap_or_else(|| code.to_owned());
-    let value = evaluate(&source, Output::Printed)?;
-    if value.trim() != value || value.contains('\n') || value.is_empty() {
-        return None;
-    }
-    let integers = || value.split(' ').all(|v| v.parse::<i128>().is_ok());
-    if h.contains("json") {
-        let parsed: serde_json::Value = serde_json::from_str(&value).ok()?;
-        if h.contains("json array") && !parsed.is_array()
-            || h.contains("json object") && !parsed.is_object()
-        {
-            return None;
-        }
-    } else if h.contains("integers") || h.contains("numbers") {
-        let count = ["two", "three", "four", "five", "six"]
-            .iter()
-            .position(|n| {
-                h.contains(&format!("{n} integers"))
-                    || h.contains(&format!("{n} numbers"))
-                    || h.contains(&format!("{n} printed integers"))
-            })
-            .map(|i| i + 2);
-        if !integers() || count.is_some_and(|n| value.split(' ').count() != n) {
-            return None;
-        }
-    } else if h.contains("integer") || h.contains("digits") || h.contains("number") {
-        if value.parse::<i128>().is_err() {
-            return None;
-        }
-    } else if !["line", "output", "string", "exactly", "text"]
-        .iter()
-        .any(|x| h.contains(x))
-    {
-        return None;
-    }
-    Some(value)
+    let value = exact(&source, Output::Printed)?;
+    form.shows(&f, &value).then_some(value)
 }

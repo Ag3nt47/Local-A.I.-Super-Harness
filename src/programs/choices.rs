@@ -16,9 +16,35 @@ struct Check {
 /// Whether a candidate's output meets the check, if the output decides it.
 type Verdict = Box<dyn Fn(&str) -> Option<bool>>;
 
+/// A program with a gap and a closing list of lettered candidates for it,
+/// with the gap written as `___`. Other common ways of marking a gap are
+/// accepted when the candidates are there.
+pub(super) fn blanked(code: &str) -> Option<String> {
+    let last = code.lines().rev().find(|line| !line.trim().is_empty())?;
+    if !option().is_match(last) {
+        return code.contains("___").then(|| code.to_owned());
+    }
+    let marked = re!(r"_{3,}").replace_all(code, "___");
+    if marked.contains("___") {
+        return Some(marked.into_owned());
+    }
+    let other = re!(r"\?{3,}|(?i:<\s*blank\s*>|\[\s*blank\s*\]|\{\{\s*blank\s*\}\})|\bBLANK\b");
+    other
+        .is_match(code)
+        .then(|| other.replace_all(code, "___").into_owned())
+}
+
+fn option() -> &'static regex::Regex {
+    re!(r"(?m)^(?:\(([A-Za-z])\)|([A-Za-z])[.):])[ \t]+([^\r\n]+)$")
+}
+
 pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let h = header.to_ascii_lowercase();
-    let matcher = re!(r"(?m)^([A-Z])[.)]\s+([^\r\n]+)$");
+    // The reply is the letter of a candidate, so the question must ask for one.
+    if !re!(r"\bletters?\b|\b[a-d],?\s+(?:or\s+)?[b-e]\b").is_match(&h) {
+        return None;
+    }
+    let matcher = option();
     let first = matcher.find(code)?.start();
     let template = code[..first].trim_end();
     let suffix = &code[first..];
@@ -28,8 +54,8 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let mut cursor = 0;
     for c in matcher.captures_iter(suffix) {
         let span = c.get(0)?;
-        let label = c.get(1)?.as_str();
-        let option = c.get(2)?.as_str().trim();
+        let label = c.get(1).or(c.get(2))?.as_str();
+        let option = c.get(3)?.as_str().trim();
         if !suffix[cursor..span.start()].trim().is_empty()
             || !seen.insert(label)
             || seen.len() > 8
@@ -63,9 +89,17 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
         Some(checks) => checks,
         None => {
             let examples = examples(lang, header, template)?;
+            let integral = lang == "python" && integers_only(&h);
             options
                 .iter()
-                .map(|option| by_example(lang, &examples, template, option))
+                .map(|option| {
+                    // A candidate that breaks a stated limit fails outright.
+                    if integral && floating(option) {
+                        check_python("False".into())
+                    } else {
+                        by_example(lang, &examples, template, option)
+                    }
+                })
                 .collect::<Option<Vec<_>>>()?
         }
     };
@@ -99,150 +133,392 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     Some(valid[0].into())
 }
 
+/// A requirement that the result is exact for integers of any size, or
+/// that no floating-point value is used on the way.
+fn integers_only(h: &str) -> bool {
+    // "never returns a float" is about the kind of the result, which a
+    // candidate may well reach through one.
+    re!(r"(?x)
+          \b(?:without|no|avoid\w*|never)\b([^.;:?!]{0,40})\bfloat(?:s|ing)?\b
+        | \binteger(?:-only|\s+only)?\s+arithmetic\b | \b(?:hundreds|thousands)\s+of\s+digits\b
+        | \barbitrary[\s-]+precision\b
+        | \b(?:arbitrarily|extremely|very)\s+(?:large|big|long)\s+(?:integers|ints)\b
+        | \b(?:huge|enormous|big|giant)\s+integers\b")
+    .captures_iter(h)
+    .any(|c| {
+        c.get(1)
+            .is_none_or(|gap| !re!(r"return|giv|produc|result|output|yield").is_match(gap.as_str()))
+    })
+}
+
+/// Whether an expression computes with floating-point values.
+fn floating(option: &str) -> bool {
+    // Text inside quotes is data, not arithmetic.
+    let code = re!(r#"'[^']*'|"[^"]*""#).replace_all(option, "''");
+    let code = code.replace("//", " ");
+    code.contains('/')
+        || re!(r"\bfloat\b|\d\.\d|\d\.(?:\D|$)|(?:^|[^\w.])\.\d|\d[eE][-+]?\d|\*\*\s*-|\bmath\.(?:floor|ceil|sqrt|log\w*|pow|exp|trunc|fmod)\b|\bround\(|\bdivmod\b.*\.")
+            .is_match(&code)
+}
+
 /// What a question says the finished code must do.
 enum Examples {
-    /// Calls with the value each must produce, in the program's language.
-    Calls(Vec<(String, String)>),
+    /// Expressions with the value each must have, in the program's language.
+    Values(Vec<(String, String)>),
+    /// The one line the finished program must print.
+    Prints(String),
     /// The rows a query must return, in order.
     Rows(Vec<String>),
 }
 
-/// A complete value at the start of `text`: a bracketed value with balanced
-/// brackets, a quoted string, a number or a keyword.
-fn literal(text: &str) -> Option<&str> {
-    let bytes = text.as_bytes();
-    match *bytes.first()? {
-        b'[' | b'(' | b'{' | b'\'' | b'"' => {
-            let (mut depth, mut quote, mut i) = (0usize, None, 0);
-            while let Some(&b) = bytes.get(i) {
-                match quote {
-                    Some(_) if b == b'\\' => i += 1,
-                    Some(q) if b == q => quote = None,
-                    Some(_) => (),
-                    None => match b {
-                        b'\'' | b'"' => quote = Some(b),
-                        b'[' | b'(' | b'{' => depth += 1,
-                        b']' | b')' | b'}' => depth = depth.checked_sub(1)?,
-                        _ => (),
-                    },
-                }
-                if depth == 0 && quote.is_none() {
-                    return text.get(..=i);
-                }
-                i += 1;
-            }
-            None
-        }
-        _ => re!(r"^(?:-?\d+(?:\.\d+)?|True|False|None|true|false|null)\b")
-            .find(text)
-            .map(|m| m.as_str()),
-    }
+/// "must return", "has to give", "is", "->": the words between a call and
+/// the value it is stated to have. `firm` leaves out the plain present
+/// tense, which can also describe what the faulty code does now.
+fn verb(text: &str, firm: bool) -> Option<&str> {
+    let stated = re!(r"(?x)^(?:
+          \s+(?:must|should|has\s+to|have\s+to|needs?\s+to|ought\s+to|is\s+to|will|shall
+              |is\s+(?:expected|supposed|meant|required)\s+to)\s+
+            (?:then\s+|always\s+|still\s+|correctly\s+|now\s+|in\s+turn\s+)?
+            (?:be|equal|return|give|yield|produce|output|evaluate\s+to|come\s+out\s+as|come\s+back\s+as
+              |come\s+to|result\s+in|make|deliver|hand\s+back|give\s+back|work\s+out\s+to)\s+
+        | \s*(?:===?|->|=>|-->)\s*
+        )");
+    let plain = re!(r"(?x)^(?:
+          \s+(?:is|returns|gives|equals|yields|produces|outputs|evaluates\s+to|comes\s+out\s+as
+              |comes\s+back\s+as|comes\s+to|results\s+in|makes|delivers|hands\s+back|gives\s+back
+              |works\s+out\s+to)\s+
+        | \s*=\s*
+        )");
+    let rest = match stated.find(text) {
+        Some(m) => &text[m.end()..],
+        None if !firm => &text[plain.find(text)?.end()..],
+        None => return None,
+    };
+    // "must return the list [1, 2]", "is exactly 4".
+    let filler = re!(
+        r"^(?:(?:exactly|precisely|just|only)\s+)?(?:the\s+(?:value|list|string|number|array|tuple|object|dict|dictionary|result|integer|text|word)\s+)?"
+    );
+    Some(&rest[filler.find(rest).map_or(0, |m| m.end())..])
 }
 
-/// Read the examples a question states for its one function or query.
+/// A stated value: a bracketed or quoted one, or a bare number or keyword
+/// that ends its clause. "4 times the input" is no value.
+fn stated(text: &str) -> Option<&str> {
+    let value = literal(text)?;
+    let bare = !value.starts_with(['[', '(', '{', '\'', '"']);
+    let ends = re!(
+        r"(?x)^\s*(?:$|[.,;:!?)]|(?:and|but|while|whereas|so|because|since|not|rather|when
+        |whatever|which|though|although|then|after|once)\b)"
+    );
+    (!bare || ends.is_match(&text[value.len()..])).then_some(value)
+}
+
+/// Read the examples a question states for the code it shows.
 fn examples(lang: &str, header: &str, template: &str) -> Option<Examples> {
     if template.matches("___").count() != 1 {
         return None;
     }
     if lang == "sqlite" {
-        let c =
-            re!(r"(?i)\b(?:must|should)\s+return\s+(?:exactly\s+)?(.+?),?\s+in\s+that\s+order\b")
-                .captures(header)?;
-        let rows = re!(r",\s*(?:and\s+)?|\s+and\s+")
-            .split(&c[1])
-            .map(|item| item.trim_matches(['\'', '"', '`', ' ']).to_owned())
-            .collect::<Vec<_>>();
-        let plain = rows
-            .iter()
-            .all(|row| !row.is_empty() && re!(r"^[\w.-]+$").is_match(row));
-        return (plain && rows.len() <= 32).then_some(Examples::Rows(rows));
+        return rows(header).map(Examples::Rows);
     }
     let definition = if lang == "python" {
         re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:")
     } else {
-        re!(r"(?m)^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)")
+        re!(
+            r"(?m)^(?:async\s+)?(?:function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?\(([^)]*)\)\s*=>)"
+        )
     };
-    let mut definitions = definition.captures_iter(template);
-    let first = definitions.next()?;
-    if definitions.next().is_some() {
-        return None;
-    }
-    let (name, parameters) = (&first[1], first[2].trim());
+    let functions = definition
+        .captures_iter(template)
+        .filter_map(|c| {
+            let name = c.get(1).or(c.get(3))?.as_str();
+            let parameters = c.get(2).or(c.get(4))?.as_str().trim();
+            Some((name, parameters))
+        })
+        .collect::<Vec<_>>();
+    // Words that describe what the code does now, before the repair. With
+    // them present only a requirement counts as an example.
+    let marked = re!(
+        r"(?xi)\b(?:currently|right\s+now|at\s+the\s+moment|at\s+present|presently|today|for\s+now
+          |so\s+far|wrong\w*|incorrect\w*|mistak\w*|bug\w*|broken|breaks?|fail\w*|instead|actually
+          |unfortunately|as\s+written|as\s+it\s+stands|as\s+is|still|but|yet|although|though
+          |whereas|fix\w*|repair\w*|problem|issue|rather\s+than|keeps?|used\s+to
+          |(?:makes?|making|gets?|getting)\s+(?:it|this|that|the\s+\w+)\s+
+          |so\s+(?:that\s+)?(?:it|this|that)\s+)\b"
+    )
+    .is_match(header);
     let mut found = Vec::new();
     // "name(arguments) must be VALUE"
-    let verb =
-        re!(r"^\s+(?:(?:must|should)\s+(?:be|equal|return|give|yield)|is|returns|gives|equals)\s+");
-    let needle = format!("{name}(");
-    let mut at = 0;
-    while let Some(offset) = header.get(at..).and_then(|rest| rest.find(&needle)) {
-        let start = at + offset;
-        at = start + needle.len();
-        let joined = header[..start]
-            .bytes()
-            .last()
-            .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'$'));
-        let Some(arguments) = literal(&header[start + name.len()..]).filter(|_| !joined) else {
+    let names = functions.iter().map(|f| f.0).collect::<Vec<_>>();
+    let quoted = calls(header, &names);
+    // A requirement that is not about a quoted call may be the repair that
+    // is wanted, with a quoted call showing the fault.
+    let firm = marked
+        || re!(r"(?i)\b(?:must|should|has\s+to|have\s+to|needs?\s+to|ought\s+to)\s+(?:\w+\s+)?(?:return|give|be|equal|produce|yield|output|print|come)\b")
+            .find_iter(header)
+            .any(|m| {
+                !quoted.iter().any(|(start, call)| {
+                    header
+                        .get(start + call.len()..m.start())
+                        .is_some_and(|gap| gap.trim().is_empty())
+                })
+            });
+    for (start, call) in quoted {
+        let rest = &header[start + call.len()..];
+        let Some(after) = verb(rest, firm) else {
             continue;
         };
-        let rest = &header[start + name.len() + arguments.len()..];
-        // A description in words, such as "must equal the true quotient", is
-        // no example.
-        if let Some(value) = verb.find(rest).and_then(|v| literal(&rest[v.end()..])) {
-            found.push((format!("{name}{arguments}"), value.to_owned()));
+        // "must give the size values 2, 0 and 7": one field of each
+        // item of the result.
+        if let Some(c) = re!(r"^the\s+([A-Za-z_]\w*)\s+values\s+").captures(after) {
+            let (field, mut rest) = (&c[1], &after[c[0].len()..]);
+            let mut values = Vec::new();
+            while let Some(value) = literal(rest) {
+                values.push(value);
+                rest = &rest[value.len()..];
+                match re!(r"^(?:,\s*(?:and\s+)?|\s+and\s+)").find(rest) {
+                    Some(gap) => rest = &rest[gap.end()..],
+                    None => break,
+                }
+            }
+            if values.len() < 2 {
+                return None;
+            }
+            let projected = if lang == "python" {
+                format!("[__sb_i['{field}'] for __sb_i in {call}]")
+            } else {
+                format!("{call}.map(__sb_i => __sb_i.{field})")
+            };
+            found.push((projected, format!("[{}]", values.join(", "))));
+        } else if let Some(value) = stated(after) {
+            found.push((call.to_owned(), value.to_owned()));
         }
     }
-    if !parameters.is_empty() && !parameters.contains(',') {
-        // "For INPUT it must return VALUE"
-        let follows = re!(r"^,?\s+it\s+(?:must|should)\s+(?:return|give|be|yield)\s+");
-        for lead in re!(r"(?i)\bfor\s+").find_iter(header) {
-            let Some(input) = literal(&header[lead.end()..]) else {
-                continue;
-            };
-            let rest = &header[lead.end() + input.len()..];
-            if let Some(value) = follows.find(rest).and_then(|v| literal(&rest[v.end()..])) {
-                found.push((format!("{name}({input})"), value.to_owned()));
+    // "must return VALUE for name(arguments)", or for the one argument.
+    let single = match functions.as_slice() {
+        [(name, parameters)]
+            if !parameters.is_empty() && !parameters.contains([',', '=', '*', '{', '[', '.']) =>
+        {
+            Some(*name)
+        }
+        _ => None,
+    };
+    let required = re!(
+        r"(?x)\b(?:must|should|has\s+to|have\s+to|needs?\s+to|ought\s+to|is\s+to|will|shall
+          |is\s+(?:expected|supposed|meant|required)\s+to)\s+(?:then\s+|always\s+|still\s+|correctly\s+|now\s+)?
+          (?:be|equal|return|give|yield|produce|output|evaluate\s+to|come\s+out\s+as|result\s+in)\s+
+          (?:(?:exactly|precisely|just|only)\s+)?
+          (?:the\s+(?:value|list|string|number|array|tuple|object|dict|dictionary|result|integer|text|word)\s+)?"
+    );
+    let link = re!(
+        r"^\s+(?:for|when\s+given|when\s+called\s+(?:with|as|on)|when\s+passed|on|given)\s+(?:the\s+(?:input|call|list|string|array|argument)\s+)?"
+    );
+    for m in required.find_iter(header) {
+        let rest = &header[m.end()..];
+        let Some(value) = literal(rest) else {
+            continue;
+        };
+        let Some(link) = link.find(&rest[value.len()..]) else {
+            continue;
+        };
+        let target = &rest[value.len() + link.end()..];
+        match (calls(target, &names).first(), single) {
+            (Some((0, call)), _) => found.push(((*call).to_owned(), value.to_owned())),
+            (_, Some(name)) => {
+                if let Some(input) = stated(target) {
+                    found.push((format!("{name}({input})"), value.to_owned()));
+                }
+            }
+            _ => (),
+        }
+    }
+    if let [(name, parameters)] = functions.as_slice() {
+        if !parameters.is_empty() && !parameters.contains([',', '=', '*', '{', '[', '.']) {
+            // "For INPUT it must return VALUE", "for INPUT that is VALUE"
+            let lead = re!(
+                r"(?i)\b(?:for|given|on|with|from|when\s+(?:given|passed|fed|called\s+(?:with|on)))\s+(?:(?:the|an?)\s+(?:input|list|string|array|value|argument|number|word|text)\s+)?"
+            );
+            // "that is 12" names the value just asked for, whatever else
+            // the question requires. "it returns 12" can describe a fault.
+            let subject = re!(
+                r"^,?\s+(?:(it|this|the\s+(?:output|function))|(the\s+(?:result|value|total|count|sum))|that|the\s+answer)\b"
+            );
+            for lead in lead.find_iter(header) {
+                let Some(input) = literal(&header[lead.end()..]) else {
+                    continue;
+                };
+                let rest = &header[lead.end() + input.len()..];
+                let value = subject
+                    .captures(rest)
+                    .and_then(|s| {
+                        let firm = if s.get(1).is_some() {
+                            firm
+                        } else {
+                            s.get(2).is_some() && marked
+                        };
+                        verb(&rest[s[0].len()..], firm)
+                    })
+                    .and_then(stated);
+                if let Some(value) = value {
+                    found.push((format!("{name}({input})"), value.to_owned()));
+                }
+            }
+            // "INPUT must become VALUE", "INPUT -> VALUE"
+            let turns = re!(r"(?x)\s+(?:
+                  (?:must|should|has\s+to|needs?\s+to|ought\s+to|will|is\s+(?:expected|supposed|meant)\s+to)\s+
+                  (?:become|turn\s+into|give|yield|produce|map\s+to|come\s+out\s+as|result\s+in)
+                | (?:->|=>|-->)
+                )\s+");
+            for v in turns.find_iter(header) {
+                let before = &header[..v.start()];
+                let input = (0..before.len())
+                    .rev()
+                    .filter(|i| before.is_char_boundary(*i))
+                    .find(|i| literal(&before[*i..]).is_some_and(|l| l.len() == before.len() - i))
+                    .map(|i| &before[i..]);
+                // A call before the verb was read above.
+                let Some(input) = input.filter(|i| !i.starts_with('(')) else {
+                    continue;
+                };
+                if let Some(value) = stated(&header[v.end()..]) {
+                    found.push((format!("{name}({input})"), value.to_owned()));
+                }
             }
         }
-        // "INPUT must become VALUE"
-        for v in re!(r"\s+(?:must|should)\s+(?:become|turn\s+into)\s+").find_iter(header) {
-            let before = &header[..v.start()];
-            let input = (0..before.len())
-                .rev()
-                .filter(|i| before.is_char_boundary(*i))
-                .find(|i| literal(&before[*i..]).is_some_and(|l| l.len() == before.len() - i))
-                .map(|i| &before[i..])?;
-            let value = literal(&header[v.end()..])?;
-            found.push((format!("{name}({input})"), value.to_owned()));
-        }
     }
-    (!found.is_empty() && found.len() <= 8).then_some(Examples::Calls(found))
+    // "must print VALUE", for a program that writes its result out.
+    let writes = template.contains(if lang == "python" {
+        "print("
+    } else {
+        "console.log("
+    });
+    let shown = re!(r"(?x)\b(?:must|should|has\s+to|have\s+to|needs?\s+to|ought\s+to|will|shall
+          |is\s+(?:expected|supposed|meant|required)\s+to|so\s+(?:that\s+)?it|makes?\s+it
+          |makes?\s+the\s+(?:program|script|code|snippet))\s+
+          (?:then\s+|correctly\s+|finally\s+)?(?:prints?|outputs?|displays?|logs?|shows?|writes?)\s+
+          (?:out\s+)?(?:exactly\s+|just\s+|only\s+)?(?:the\s+(?:line|text|string|number|value|output)\s+)?")
+    .find_iter(header)
+    .filter_map(|m| {
+        let rest = &header[m.end()..];
+        if let Some(quoted) = literal(rest).filter(|v| v.starts_with(['\'', '"'])) {
+            return Some(quoted[1..quoted.len() - 1].to_owned());
+        }
+        if let Some(bracketed) = literal(rest).filter(|v| v.starts_with(['[', '(', '{'])) {
+            return Some(bracketed.to_owned());
+        }
+        let run = re!(r"^-?\d+(?:\.\d+)?(?: -?\d+(?:\.\d+)?)*").find(rest)?;
+        stated(&rest[run.as_str().rfind(' ').map_or(0, |i| i + 1)..])?;
+        Some(run.as_str().to_owned())
+    })
+    .collect::<Vec<_>>();
+    match (found.len(), shown.as_slice()) {
+        (1..=8, []) => Some(Examples::Values(found)),
+        (0, [line]) if writes => Some(Examples::Prints(line.clone())),
+        _ => None,
+    }
+}
+
+/// "has to give north, east and west, in that order": the rows a query has
+/// to produce, read from the words before a statement of their order.
+fn rows(header: &str) -> Option<Vec<String>> {
+    let said = re!(
+        r"(?xi)\b(?:(?:must|should|has\s+to|have\s+to|needs?\s+to|ought\s+to|will|shall
+          |is\s+(?:expected|supposed|meant|required)\s+to)\s+(?:then\s+|always\s+)?
+          (?:return|be|give|produce|yield|output|list|show|contain|read|come\s+out\s+as|come\s+back\s+as)
+        | returns|gives|produces|yields|outputs|lists)\s+"
+    );
+    let filler = re!(
+        r"(?i)^(?:(?:exactly|precisely|just|only)\s+)?(?:the\s+(?:rows?|values?|names?|lines?|results?|strings?|numbers?)\s+)?"
+    );
+    let ordered = re!(
+        r"(?i),?\s+in\s+(?:exactly\s+|precisely\s+)?(?:that|this|the\s+same|the\s+given|the\s+stated|the\s+listed)\s+(?:order|sequence)\b"
+    );
+    let list = match ordered.find(header) {
+        Some(order) => {
+            let before = &header[..order.start()];
+            &before[said.find_iter(before).last()?.end()..]
+        }
+        // One value needs no order.
+        None => {
+            let mut single = said.find_iter(header).filter_map(|m| {
+                let rest = &header[m.end()..];
+                let rest = &rest[filler.find(rest).map_or(0, |f| f.end())..];
+                let value = stated(rest).filter(|v| !v.starts_with(['[', '(', '{']))?;
+                // A list of values without a stated order is not read.
+                re!(r"^\s*(?:$|[.;:!?]|(?:for|when|but|while|whereas|because|since|so)\b)")
+                    .is_match(&rest[value.len()..])
+                    .then_some(value)
+            });
+            let value = single.next()?;
+            if single.next().is_some() {
+                return None;
+            }
+            value
+        }
+    };
+    let list = &list[filler.find(list).map_or(0, |f| f.end())..];
+    let mut rows = Vec::new();
+    for item in re!(r",\s*(?:and\s+|then\s+)?|\s+(?:and|then)\s+").split(list) {
+        let item = item.trim();
+        let bare = item
+            .strip_prefix(['\'', '"', '`'])
+            .and_then(|i| i.strip_suffix(['\'', '"', '`']));
+        // An unquoted row is one word. Anything else is a sentence.
+        if item.is_empty() || bare.is_none() && item.contains(char::is_whitespace) {
+            return None;
+        }
+        rows.push(bare.unwrap_or(item).to_owned());
+    }
+    (rows.len() <= 32).then_some(rows)
 }
 
 /// A check that one candidate meets every stated example. A candidate that
-/// stops with an error reaches no verdict, so the question stays undecided.
+/// fails on plain data, by a missing key, a bad index or a division by
+/// zero, does not meet them. One that stops in any other way reaches no
+/// verdict, so the question stays undecided.
 fn by_example(lang: &str, examples: &Examples, template: &str, option: &str) -> Option<Check> {
     let patched = template.replace("___", option);
     match (lang, examples) {
-        ("python", Examples::Calls(calls)) => {
-            let tests = calls
+        ("python", Examples::Values(values)) => {
+            let tests = values
                 .iter()
-                .map(|(call, value)| format!("({call}) == ({value})"))
+                .map(|(got, want)| format!("({got}) == ({want})"))
                 .collect::<Vec<_>>();
-            check_python(format!("{patched}\n{}", tests.join(" and ")))
+            let mut check = check_python(format!(
+                "{patched}\ndef __sb_met():\n    try:\n        return bool({})\n    except (KeyError, IndexError, ZeroDivisionError):\n        return False\n__sb_met()",
+                tests.join(" and ")
+            ))?;
+            // The answer rests on what the candidates return, so each must
+            // run as it would under CPython.
+            check.mode |= vm::EXACT;
+            Some(check)
         }
-        ("javascript", Examples::Calls(calls)) => {
-            let (got, want): (Vec<_>, Vec<_>) = calls
+        ("javascript", Examples::Values(values)) => {
+            if re!(r"\b(?:Date|random|Intl|setTimeout|setInterval|fetch|document|window|navigator|process|require|import|eval)\b").is_match(&patched) {
+                return None;
+            }
+            let (got, want): (Vec<_>, Vec<_>) = values
                 .iter()
-                .map(|(call, value)| (call.as_str(), format!("({value})")))
+                .map(|(got, want)| (got.as_str(), format!("({want})")))
                 .unzip();
+            // A name the guest lacks is no fault of the candidate.
             check_js(
                 format!(
-                    "{patched}\n;JSON.stringify([{}]) === JSON.stringify([{}])",
+                    "{patched}\n;(() => {{ try {{ return JSON.stringify([{}]) === JSON.stringify([{}]); }} catch (e) {{ if (e instanceof ReferenceError) throw e; return false; }} }})()",
                     got.join(","),
                     want.join(",")
                 ),
                 0,
             )
+        }
+        ("python", Examples::Prints(line)) => Some(printed(
+            Language::Python,
+            patched,
+            Output::Printed as i32 | vm::EXACT,
+            line,
+        )),
+        ("javascript", Examples::Prints(line)) => {
+            Some(printed(Language::JavaScript, patched, 1, line))
         }
         ("sqlite", Examples::Rows(rows)) => {
             let rows = rows.clone();
@@ -261,6 +537,18 @@ fn by_example(lang: &str, examples: &Examples, template: &str, option: &str) -> 
             })
         }
         _ => None,
+    }
+}
+
+/// A check that a program prints one stated line.
+fn printed(lang: Language, source: String, mode: i32, line: &str) -> Check {
+    let squeeze = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = squeeze(line);
+    Check {
+        lang,
+        source,
+        mode,
+        verdict: Box::new(move |output| Some(squeeze(output) == line)),
     }
 }
 

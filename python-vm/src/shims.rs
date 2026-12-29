@@ -1,4 +1,5 @@
-//! Source rewrites for two gaps in the interpreter's generators.
+//! Source rewrites for gaps in the interpreter: two in its generators and
+//! one missing decorator.
 //!
 //! A generator expression consumed whole by one call behaves like a list
 //! there. The interpreter charges each nested generator heavily against its
@@ -150,6 +151,81 @@ impl SourceOrderVisitor<'_> for Pass {
     }
 }
 
+/// `functools.wraps` copies a function's name, documentation and attributes
+/// onto its wrapper. A program that reads none of those runs the same with
+/// a decorator that returns the wrapper as it is.
+pub fn wraps(source: String) -> String {
+    const READS: [&str; 12] = [
+        "__name__",
+        "__doc__",
+        "__wrapped__",
+        "__qualname__",
+        "__module__",
+        "__dict__",
+        "__annotations__",
+        "hasattr",
+        "getattr",
+        "vars(",
+        "dir(",
+        "_sb_w",
+    ];
+    if !source.contains("wraps") || READS.iter().any(|read| source.contains(read)) {
+        return source;
+    }
+    let Ok(module) = parse_module(&source) else {
+        return source;
+    };
+    // Only an import that is a statement of its own at the top level.
+    let mut out = source.clone();
+    let mut changed = false;
+    for stmt in module.syntax().body.iter().rev() {
+        let ruff_python_ast::Stmt::ImportFrom(import) = stmt else {
+            continue;
+        };
+        if import.module.as_ref().map(Identifier::as_str) != Some("functools") || import.level != 0
+        {
+            continue;
+        }
+        let mut others = Vec::new();
+        let mut wraps = false;
+        for alias in &import.names {
+            match (alias.name.as_str(), &alias.asname) {
+                ("wraps", None) => wraps = true,
+                ("wraps", Some(_)) => return source,
+                (name, None) => others.push(name.to_owned()),
+                (name, Some(asname)) => others.push(format!("{name} as {asname}")),
+            }
+        }
+        if !wraps {
+            continue;
+        }
+        let mut lines = String::new();
+        if !others.is_empty() {
+            lines.push_str(&format!("from functools import {}\n", others.join(", ")));
+        }
+        lines.push_str("def wraps(_sb_wf): return lambda _sb_wg: _sb_wg");
+        out.replace_range(stmt.range().to_std_range(), &lines);
+        changed = true;
+    }
+    // The same decorator reached through the module, where every use of
+    // it is a decorator line.
+    let uses = out.matches("functools.wraps(").count();
+    let decorators = out
+        .lines()
+        .filter(|line| line.trim_start().starts_with("@functools.wraps("))
+        .count();
+    if uses > 0 && uses == decorators {
+        out = out.replace("@functools.wraps(", "@_sb_wraps(");
+        out.insert_str(0, "def _sb_wraps(_sb_wf): return lambda _sb_wg: _sb_wg\n");
+        changed = true;
+    }
+    if changed {
+        out
+    } else {
+        source
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::evaluate;
@@ -199,6 +275,25 @@ mod tests {
             ("def g():\n    yield 1\nx = g()\nx.close()\nprint(list(x))", None),
         ] {
             assert_eq!(evaluate(body, 0).as_deref(), expected, "{body}");
+        }
+    }
+    #[test]
+    fn a_wrapper_that_copies_names_nobody_reads() {
+        let stacked = "from functools import wraps, reduce\ndef twice(f):\n    @wraps(f)\n    def inner(*args, **kwargs):\n        return f(*args, **kwargs) * 2\n    return inner\ndef logged(f):\n    @wraps(f)\n    def inner(*args):\n        calls.append(args)\n        return f(*args)\n    return inner\ncalls = []\n@logged\n@twice\ndef add(a, b=1):\n    return a + b\nprint(add(2), add(3, 4), calls, reduce(add, [1, 2, 3]))";
+        for (body, expected) in [
+            (stacked.to_owned(), Some("6 14 [(2,), (3, 4), (1, 2), (6, 3)] 18")),
+            (
+                "import functools\ndef shout(f):\n    @functools.wraps(f)\n    def inner(s):\n        return f(s).upper() + '!'\n    return inner\n@shout\ndef greet(name):\n    return 'hi ' + name\nprint(greet('bo'))".to_owned(),
+                Some("HI BO!"),
+            ),
+            // The copied name is read, so the run is refused.
+            (format!("{stacked}\nprint(add.__name__)"), None),
+            (
+                "from functools import wraps as keep\ndef d(f):\n    @keep(f)\n    def inner():\n        return f()\n    return inner\n@d\ndef one():\n    return 1\nprint(one())".to_owned(),
+                None,
+            ),
+        ] {
+            assert_eq!(evaluate(&body, 0).as_deref(), expected, "{body}");
         }
     }
 }
