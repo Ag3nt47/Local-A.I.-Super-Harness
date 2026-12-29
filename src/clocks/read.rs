@@ -94,10 +94,10 @@ pub(super) struct Problem {
     pub(super) form: Form,
 }
 
-struct Raw {
-    text: String,
-    cap: bool,
-    stop: bool,
+pub(super) struct Raw {
+    pub(super) text: String,
+    pub(super) cap: bool,
+    pub(super) stop: bool,
 }
 
 const HOURS: [&str; 5] = ["hours", "hour", "hrs", "hr", "h"];
@@ -304,7 +304,7 @@ impl Lexer<'_> {
     }
 }
 
-fn lex(raw: &[Raw]) -> Option<Vec<Tok>> {
+pub(super) fn lex(raw: &[Raw]) -> Option<Vec<Tok>> {
     let mut lexer = Lexer { raw, at: 0 };
     let mut toks = Vec::new();
     while lexer.at < raw.len() {

@@ -174,10 +174,9 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let mut sides: Option<(String, String)> = None;
     let (mut listed, mut shared, mut counted) = (false, false, false);
     let mut story: Vec<String> = Vec::new();
-    let mut lead = text::Lead::default();
     for shape in shapes.iter().take(opening) {
         let mut said = plain.read(shape);
-        if !lead.admits(&said, &[]) {
+        if !text::speaks(&said, &[]) {
             return None;
         }
         // "numbered 1 to 5 from left to right" gives the size and the sides.
@@ -303,7 +302,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
         .split(' ')
         .partition(|t| asks.contains(t));
     let fine = wide.iter().any(|t| ["who", "which"].contains(t));
-    let (stated, order) = text::array_reply(&reply)?;
+    let (stated, order) = text::array_reply(&reply, &story)?;
     // Two ends make a range only with a word that joins them: "last
     // bay 1" is not "from the last bay to bay 1".
     let asked = doc.question.iter().flatten().chain(&doc.reply);

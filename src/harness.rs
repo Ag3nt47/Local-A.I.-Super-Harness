@@ -36,6 +36,8 @@ mod multistep;
 mod network;
 #[path = "pace.rs"]
 mod pace;
+#[path = "pattern.rs"]
+pub(crate) mod pattern;
 #[path = "plans.rs"]
 mod plans;
 #[path = "programs.rs"]
@@ -64,6 +66,8 @@ mod transform;
 mod vm;
 #[path = "word_math.rs"]
 mod word_math;
+#[path = "wordlist.rs"]
+mod wordlist;
 
 #[derive(Debug)]
 pub struct Plan {
@@ -215,8 +219,9 @@ fn concise(t: &str) -> bool {
     // A specific output format near the end of a question can be easy
     // to lose after code or several numeric constraints. Remind the model
     // once at the end. Never shorten the caller's actual generation limit.
-    static SHORT_FORM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(concat!(
+    static SHORT_FORM: std::sync::LazyLock<crate::harness::pattern::Regex> =
+        std::sync::LazyLock::new(|| {
+            crate::harness::pattern::Regex::new(concat!(
             r"(?:^|[.?!]\s+)(?:use|reply|answer|return|give|respond|provide|write)",
             r"(?: with)?(?: only| just)?(?: with)? (?:a |the )?(?:",
             r"(?:(?:one|two|three|four|five|six|[1-9]) )?digits?|total|",
@@ -227,7 +232,7 @@ fn concise(t: &str) -> bool {
             r"(?: only| alone)?[.!]?$"
         ))
         .unwrap()
-    });
+        });
     warmable!(SHORT_FORM);
     let spec = t.lines().next().unwrap_or("").trim();
     if SHORT_FORM.is_match(spec)
@@ -237,15 +242,17 @@ fn concise(t: &str) -> bool {
     {
         return true;
     }
-    static SPEC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(concat!(
+    static SPEC: std::sync::LazyLock<crate::harness::pattern::Regex> = std::sync::LazyLock::new(
+        || {
+            crate::harness::pattern::Regex::new(concat!(
           r"(?:^|[.?!]\s+)(?:(?:respond|answer|reply|return|provide|give|supply|output|write|print)(?: only)?(?: with)? )?",
           r"(?:(?:only|just) )?(?:the |an? |its )?(?:final |printed |numeric |resulting |corrected |missing |single |full |24-hour |decimal )?",
           r"(?:number|integer|fraction|digit|value|letter|score|time|amount|count|yes or no|yes/no|index|result|",
           r"big o(?: expression)?|operator|word|argument|answer|printed text|line number|weekday|name)",
           r"(?: as [a-z:/ ]+| in [a-z:/ ]+)?(?: alone| only)?(?:,? (?:no |without )[a-z ,]+)?[.!]?$"
         )).unwrap()
-    });
+        },
+    );
     warmable!(SPEC);
     [" only", "only ", " alone", "just ", "no explanation"]
         .iter()
@@ -581,6 +588,13 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
         if let Some(answer) = symbolic::solve(task) {
             return direct("symbolic", answer);
         }
+        // A question with a program is most likely about that program.
+        let code_first = guest && may_run_guest(task);
+        if code_first {
+            if let Some((route, answer)) = programs::solve(task) {
+                return direct(route, answer);
+            }
+        }
         type Tool = fn(&str) -> Option<String>;
         let deep: [(&'static str, Tool); 7] = [
             ("figures", figures::solve),
@@ -596,7 +610,7 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
                 return direct(route, answer);
             }
         }
-        if guest {
+        if guest && !code_first {
             if let Some((route, answer)) = programs::solve(task) {
                 return direct(route, answer);
             }

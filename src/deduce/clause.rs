@@ -2,6 +2,7 @@
 //! that only set the scene, reply instructions, and clauses joined by
 //! "and" or "but".
 
+use super::gist;
 use super::text::{among, count, harmless, measure, member, DANGER};
 use super::world::Clue;
 
@@ -15,6 +16,8 @@ pub(super) fn scene(line: &str, n: usize, allowed: &[&str]) -> Option<bool> {
     let mut listed: Vec<usize> = Vec::new();
     let mut last_person = None;
     let mut unknown = 0;
+    let mut strange = false;
+    let mut sized = false;
     for (at, token) in tokens.iter().enumerate() {
         if let Some(person) = token.strip_prefix('@') {
             let joined = last_person.is_none_or(|before: usize| {
@@ -30,6 +33,7 @@ pub(super) fn scene(line: &str, n: usize, allowed: &[&str]) -> Option<bool> {
             last_person = Some(at);
         } else if let Some(word) = token.strip_prefix('?') {
             unknown += 1;
+            strange |= !among(gist::CLOSED, word);
             // A tool may clear a word it knows to be harmless in its own setting.
             if among(DANGER, word) && !allowed.contains(token) {
                 return None;
@@ -44,34 +48,26 @@ pub(super) fn scene(line: &str, n: usize, allowed: &[&str]) -> Option<bool> {
             if !fine {
                 return None;
             }
+            sized |= count(token) == Some(n)
+                || ["each", "diff", "list", "distinct", "either"].contains(token);
         }
     }
     let whole = listed.is_empty() || listed.len() == n;
-    (whole && tokens.len() <= 60 && unknown <= 24).then_some(!listed.is_empty())
+    // Strange words are a story only when told of the whole group.
+    let story = !strange || sized || !listed.is_empty();
+    (whole && story && tokens.len() <= 60 && unknown <= 24).then_some(!listed.is_empty())
 }
 
-/// Story sentences that hold nothing a tool reads ("It was a wet day at
-/// the regatta") are passed over only as a lead-in. Once the puzzle has
-/// begun, a sentence the tool cannot read at all might be a rule.
-#[derive(Default)]
-pub(super) struct Lead {
-    begun: bool,
-}
-
-impl Lead {
-    /// Whether this sentence may stand where it does.
-    /// `light` are symbols of the tool that say nothing by themselves.
-    pub(super) fn admits(&mut self, line: &str, light: &[&str]) -> bool {
-        let story = line.split(' ').all(|token| {
-            token.is_empty()
-                || token.starts_with('?')
-                || [",", ";", ":", "(", ")", "-", "&"].contains(&token)
-                || light.contains(&token)
-        });
-        let fine = !(story && self.begun);
-        self.begun |= !story;
-        fine
-    }
+/// Whether a line holds something the tool reads. A sentence of unknown
+/// words may be a rule in words the tool does not know, wherever it
+/// stands. `light` are symbols of the tool that say nothing by themselves.
+pub(super) fn speaks(line: &str, light: &[&str]) -> bool {
+    line.split(' ').any(|token| {
+        !(token.is_empty()
+            || token.starts_with('?')
+            || [",", ";", ":", "(", ")", "-", "&"].contains(&token)
+            || light.contains(&token))
+    })
 }
 
 /// The unknown words of a line, without their marks.
@@ -120,7 +116,7 @@ pub(super) fn digits_only(reply: &str) -> bool {
 
 /// A request for a JSON array of the names; gives the stated count and the
 /// rest of the instruction, which says in what order.
-pub(super) fn array_reply(reply: &str) -> Option<(Option<usize>, String)> {
+pub(super) fn array_reply(reply: &str, nouns: &[String]) -> Option<(Option<usize>, String)> {
     // "...; reply with the array only" says the form a second time.
     let again = re!(r" ?[;,] arr$").replace(reply, "");
     let mut tokens: Vec<&str> = again.split(' ').filter(|t| !t.is_empty()).collect();
@@ -143,6 +139,14 @@ pub(super) fn array_reply(reply: &str) -> Option<(Option<usize>, String)> {
     };
     // "The swimmers' names", "the six names".
     let owned = before(1) == Some("'s") && before(2).is_some_and(|t| t.starts_with('?'));
+    // "The swimmers' names" are everybody's, "the medallists' names" are not.
+    if owned
+        && !before(2)
+            .and_then(|t| t.strip_prefix('?'))
+            .is_some_and(|word| member(word, nouns))
+    {
+        return None;
+    }
     let start = if owned { names.checked_sub(2)? } else { names };
     let stated = start
         .checked_sub(1)

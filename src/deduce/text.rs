@@ -6,7 +6,7 @@
 
 pub(super) use super::clause::{
     array_reply, compound, digit, digits_only, distinct, group, json_array, listed, name_only,
-    scene, unknown, Lead,
+    scene, speaks, unknown,
 };
 use super::words::OPENERS;
 pub(super) use super::words::{
@@ -43,7 +43,7 @@ impl Lexicon {
         lexicon
     }
 
-    fn knows(&self, word: &str) -> bool {
+    pub(super) fn knows(&self, word: &str) -> bool {
         self.words.contains(word)
     }
 }

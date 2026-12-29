@@ -135,6 +135,13 @@ fn lettered(clause: &str, letters: usize, length: usize) -> Option<bool> {
         "denoting", "names", "named", "place", "places", "positions", "position", "blanks",
         "blank", "filled", "whole", "behind", "under", "beneath",
     ];
+    // "Each letter stands for six" gives a value, not a count of digits.
+    if words(clause)
+        .last()
+        .is_some_and(|word| small(word).is_some())
+    {
+        return None;
+    }
     let mut distinct = false;
     for word in words(clause) {
         if word.starts_with('=') && word.len() == 2 {
@@ -161,6 +168,20 @@ fn lettered(clause: &str, letters: usize, length: usize) -> Option<bool> {
 pub(super) fn masked(question: &Question) -> Option<String> {
     let (mask, names, sentences) = marked(&question.raw)?;
     let (ask, facts) = sentences.split_last()?;
+    // "Six digits are missing" has to name as many as there are letters.
+    let gone = re!(
+        r"\b(",
+        num!(),
+        r") (?:digits?|letters?) (?:is|are) (?:missing|unknown|hidden|gone",
+        r"|lost|illegible|unreadable)\b"
+    );
+    let short = |fact: &String| {
+        gone.captures(fact)
+            .is_some_and(|found| small(cap(&found, 1)) != Some(names.len()))
+    };
+    if facts.iter().any(short) {
+        return None;
+    }
     // The mask may be introduced as "the six-digit number ..."; the count
     // has to be right.
     let titled = re!(

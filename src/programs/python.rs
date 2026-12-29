@@ -109,15 +109,33 @@ fn narrated(f: &str, code: &str) -> bool {
         && code.lines().last().is_some_and(|l| l.starts_with("print("))
 }
 
-/// Every variable the program assigns at the top level.
-fn assigned(code: &str) -> Vec<&str> {
-    let line = re!(
-        r"(?m)^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::[^=\n]+)?(?:[-+*/%|&^]|//|<<|>>)?=[^=]"
+/// Every variable the program assigns at the top level, also in a chain
+/// such as `a = b = 0`.
+pub(super) fn assigned(code: &str) -> Vec<&str> {
+    let target = re!(
+        r"^\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::[^=\n]+)?(?:[-+*/%|&^]|//|<<|>>)?(=)(?:[^=]|$)"
     );
-    line.captures_iter(code)
-        .filter_map(|c| c.get(1))
-        .flat_map(|m| m.as_str().split(','))
-        .map(str::trim)
+    let mut names = Vec::new();
+    for line in code.lines().filter(|l| !l.starts_with([' ', '\t'])) {
+        let mut rest = line;
+        while let Some(c) = target.captures(rest) {
+            names.extend(
+                c.get(1)
+                    .into_iter()
+                    .flat_map(|m| m.as_str().split(','))
+                    .map(str::trim),
+            );
+            rest = &rest[c.get(2).map_or(rest.len(), |m| m.end())..];
+        }
+    }
+    names
+}
+
+/// The functions the program defines at the top level.
+pub(super) fn defined(code: &str) -> Vec<&str> {
+    re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(")
+        .captures_iter(code)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
         .collect()
 }
 
@@ -128,8 +146,9 @@ fn valued(code: &str, expr: &str, form: Form, f: &str) -> Option<String> {
     let literal = || exact(&format!("{code}\n{expr}"), Output::Literal);
     match form {
         Form::Array | Form::Object | Form::Json => {
-            let source = format!("{code}\nimport json\nprint(json.dumps({expr}))");
-            let text = exact(&source, Output::Printed)?;
+            // As a value it stands apart from anything the program prints.
+            let source = format!("{code}\nimport json\njson.dumps({expr})");
+            let text = exact(&source, Output::Value)?;
             let value: serde_json::Value = serde_json::from_str(&text).ok()?;
             form.holds(f, &value).then_some(text)
         }
@@ -148,7 +167,8 @@ fn valued(code: &str, expr: &str, form: Form, f: &str) -> Option<String> {
     }
 }
 
-pub(super) fn solve(header: &str, code: &str) -> Option<String> {
+pub(super) fn solve(ask: &super::Ask) -> Option<String> {
+    let (header, code) = (ask.prose, ask.code);
     let lower = header.to_ascii_lowercase();
     let h = lower.as_str();
     if h.contains("chunk") && h.contains("fill in") && h.contains("no short") {
@@ -184,37 +204,48 @@ pub(super) fn solve(header: &str, code: &str) -> Option<String> {
         let value=exact(&format!("{code}\n{name}"),Output::Value)?;
         return Some(value.parse::<u64>().ok()?.to_string());
     }
-    // Only the question and what follows it say what is asked. The story
-    // before it describes the program in words that can mislead.
-    let (lead, focus) = super::parts(header);
-    let f = focus.to_ascii_lowercase();
-    if super::staged(&lead.to_ascii_lowercase())
-        || super::conditional(&f)
-        || super::derived(&f)
+    // Only the request says what is asked. The story describes the
+    // program in words that can mislead.
+    let names = assigned(code);
+    let prints = code.contains("print(");
+    let named =
+        super::asked(ask.request, &names).or_else(|| super::sole(ask.request, &names, prints));
+    let ask = &ask.about(named);
+    let f = ask.f.as_str();
+    if ask.altered()
         || f.contains("last line")
         // A program with its own `print` or `json` is not what these sources assume.
         || re!(r"(?m)^\s*(?:def\s+print\b|(?:print|json)\s*=[^=])").is_match(code)
     {
         return None;
     }
-    let form = Form::read(&f);
-    let shows = super::printing(&f);
-    let prints = code.contains("print(");
+    let form = Form::read(&ask.form);
+    let shows = ask.shows(false);
+    if let Some(expression) = super::composed(ask.request, &names) {
+        return (!(shows && prints)).then(|| valued(code, expression, form, &ask.form))?;
+    }
     // A question about one variable the program leaves behind.
-    if let Some(name) = super::asked(focus, &assigned(code)) {
+    if let Some(name) = named {
         // The same words could ask for the variable or for the output.
         if shows && prints {
             return None;
         }
-        return valued(code, name, form, &f);
+        return valued(code, name, form, &ask.form);
     }
     // A question that writes out one call of a function the program defines.
-    let defined = re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(")
-        .captures_iter(code)
-        .filter_map(|c| c.get(1).map(|m| m.as_str()))
-        .collect::<Vec<_>>();
-    let quoted = super::calls(focus, &defined);
-    if let Some((_, call)) = quoted.first() {
+    let defined = defined(code);
+    // "f(3) returns a list. Which one?" names the call before it asks.
+    let story =
+        re!(r"\)\s+(?:returns|gives|produces|yields)\s+(?:an?|one|some)\s").is_match(ask.story);
+    let source = if story && ask.whole && !prints && super::calls(ask.request, &defined).is_empty()
+    {
+        ask.story
+    } else {
+        ask.request
+    };
+    let quoted = super::calls(source, &defined);
+    if !quoted.is_empty() {
+        let call = super::written(source, &defined)?;
         // The call is answered on its own only where the program does
         // nothing but define things, so that no earlier call changes it.
         let idle = code.lines().all(|line| {
@@ -226,18 +257,36 @@ pub(super) fn solve(header: &str, code: &str) -> Option<String> {
                 || re!(r"^[A-Za-z_]\w*\s*=[^=]").is_match(line)
                     && super::calls(line, &defined).is_empty()
         });
-        if quoted.iter().any(|(_, other)| other != call) || !idle || prints {
+        if !idle || prints {
             return None;
         }
-        return re!(r"\b(?:returns?|returned|evaluates?|gives?|produces?|yields?|value\s+of|result\s+of|hands?\s+back|what\s+is|what's|comput\w+|calculat\w+)\b")
-            .is_match(&f)
-            .then(|| valued(code, call, form, &f))?;
+        return re!(r"\b(?:returns?|returned|evaluates?|gives?|produces?|yields?|value\s+of|result\s+of|hands?\s+back|what\s+is|what's|comes?\s+(?:back|out)|comput\w+|calculat\w+)\b|\)\s*(?:->|=>?|==|:)?\s*\?")
+            .is_match(&source.to_ascii_lowercase())
+            .then(|| valued(code, call, form, &ask.form))?;
     }
-    if !(shows || narrated(&f, code)) || !prints {
+    if !prints {
+        // A program that ends in a bare expression, where the words say so.
+        // A last call that only changes a list or a dictionary has no value.
+        let changes = re!(
+            r"\.(?:append|appendleft|extend|insert|sort|reverse|update|add|remove|discard|clear|rotate)\("
+        );
+        let closing =
+            super::locate::closing(code, false).filter(|(_, last)| !changes.is_match(last));
+        if let Some((before, last)) = closing {
+            return (super::closes(ask.prose) || ask.whole)
+                .then(|| valued(before, last, form, &ask.form))?;
+        }
+        // "sample is built from ... Evaluate it": the one variable the
+        // story introduces.
+        let name =
+            super::introduced(ask.story, &names).filter(|_| ask.points_back() || ask.whole)?;
+        return valued(code, name, form, &ask.form);
+    }
+    if !(shows || narrated(f, code) || ask.whole) {
         return None;
     }
     // Programs that need no adaptation run as they are.
     let source = compatible(code).unwrap_or_else(|| code.to_owned());
     let value = exact(&source, Output::Printed)?;
-    form.shows(&f, &value).then_some(value)
+    form.shows(&ask.form, &value).then_some(value)
 }

@@ -1,7 +1,7 @@
 //! Bind the actors and units in a word problem before constructing an
 //! arithmetic expression. Only validated quantities reach the exact evaluator.
 use super::{discrete::numeric_body, exact, word_math::number};
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 macro_rules! fields {

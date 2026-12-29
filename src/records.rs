@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 macro_rules! grammar {
     ($($part:literal),+ $(,)?) => {{
-        static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-            regex::Regex::new(concat!(r"(?i-u)\A(?:", $($part,)+ r")\z")).unwrap()
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> = std::sync::LazyLock::new(|| {
+            crate::harness::pattern::Regex::new(concat!(r"(?i-u)\A(?:", $($part,)+ r")\z")).unwrap()
         });
         warmable!(PATTERN);
         &*PATTERN

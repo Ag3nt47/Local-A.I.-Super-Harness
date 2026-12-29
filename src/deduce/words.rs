@@ -169,8 +169,8 @@ pub(super) fn same_noun(a: &str, b: &str) -> bool {
 }
 
 /// Whether `word` is one of the words of a space-separated list.
-pub(super) fn among(list: &str, word: &str) -> bool {
-    list.split_ascii_whitespace().any(|entry| entry == word)
+pub(super) fn among(list: &'static str, word: &str) -> bool {
+    crate::harness::wordlist::has(list, word)
 }
 
 /// A written list of values, and whether they are ways of travelling,

@@ -52,19 +52,19 @@ static CLUES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[WORDS, text::B
 static REPLIES: LazyLock<Lexicon> =
     LazyLock::new(|| Lexicon::new(&[text::REPLY, WORDS, text::BASE]));
 
-struct League {
-    n: usize,
+pub(super) struct League {
+    pub(super) n: usize,
     /// Points for a win, a draw and a loss.
-    points: [u32; 3],
-    totals: Vec<u32>,
+    pub(super) points: [u32; 3],
+    pub(super) totals: Vec<u32>,
     /// Known results: `(a, b, r)` with r = 0 when a won, 1 for a draw, 2 when b won.
-    known: Vec<(usize, usize, usize)>,
+    pub(super) known: Vec<(usize, usize, usize)>,
     /// A required number of drawn matches, when one is stated.
-    draws: Option<usize>,
+    pub(super) draws: Option<usize>,
 }
 
 /// What the question wants to know about a finished table.
-enum Ask {
+pub(super) enum Ask {
     Match(usize, usize),
     Draws,
     Record(usize, usize),
@@ -92,13 +92,12 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let (mut scored, mut listed, mut once, mut every) = (false, false, false, false);
     let mut ended: Vec<Option<u32>> = vec![None; n];
     let mut nouns: Vec<String> = Vec::new();
-    let mut lead = text::Lead::default();
     for line in &doc.body {
         if line.quote.is_some() {
             return None;
         }
         let said = reader(&CLUES).read(&line.words);
-        if !lead.admits(&said, &[]) {
+        if !text::speaks(&said, &[]) {
             return None;
         }
         // "When all six matches had been played, ..." only says when.
@@ -333,7 +332,7 @@ impl League {
 
     // Tries every set of results and keeps what the question asks about;
     // all sets that fit must agree.
-    fn search(&self, ask: &Ask) -> Option<usize> {
+    pub(super) fn search(&self, ask: &Ask) -> Option<usize> {
         let pairs: Vec<(usize, usize)> = (0..self.n)
             .flat_map(|a| (a + 1..self.n).map(move |b| (a, b)))
             .collect();

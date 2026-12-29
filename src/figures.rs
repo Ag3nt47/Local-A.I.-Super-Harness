@@ -7,8 +7,8 @@
 #[allow(unused_macros)]
 macro_rules! re {
     ($($part:expr),+ $(,)?) => {{
-        static PATTERN: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new(concat!($($part),+)).unwrap());
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> =
+            std::sync::LazyLock::new(|| crate::harness::pattern::Regex::new(concat!($($part),+)).unwrap());
         warmable!(PATTERN);
         &*PATTERN
     }};
@@ -16,32 +16,36 @@ macro_rules! re {
 
 #[path = "figures/blend.rs"]
 mod blend;
-#[path = "figures/chain.rs"]
-mod chain;
+#[path = "figures/counts.rs"]
+mod counts;
+#[path = "figures/dilute.rs"]
+mod dilute;
 #[path = "figures/free.rs"]
 mod free;
+#[path = "figures/haul.rs"]
+mod haul;
 #[path = "figures/journey.rs"]
 mod journey;
 #[path = "figures/kinds.rs"]
 mod kinds;
 #[path = "figures/markup.rs"]
 mod markup;
-#[path = "figures/mixture.rs"]
-mod mixture;
-#[path = "figures/ratio.rs"]
-mod ratio;
+#[path = "figures/page.rs"]
+mod page;
+#[path = "figures/parts.rs"]
+mod parts;
+#[path = "figures/percent.rs"]
+mod percent;
 #[path = "figures/search.rs"]
 mod search;
-#[path = "figures/sequence.rs"]
-mod sequence;
+#[path = "figures/series.rs"]
+mod series;
 #[path = "figures/shares.rs"]
 mod shares;
-#[path = "figures/system.rs"]
-mod system;
 #[path = "figures/terms.rs"]
 mod terms;
-#[path = "figures/trip.rs"]
-mod trip;
+#[path = "figures/whole.rs"]
+mod whole;
 
 /// The reply the question asks for.
 #[derive(Debug, PartialEq)]
@@ -53,15 +57,6 @@ enum Form {
     /// An object with these keys, in this order.
     Json(Vec<String>),
 }
-
-/// One question: its statements, the question itself and the reply form.
-struct Problem<'a> {
-    facts: Vec<&'a str>,
-    ask: &'a str,
-    form: Form,
-}
-
-type Tool = fn(&Problem) -> Option<String>;
 
 /// An exact fraction in lowest terms with a positive denominator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -421,33 +416,6 @@ fn sentences(text: &str) -> Option<Vec<(&str, u8)>> {
     Some(out)
 }
 
-fn form(sentence: &str) -> Option<Form> {
-    let c = re!(
-        r#"(?i)^(?:please )?(?:reply|answer|respond|give|return|output|write|provide|state|report)"#,
-        r#"(?: with| as| in| using)?(?: only| just)? (?:the answer (?:as|in) )?(?:"#,
-        r#"(?P<digits>(?:the )?(?:digits|numerals))"#,
-        r#"|(?:(?:the|a|one|a single) )?(?:final |bare |plain )?(?:(?P<whole>whole) number|(?P<int>integer)|(?P<num>number))"#,
-        r#"|a json object(?: only)?,? (?:with|having|using|containing) (?:exactly )?(?:the )?keys "#,
-        r#"(?P<keys>"[^"]+"(?:(?:, and |, | and )"[^"]+")*)"#,
-        r#"(?:,? (?:and|with|each with|all with) (?:whole-number|whole number|integer|numeric|number) values)?"#,
-        r#")(?: only| alone)?"#,
-        r#"(?:,? (?:without|with no|and no|no) (?:a |the |any )?"#,
-        r#"(?:percent sign|percentage sign|% sign|units?|unit names?|currency symbol|symbols?|words|explanation|other text))?$"#
-    )
-    .captures(sentence)?;
-    if let Some(keys) = c.name("keys") {
-        let keys: Vec<String> = re!(r#""([^"]+)""#)
-            .captures_iter(keys.as_str())
-            .filter_map(|k| k.get(1).map(|m| m.as_str().to_string()))
-            .collect();
-        return Some(Form::Json(keys));
-    }
-    if c.name("num").is_some() {
-        return Some(Form::Number);
-    }
-    Some(Form::Whole)
-}
-
 // A question about a changed version of the story is not the story told.
 const HYPOTHETICAL: [&str; 7] = [
     "what if",
@@ -459,91 +427,50 @@ const HYPOTHETICAL: [&str; 7] = [
     "hypothetical",
 ];
 
-/// The answer of the readers that accept only complete sentence forms.
-fn exact(text: &str, lower: &str) -> Option<String> {
-    // The last sentence is the reply form, the one before it the question.
-    let mut cut = sentences(lower)?;
-    let (last, _) = cut.pop()?;
-    let (ask, mark) = cut.pop()?;
-    if mark != b'?' || cut.is_empty() || cut.len() > 12 || cut.iter().any(|&(_, m)| m != b'.') {
-        return None;
-    }
-    // Keys keep the capitals they were written with.
-    let tail = text.strip_suffix('.').unwrap_or(text);
-    let written = tail.get(tail.len().checked_sub(last.len())?..)?;
-    if !written.eq_ignore_ascii_case(last) {
-        return None;
-    }
-    let problem = Problem {
-        facts: cut.into_iter().map(|(s, _)| s).collect(),
-        ask,
-        form: form(written)?,
-    };
-    // Each tool accepts only its own complete grammar, so at most one answers.
-    let has = |word: &str| lower.contains(word);
-    let percent = has("%") || has("percent");
-    let tools: [(bool, Tool); 6] = [
-        (has(" term"), sequence::solve),
-        (has("ratio"), ratio::solve),
-        (percent && has(" of "), mixture::solve),
-        (percent && has("price"), chain::solve),
-        (has(" hour"), trip::solve),
-        (has("how many"), system::solve),
-    ];
-    tools
-        .into_iter()
-        .find_map(|(likely, tool)| likely.then(|| tool(&problem)).flatten())
-}
-
-/// The answer of the readers that work by role. Each demands its own whole
-/// structure; should two ever disagree, neither is trusted.
-fn loose(text: &str, lower: &str) -> Option<String> {
-    // These stories run to a few hundred bytes; a far longer text is not
-    // one of them, and striking parts from it one by one would be slow.
-    if text.len() > 1200 {
-        return None;
-    }
-    let problem = free::Loose::read(text)?;
-    let has = |word: &str| lower.contains(word);
-    let percent = has("%") || has("percent") || has("per cent");
-    let hourly = has(" hour") || has("mph") || has("km/h");
-    type Tool = fn(&free::Loose) -> Option<String>;
-    let tools: [(bool, Tool); 6] = [
-        (has("ratio"), shares::solve),
-        (hourly, journey::solve),
-        (has("how many") || has("number of"), kinds::solve),
-        (percent, markup::solve),
-        (percent, blend::solve),
-        (has(" term") || has("sequence"), terms::solve),
-    ];
-    let mut answers = tools
-        .into_iter()
-        .filter_map(|(likely, tool)| likely.then(|| tool(&problem)).flatten());
+/// The one answer all readers that answered agree on. Each demands its own
+/// whole structure; should two ever disagree, neither is trusted.
+fn agreed(mut answers: impl Iterator<Item = String>) -> Option<String> {
     let first = answers.next()?;
     answers.all(|other| other == first).then_some(first)
 }
 
-/// The answers of both readers, the exact one first.
-fn answers(task: &str) -> Option<(Option<String>, Option<String>)> {
-    if task.len() > 4096 || !task.bytes().any(|b| b.is_ascii_digit()) {
+/// The answer of the readers that work from the data of a question: the
+/// numbers with their units, the names, the relations between them.
+fn data(page: &page::Page) -> Option<String> {
+    let lower = page
+        .sentences
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect::<Vec<_>>()
+        .join(". ");
+    // "About $16" and "up to 25%" give no figure to reckon with.
+    let hedged = re!(
+        r"\b(?:about|around|circa|roughly|approximately|approx\.?|nearly|almost|up to|at most|close to|upwards of|as much as|maybe|perhaps|possibly|just (?:under|over)|well (?:under|over)) (?:an? |the )?[$#]?\d"
+    );
+    if hedged.is_match(&lower) || HYPOTHETICAL.iter().any(|w| lower.contains(w)) {
         return None;
     }
-    let cues = [
-        "ow many",
-        "number of",
-        "ratio",
-        " term",
-        "sequence",
-        "%",
-        "percent",
-        " hour",
-        "mph",
-        "km/h",
+    let tools = [
+        parts::solve,
+        haul::solve,
+        percent::solve,
+        dilute::solve,
+        series::solve,
+        counts::solve,
     ];
-    if !cues.iter().any(|cue| task.contains(cue)) {
+    agreed(tools.iter().filter_map(|tool| tool(page, &lower)))
+}
+
+/// The answer of the readers that work clause by clause. They know fewer
+/// wordings and layouts but more variants of each problem: other liquids
+/// than water, other rules of sequence, one kind asked for by name.
+fn clauses(task: &str) -> Option<String> {
+    // These stories run to a few hundred bytes; a far longer text is not
+    // one of them, and striking parts from it one by one would be slow.
+    if task.len() > 1200 {
         return None;
     }
-    let text = free::plain(task);
+    let text = page::plain(task);
     if !text.is_ascii() {
         return None;
     }
@@ -552,14 +479,67 @@ fn answers(task: &str) -> Option<(Option<String>, Option<String>)> {
     if HYPOTHETICAL.iter().any(|w| lower.contains(w)) {
         return None;
     }
-    Some((exact(&text, &lower), loose(&text, &lower)))
+    let problem = free::Loose::read(&text)?;
+    let has = |word: &str| lower.contains(word);
+    let percent = has("%") || has("percent") || has("per cent");
+    let hourly = has(" hour") || has("mph") || has("km/h");
+    type Tool = fn(&free::Loose) -> Option<String>;
+    let tools: [(bool, Tool); 6] = [
+        (has("ratio"), shares::solve),
+        (hourly && !haul::besides(&lower), journey::solve),
+        (
+            (has("how many") || has("number of")) && !counts::besides(&lower),
+            kinds::solve,
+        ),
+        (percent && !percent::besides(&lower), markup::solve),
+        (percent && !dilute::besides(&lower), blend::solve),
+        (has(" term") || has("sequence"), terms::solve),
+    ];
+    agreed(
+        tools
+            .into_iter()
+            .filter_map(|(likely, tool)| likely.then(|| tool(&problem)).flatten()),
+    )
 }
 
 pub(super) fn solve(task: &str) -> Option<String> {
-    match answers(task)? {
-        (Some(a), Some(b)) if a != b => None,
-        (a, b) => a.or(b),
+    if task.len() > 4096 || !task.bytes().any(|b| b.is_ascii_digit()) {
+        return None;
     }
+    // Every question answered here says how to reply, in one of these words,
+    // and holds one of the words of its kind of problem.
+    let replies = ["igit", "umber", "JSON", "json", "nteger", "umeral", "igure"];
+    let cues = [
+        "ow many",
+        "umber",
+        "uantit",
+        "split",
+        "tally",
+        "tallies",
+        "reakdown",
+        "ount",
+        "atio",
+        "roportion",
+        " : ",
+        "%",
+        "ercent",
+        "er cent",
+        " hour",
+        "/hour",
+        "mph",
+        "km/h",
+        " term",
+        "equence",
+        "even",
+    ];
+    let any = |words: &[&str]| words.iter().any(|w| task.contains(w));
+    if !any(&replies) || !any(&cues) {
+        return None;
+    }
+    let page = page::Page::read(task)?;
+    let answer = data(&page).or_else(|| clauses(task))?;
+    // The readers pick out what they know; nothing else may be there.
+    whole::told(&page).then_some(answer)
 }
 
 #[cfg(test)]

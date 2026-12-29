@@ -1,6 +1,6 @@
 //! Deduction over a small, fully parsed set of statements. Unknown is distinct
 //! from false, except when the question explicitly asks about entailment.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy)]

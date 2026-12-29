@@ -18,7 +18,7 @@ fn raise(base: u64, exponent: u64, modulus: u64) -> u64 {
 
 /// A sum of products of powers, reduced by a modulus. The true value is
 /// tracked too while it fits, so a negative total can be refused.
-fn reduce(expression: &str, modulus: u64) -> Option<u64> {
+pub(super) fn reduce(expression: &str, modulus: u64) -> Option<u64> {
     if !re!(r"^\d+(?: ?(?:\^|\*\*|\*|\+|-) ?\d+)*$").is_match(expression) {
         return None;
     }
@@ -170,6 +170,10 @@ pub(super) fn power(question: &Question) -> Option<String> {
             return None;
         };
         text.replace_range(*at..*at + name.len(), "expr");
+    }
+    // "Leave out ..." drops something; only a remainder is left.
+    if re!(r"\bleaves? out\b").is_match(&text) {
+        return None;
     }
     // The expression is what gets divided: "... expr is divided by 13",
     // "dividing expr by 13", "expr mod 13", "the last digit of expr".

@@ -2,7 +2,7 @@
 //! before binding facts to named roles. A conflicting unit, unsupported
 //! instruction, nonunique result or incompatible output format defers.
 use super::word_math::number;
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 // Compile a grammar fragment only if a question needs it. Every capture must

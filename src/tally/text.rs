@@ -165,6 +165,9 @@ pub(super) fn fold(task: &str) -> Option<String> {
             '\u{201c}' | '\u{201d}' => out.push('"'),
             '\u{2212}' => out.push('-'),
             '\u{d7}' => out.push('*'),
+            '\u{2022}' | '\u{b7}' => out.push('-'),
+            '\u{2026}' => out.push_str("..."),
+            '\u{2192}' => out.push_str("->"),
             '\u{2264}' => out.push_str("<="),
             '\u{2265}' => out.push_str(">="),
             '\u{a0}' | '\u{2009}' | '\u{202f}' => out.push(' '),
@@ -411,7 +414,7 @@ pub(super) fn opens(before: &str) -> bool {
 /// taken when the pattern is absent or `read` turns the match down.
 pub(super) fn cut<T>(
     text: &mut String,
-    pattern: &regex::Regex,
+    pattern: &crate::harness::pattern::Regex,
     read: impl FnOnce(&regex::Captures) -> Option<T>,
 ) -> Option<T> {
     let found = pattern.captures(text)?;
@@ -452,7 +455,7 @@ pub(super) fn cap<'a>(found: &regex::Captures<'a>, group: usize) -> &'a str {
 /// Match a `rule!` pattern at the start of the text and return what follows
 /// the clause it read.
 pub(super) fn eat<'a>(
-    pattern: &regex::Regex,
+    pattern: &crate::harness::pattern::Regex,
     text: &'a str,
 ) -> Option<(regex::Captures<'a>, &'a str)> {
     let found = pattern.captures(text)?;

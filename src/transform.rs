@@ -1,6 +1,6 @@
 //! Closed list and record transformations. Consume every instruction and data
 //! field. Keep the output alphabet small enough to never echo a chat command.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},

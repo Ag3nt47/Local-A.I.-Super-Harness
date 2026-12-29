@@ -1,6 +1,6 @@
 //! A closed expression grammar for short, output-only code questions.
 //! Unsupported syntax, types or formatting requests fall through to the model.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::{cell::Cell, rc::Rc, sync::LazyLock};
 
 const MAX_ITEMS: usize = 256;

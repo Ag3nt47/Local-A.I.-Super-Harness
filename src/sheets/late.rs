@@ -1,453 +1,426 @@
-//! Late fees from due and paid dates, with a stepped daily rate and a cap.
+//! Late fees: so much a day, cheaper after the first days, never more than
+//! a share of the invoice, added up over the table.
 
-use super::exact::{count, date, dec, money, month, month_days, ordinal, whole, UNIT};
-use super::lex::{each, idle, money_form, money_reply, totals, Hit, Named, Sent};
-use super::text::{cell, set, table, Doc, Table};
+use super::exact::{date, dec, money, month, month_days, whole};
+use super::tiers::said_forward;
+use super::tiers_steps::steps;
+use super::{
+    head_count, names, plain_money, prose_of, refs, spots, totalled, Kind, Page, Prose, UNIT,
+};
 
-#[derive(Clone, Copy)]
-enum Cap {
-    /// Percent of a column's amount.
-    Share(i128, usize),
-    Amount(i128),
-}
-
-#[derive(Clone, Default)]
-struct Rules {
-    /// (rate, days at that rate, rate after)
-    fee: Option<(i128, i128, i128)>,
-    cap: Option<Cap>,
-    /// The date that stands in for a missing one.
-    unpaid: Option<i128>,
-    summed: bool,
-    form: bool,
-}
-
-/// The two date columns: (due, settled, the word that marks a missing date).
-struct Dates {
-    due: usize,
-    settled: usize,
-    marker: Option<String>,
-}
-
-fn dates(table: &Table) -> Option<Dates> {
-    let mut plain = Vec::new();
-    let mut marked = Vec::new();
-    for col in 1..table.head.len() {
-        let odd: Vec<&str> = table.cells(col).filter(|c| date(c).is_none()).collect();
-        if odd.is_empty() {
-            plain.push(col);
-        } else if odd.len() < table.rows.len() {
-            // One word, always the same, may stand where a date is missing.
-            let first = odd.first()?;
-            let word = !first.is_empty() && first.bytes().all(|b| b.is_ascii_alphabetic());
-            if !word || odd.iter().any(|o| o != first) {
-                return None;
-            }
-            marked.push((col, first.to_ascii_lowercase()));
-        }
-    }
-    let due_named = |c: &usize| table.head.get(*c).is_some_and(|h| h.contains("due"));
-    match (&plain[..], &marked[..]) {
-        ([due], [(settled, marker)]) => Some(Dates {
-            due: *due,
-            settled: *settled,
-            marker: Some(marker.clone()),
-        }),
-        ([a, b], []) if due_named(a) != due_named(b) => {
-            let (due, settled) = if due_named(a) { (*a, *b) } else { (*b, *a) };
-            Some(Dates {
-                due,
-                settled,
-                marker: None,
-            })
-        }
-        _ => None,
-    }
-}
-
-/// Words for settling, grouped by stem.
-const GROUPS: [&[&str]; 5] = [
-    &["paid", "payment", "pay", "paying", "pays"],
-    &["settled", "settlement", "settle", "settling", "settles"],
-    &["received", "receipt"],
-    &["cleared", "clearance", "clearing"],
-    &["returned", "return"],
+/// Rule words that are part of any telling of this problem.
+const BASE: &[&str] = &[
+    "other",
+    "any",
+    "penalty",
+    "penalties",
+    "surcharge",
+    "surcharges",
+    "between",
+    "each",
+    "every",
+    "per",
+    "then",
+    "also",
+    "too",
+    "both",
+    "whole",
+    "first",
+    "next",
+    "more",
+    "beyond",
+    "past",
+    "after",
+    "further",
+    "extra",
+    "additional",
+    "another",
+    "same",
+    "when",
+    "if",
+    "where",
+    "once",
+    "total",
+    "totals",
+    "sum",
+    "add",
+    "adds",
+    "added",
+    "adding",
+    "plus",
+    "later",
+    "before",
+    "otherwise",
+    "still",
+    "yet",
+    "until",
+    "but",
+    "while",
+    "count",
+    "counts",
+    "counted",
+    "since",
+    "last",
+    "second",
+    "interest",
+    "per day",
+    "early",
+    "earlier",
+    "returned",
+    "accrue",
+    "allowed",
 ];
 
-/// What is left of a sentence, where the fee may go by its other names.
-fn tidy(sent: &Sent, allow: &[&str]) -> bool {
-    let mut all = allow.to_vec();
-    all.extend(["penalty", "penalties", "surcharge", "surcharges"]);
-    sent.clean(&all, &[])
-}
-
-/// Whether the sentence speaks of settling, by the column's name or a usual word.
-fn settles(sent: &Sent, cols: &[Named], dates: &Dates) -> bool {
-    cols.iter().any(|n| n.col == dates.settled)
-        || (0..sent.len()).any(|i| GROUPS.iter().any(|g| g.contains(&sent.word(i))))
-}
-
-/// Other words for the date something was settled, by the column's own name.
-fn settled_names<'a>(table: &'a Table, dates: &Dates) -> Vec<(usize, &'a str)> {
-    let mut out: Vec<(usize, &str)> = table
-        .head
-        .iter()
-        .enumerate()
-        .map(|(c, h)| (c, h.as_str()))
-        .collect();
-    if let Some(head) = table.head.get(dates.settled) {
-        for group in GROUPS {
-            if head.split(' ').any(|w| group.contains(&w)) {
-                out.extend(group.iter().map(|w| (dates.settled, *w)));
-            }
-        }
-    }
-    out
-}
-
-/// The stepped daily rate, and a cap when the same sentence states one.
-fn fee(sent: &mut Sent, table: &Table, cols: &[Named], rules: &mut Rules) -> Option<()> {
-    let prices = sent.takes(re!(r"(?-u)\$(\d+(?:\.\d+)?)"));
-    let first = sent.take(re!(r"(?-u)\bfirst (\w+)\b"));
-    let after = sent.take(re!(
-        r"(?-u)\b(?:after|beyond|past|following) (?:the |day )?(\w+)\b|\b(?:thereafter|subsequent\w*)\b"
-    ));
-    // "From the sixth day on" starts one day later than "after the fifth".
-    let (after, shift) = match after {
-        Some(hit) => (Some(hit), 0),
-        None => (
-            sent.take(re!(
-                r"(?-u)\bfrom (?:the |day )?(\w+)(?: day)? (?:on|onwards?|forward)\b|\bstarting (?:on|with|from|at) (?:the |day )?(\w+)(?: day)?\b"
-            )),
-            1,
-        ),
-    };
-    let limit = sent.take(re!(
-        r"(?-u)\b(?:never|not|cannot|can't|may not|must not)(?: be)?(?: ever)? (?:more than|exceed|above|over)\b|\b(?:capped at|limited to(?: at most)?|at most|up to a maximum of|a maximum of|maximum of|no more than|a ceiling of|ceiling of|a cap of|cap of|an upper limit of|upper limit of)\b"
-    ));
-    let share = sent.take(re!(r"(?-u)(\d+(?:\.\d+)?)\s?% of\b"));
-    // The sentence falls into parts at its joining words; each part holds one price.
-    let mut cuts: Vec<usize> = sent
-        .text()
-        .bytes()
-        .enumerate()
-        .filter(|(_, b)| *b == b',')
-        .map(|(i, _)| i)
-        .collect();
-    cuts.extend(
-        sent.find(&[
-            "plus", "and", "then", "but", "with", "while", "though", "although", "however",
-        ])
-        .iter()
-        .map(|&i| sent.at(i)),
+/// Checks what the wording says about month lengths against the calendar,
+/// and marks it. `None` when a note is wrong or cannot be read.
+fn calendar(prose: &Prose, years: &[i128]) -> Option<()> {
+    let names = re!(
+        r"(?-u)\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b"
     );
-    cuts.sort_unstable();
-    let part = |place: usize| cuts.iter().filter(|c| **c <= place).count();
-    let price_in = |hit: &Hit| -> Option<i128> {
-        let mut inside = prices.iter().filter(|p| part(p.from) == part(hit.from));
-        let (one, None) = (inside.next()?, inside.next()) else {
-            return None;
-        };
-        dec(sent.low(one, 1))
+    let full = |short: &str| -> Option<i128> {
+        const ALL: [&str; 12] = [
+            "january",
+            "february",
+            "march",
+            "april",
+            "may",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+        ];
+        month(short).or_else(|| {
+            ALL.iter()
+                .position(|m| short.len() >= 3 && m.starts_with(short))
+                .map(|i| i as i128 + 1)
+        })
     };
-    let mut used = 0;
-    if let Some(first) = &first {
-        let after = after.as_ref()?;
-        let days = count(sent.low(first, 1)).filter(|d| (1..=366).contains(d))?;
-        // "After the fifth" must name the same day the first rate stops at.
-        let named = match sent.low(after, 1) {
-            "" if shift == 1 => sent.low(after, 2),
-            named => named,
-        };
-        let same = if shift == 1 {
-            let next = days.checked_add(1);
-            ordinal(named).is_some_and(|d| Some(d) == next)
-                || whole(named).is_some_and(|d| Some(d) == next)
-        } else {
-            named.is_empty()
-                || named == "that"
-                || named == "those"
-                || ordinal(named) == Some(days)
-                || whole(named) == Some(days)
-        };
-        if !same || part(first.from) == part(after.from) {
-            return None;
-        }
-        set(&mut rules.fee, (price_in(first)?, days, price_in(after)?))?;
-        used += 2;
-    } else if after.is_some() {
-        return None;
-    }
-    match (&limit, &share) {
-        (Some(limit), Some(share)) => {
-            let percent = dec(sent.low(share, 1))?;
-            let amount: Vec<&Named> = cols
-                .iter()
-                .filter(|n| table.is_number(n.col) && sent.at(n.first) > share.from)
-                .collect();
-            let [amount] = amount[..] else { return None };
-            if part(limit.from) != part(share.from) || percent > 100 * UNIT {
-                return None;
-            }
-            set(&mut rules.cap, Cap::Share(percent, amount.col))?;
-        }
-        (Some(limit), None) => {
-            set(&mut rules.cap, Cap::Amount(price_in(limit)?))?;
-            used += 1;
-        }
-        (None, Some(_)) => return None,
-        (None, None) => {}
-    }
-    for named in cols {
-        sent.mark_named(named);
-    }
-    const ALLOW: [&str; 5] = ["plus", "but", "though", "although", "however"];
-    (used == prices.len() && used > 0 || used == 0 && prices.is_empty() && limit.is_some())
-        .then_some(())
-        .filter(|_| tidy(sent, &ALLOW))
-}
-
-fn calendar(sent: &mut Sent, years: &[i128]) -> Option<()> {
-    let mut waiting: Vec<(i128, Option<i128>)> = Vec::new();
-    let mut said = 0;
-    for i in 0..sent.len() {
-        let word = sent.word(i);
-        if let Some(m) = month(word) {
-            waiting.push((m, None));
-        } else if let Some(n) = whole(word) {
-            if word.len() == 4 {
-                waiting.last_mut()?.1 = Some(n);
-            } else {
-                // A reminder of a month's length is accepted only when it is true.
-                if waiting.is_empty() {
-                    return None;
-                }
-                for (m, year) in waiting.drain(..) {
-                    let fits = |y: &i128| month_days(*y, m) == Some(n);
-                    let true_for_all = match year {
-                        Some(y) => fits(&y),
-                        None => !years.is_empty() && years.iter().all(fits),
-                    };
-                    if !true_for_all {
-                        return None;
-                    }
-                }
-                said += 1;
-            }
-        } else if matches!(
-            word,
-            "days" | "has" | "have" | "and" | "each" | "both" | "long"
-        ) {
-        } else {
+    for s in &prose.sents {
+        let lengths: Vec<_> = s
+            .open(Kind::Plain)
+            .into_iter()
+            .filter(|n| (28 * UNIT..=31 * UNIT).contains(&n.value) && n.value % UNIT == 0)
+            .collect();
+        let months: Vec<(usize, i128)> = names
+            .find_iter(&s.low)
+            .filter_map(|m| Some((m.start(), full(m.as_str())?)))
+            .collect();
+        if lengths.is_empty() || months.is_empty() {
             continue;
         }
-        sent.mark_words(i, i + 1);
-    }
-    (said > 0 && waiting.is_empty() && tidy(sent, &[])).then_some(())
-}
-
-fn read(
-    sent: &mut Sent,
-    table: &Table,
-    found: &Dates,
-    years: &[i128],
-    rules: &mut Rules,
-) -> Option<()> {
-    let cols: Vec<Named> = sent.named(&settled_names(table, found));
-    if sent.ask {
-        if !totals(sent) {
-            return None;
-        }
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        rules.summed = true;
-        return tidy(sent, &["much"]).then_some(());
-    }
-    if money_form(sent) {
-        money_reply(sent)?;
-        rules.summed |= totals(sent);
-        return (!std::mem::replace(&mut rules.form, true)).then_some(());
-    }
-    if let Some(day) = sent.take(re!(r"(?-u)\b\d{4}-\d{2}-\d{2}\b")) {
-        // What to use when the settled date is missing.
-        let marker = found.marker.as_deref()?;
-        let at = (0..sent.len()).find(|&i| sent.free(i) && sent.word(i) == marker)?;
-        sent.mark_words(at, at + 1);
-        // The date must be given as the day of settling, not of anything else.
-        if !settles(sent, &cols, found) {
-            return None;
-        }
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        const ALLOW: [&str; 11] = [
-            "treated", "treat", "counts", "count", "counted", "if", "still", "same", "should",
-            "though", "would",
-        ];
-        if !tidy(sent, &ALLOW) {
-            return None;
-        }
-        return set(&mut rules.unpaid, date(sent.low(&day, 0))?);
-    }
-    if sent.has(re!(r"(?-u)[$%]")) {
-        return fee(sent, table, &cols, rules);
-    }
-    if (0..sent.len()).any(|i| month(sent.word(i)).is_some()) {
-        return calendar(sent, years);
-    }
-    let nothing = sent.take(re!(
-        r"(?-u)\b(?:no|not any|without(?: a| any)?|free of|zero)(?: late)? (?:fee|fees|charge|charges|penalty|penalties)\b|\bnothing (?:is |to )?(?:charged|added|owed|due|pay)\b|\bis not charged\b"
-    ));
-    if nothing.is_some() {
-        // On time means no fee, which is what a count of days late gives anyway.
-        // The fuller wordings first: a bare "on" may sit anywhere.
-        let full = sent.take(re!(
-            r"(?-u)\b(?:on or before|before or on|on time|in time|early or (?:exactly )?on|no later than|not after)\b"
-        ));
-        if full.is_none() {
-            sent.take(re!(r"(?-u)\b(?:by|on)\b"))?;
-        }
-        // "Settled late or on the due date" would be some other rule.
-        let late = ["late", "after", "overdue", "past", "behind"];
-        if cols
-            .iter()
-            .any(|n| ![0, found.due, found.settled].contains(&n.col))
-            || !settles(sent, &cols, found)
-            || !sent.find(&late).is_empty()
-        {
-            return None;
-        }
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        return tidy(
-            sent,
-            &["when", "if", "whenever", "where", "exactly", "early"],
-        )
-        .then_some(());
-    }
-    if sent.has(re!(
-        r"(?-u)\bdays? late\b|\blate days?\b|\bdays? overdue\b|\blateness\b"
-    )) {
-        // How lateness is counted: the settled date less the due date.
-        if let Some(minus) = sent.take(re!(r"(?-u)\b(?:minus|less)\b")) {
-            let dated = |n: &&Named| n.col != 0;
-            let before: Vec<&Named> = cols
+        // A year in the note fixes which February is meant.
+        let stated: Vec<_> = s
+            .open(Kind::Plain)
+            .into_iter()
+            .filter(|n| (1900 * UNIT..=2200 * UNIT).contains(&n.value))
+            .collect();
+        let years: Vec<i128> = if stated.is_empty() {
+            years.to_vec()
+        } else {
+            stated.iter().map(|n| n.value / UNIT).collect()
+        };
+        let mut from = 0;
+        for n in &lengths {
+            let told: Vec<i128> = months
                 .iter()
-                .filter(dated)
-                .filter(|n| sent.at(n.first) < minus.from)
+                .filter(|(at, _)| (from..n.from).contains(at))
+                .map(|(_, m)| *m)
                 .collect();
-            let after: Vec<&Named> = cols
-                .iter()
-                .filter(dated)
-                .filter(|n| sent.at(n.first) > minus.from)
-                .collect();
-            let (&[first], &[second]) = (&before[..], &after[..]) else {
-                return None;
-            };
-            if first.col != found.settled || second.col != found.due {
+            if told.is_empty() {
                 return None;
             }
-        } else if let Some(from) = sent.take(re!(r"(?-u)\bfrom\b")) {
-            // "From the due date to the day it was settled" runs the same way.
-            let later: Vec<&Named> = cols
-                .iter()
-                .filter(|n| n.col != 0 && sent.at(n.first) > from.from)
-                .collect();
-            let &[first, second] = &later[..] else {
-                return None;
-            };
-            let joined = (first.end..second.first).any(|i| matches!(sent.word(i), "to" | "until"));
-            if first.col != found.due || second.col != found.settled || !joined {
-                return None;
+            for m in told {
+                if years
+                    .iter()
+                    .any(|y| month_days(*y, m) != Some(n.value / UNIT))
+                {
+                    return None;
+                }
             }
-        } else if cols
-            .iter()
-            .any(|n| ![0, found.due, found.settled].contains(&n.col))
-        {
+            from = n.from;
+            s.use_num(n);
+        }
+        if months.iter().any(|(at, _)| *at >= from) {
             return None;
         }
-        for named in &cols {
-            sent.mark_named(named);
+        for n in &stated {
+            s.use_num(n);
         }
-        return tidy(
-            sent,
-            &[
-                "otherwise",
-                "other",
-                "count",
-                "counted",
-                "late",
-                "lateness",
-                "until",
-            ],
-        )
-        .then_some(());
+        s.touch(&["counting"]);
     }
-    None
+    Some(())
 }
 
-pub(super) fn solve(task: &str, doc: &Doc) -> Option<String> {
-    let [block] = &doc.data[..] else { return None };
-    if !task.contains('$') || !task.contains(" late") {
+pub(super) fn solve(page: &Page) -> Option<String> {
+    let [grid] = &page.grids[..] else { return None };
+    let width = grid.head.len();
+    let is_date = |c: &str| date(c).is_some();
+    // The due dates are all dates; the paid column may hold one word for "not yet".
+    let dated: Vec<usize> = (0..width)
+        .filter(|&c| {
+            grid.cells(c).any(is_date)
+                && grid.distinct(c).iter().filter(|v| !is_date(v)).count() <= 1
+        })
+        .collect();
+    let [x, y] = dated[..] else { return None };
+    let marker_of = |c: usize| -> Vec<&str> {
+        grid.distinct(c)
+            .into_iter()
+            .filter(|v| !is_date(v))
+            .collect()
+    };
+    let (due, paid, marker) = match (&marker_of(x)[..], &marker_of(y)[..]) {
+        ([], [word]) => (x, y, Some(*word)),
+        ([word], []) => (y, x, Some(*word)),
+        ([], []) => {
+            let named = |c: usize| grid.head.get(c).is_some_and(|h| h.contains("due"));
+            match (named(x), named(y)) {
+                (true, false) => (x, y, None),
+                (false, true) => (y, x, None),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    let amounts: Vec<usize> = (0..width)
+        .filter(|&c| c != x && c != y && grid.is_number(c))
+        .collect();
+    let amount = match amounts[..] {
+        [one] => one,
+        // An id column of bare numbers stands first.
+        [0, one] => one,
+        _ => return None,
+    };
+    let prose = prose_of(page)?;
+    if !prose.sents.iter().any(|s| !s.open(Kind::Money).is_empty()) {
         return None;
     }
-    let table = table(block)?;
-    let found = dates(&table)?;
+    head_count(&prose, &[grid.rows.len()]);
+    if !plain_money(&prose) {
+        return None;
+    }
+    if !totalled(&prose) {
+        return None;
+    }
     let mut years: Vec<i128> = Vec::new();
-    for col in [found.due, found.settled] {
-        for year in table.cells(col).filter_map(|c| whole(c.get(..4)?)) {
+    for c in [due, paid] {
+        for year in grid.cells(c).filter_map(|v| whole(v.get(..4)?)) {
             if !years.contains(&year) {
                 years.push(year);
             }
         }
     }
-    let mut rules = Rules::default();
-    each(
-        &doc.prose,
-        &mut rules,
-        |sent, rules| read(sent, &table, &found, &years, rules),
-        |sent, first| {
-            idle(
-                sent,
-                &[],
-                &[&table],
-                first,
-                &["after", "penalty", "penalties"],
-            )
-        },
-    )?;
-    let (rate, days, after) = rules.fee?;
-    if !rules.summed || !rules.form {
+    calendar(&prose, &years)?;
+    // The day an open invoice is taken as paid.
+    let mut stand_in: Option<i128> = None;
+    for s in &prose.sents {
+        for n in s.open(Kind::Date) {
+            let cued = s.takes(re!(
+                r"(?-u)\b(?:treat\w*|count\w*|pretend\w*|take|taken|use|assum\w+|as if|as though|deemed|regard\w*|consider\w*|calculate|reckon\w*|up to|work (?:it )?(?:out|to))\b"
+            )) > 0
+                || marker.is_some_and(|word| names(s, word));
+            if !cued || stand_in.is_some() || marker.is_none() {
+                return None;
+            }
+            stand_in = Some(n.value);
+            s.use_num(&n);
+            s.touch(&[
+                "not", "no", "nothing", "yet", "still", "like", "has", "none",
+            ]);
+        }
+    }
+    if marker.is_some() != stand_in.is_some() {
         return None;
     }
-    // Fees are compared with the cap in hundredths of a percent of a ten-thousandth.
-    let full = 100 * UNIT;
+    // Examples of the counting: they must fit it, and then say nothing new.
+    for s in &prose.sents {
+        s.takes(re!(
+            r"(?-u)\bonly (?:if|when|once) (?:it |they )?(?:is |was |were |are )?(?:\w+ )?after\b"
+        ));
+        let counted = re!(
+            r"(?-u)\bday after (?:the |its |it's )?(?:due(?: date| day)?|deadline) (?:is|counts as|makes|=) (?:day (?:1|one)|(?:1|one) day)\b"
+        );
+        if s.takes(counted) > 0 {
+            s.touch(&[]);
+        }
+        let places = s.open(Kind::Ordinal);
+        if let ([a, b], [n]) = (&places[..], &s.open(Kind::Plain)[..]) {
+            let fits = (b.value - a.value) * UNIT == n.value
+                && re!(r"(?-u)^ days?\b").is_match(s.after(n.to, 5));
+            if fits && s.has(re!(r"(?-u)\blate\b")) {
+                for n in [a, b, n] {
+                    s.use_num(n);
+                }
+                s.touch(&[]);
+            }
+        }
+    }
+    let per_day = re!(r"(?-u)\bdays?\b");
+    for s in &prose.sents {
+        // "They were never returned": why the stand-in date is needed.
+        if s.nums.iter().any(|n| n.kind == Kind::Date) {
+            s.takes(re!(r"(?-u)\b(?:were|was|have|has|had)(?: been)? never (?:been )?(?:returned|paid|settled|brought back)\b"));
+        }
+        // How the days are found: "counting from the due date to ...".
+        s.takes(re!(r"(?-u)\b(?:by )?counting from\b"));
+    }
+    let steps = steps(&prose, Some(per_day))?;
+    // The most a fee may be: a share of the invoice, or a flat amount.
+    let mut share: Option<i128> = None;
+    let mut most: Option<i128> = None;
+    for s in &prose.sents {
+        let percents = s.open(Kind::Percent);
+        let flats = s.open(Kind::Money);
+        if percents.is_empty() && flats.is_empty() {
+            continue;
+        }
+        let capped = s.takes(re!(
+            r"(?-u)\b(?:(?:can|could|may|will|must|shall|should|is|are)(?: not|not|n't)?|can't|never|not|no)(?: \w+){0,2}? (?:more|bigger|greater|higher|larger) than\b|\b(?:can|may|will|must|shall|should)(?: not|not|n't)?(?: never)?(?: \w+)? exceed\b|\b(?:never|not) exceed\w*\b|\b(?:can|will|may|should|must) ?(?:never|not) (?:go|be|come to|rise|run) (?:over|above|beyond)\b|\bnever (?:goes|rises|runs|is) (?:over|above|beyond)\b|\b(?:never|not|cannot|can't|no (?:case|event|circumstances?))\b[a-z ]{0,30}\bexceed\w*\b|\bno (?:charge|fee|fine|penalty|bill|amount|total|late fee) (?:\w+ )?exceeds?\b|\bthe most\b|\bmost (?:they|it|you|we|a|an|any|that|the)\b|\bat most\b|\bup to\b|\b(?:stops?|tops? out) at\b|\bcap(?:s|ped|ping)?\b|\blimit\w*\b|\bmaximum\b|\bmax\b|\bceiling\b|\btrimmed back\b|\breduce\w* (?:it )?to\b|\buse the\b|\bis more than\b|\bcomes to more\b"
+        )) > 0;
+        let floored = s.has(re!(
+            r"(?-u)\b(?:at least|minimum|no less than|not less than)\b"
+        ));
+        if !capped || floored {
+            return None;
+        }
+        for n in percents {
+            if share.is_some_and(|p| p != n.value) || n.value > 100 * UNIT {
+                return None;
+            }
+            share = Some(n.value);
+            s.use_num(&n);
+        }
+        for n in flats {
+            if most.is_some_and(|m| m != n.value) {
+                return None;
+            }
+            most = Some(n.value);
+            s.use_num(&n);
+        }
+        s.takes(re!(r"(?-u)\bexcept that\b"));
+        s.touch(&[
+            "never", "not", "no", "than", "above", "that", "anything", "bigger", "greater",
+            "higher", "larger", "however", "though", "instead",
+        ]);
+    }
+    // Paying on time costs nothing: said in many ways, and always meant.
+    for s in &prose.sents {
+        let on_time = s.has(re!(
+            r"(?-u)\b(?:on or before|on time|in time|early|earlier|sooner|by (?:its|the|their) due|no later than|not later than|on the (?:due )?(?:date|day)|(?:zero|0) or|negative)\b|<= ?0\b"
+        ));
+        let nil = re!(r"(?-u)\b(?:no|not|nothing|nil|zero|free|without|isn't|don't|doesn't)\b");
+        if on_time && s.takes(nil) > 0 {
+            for n in s.open(Kind::Plain) {
+                if n.value == 0 {
+                    s.use_num(&n);
+                }
+            }
+            s.takes(re!(r"(?-u)<=|\bor\b"));
+            s.vouch();
+            s.touch(&["than", "negative", "means", "anything", "fewer", "less"]);
+        }
+    }
+    if !said_forward(&prose, grid, due, paid)? {
+        return None;
+    }
+    let mut values: Vec<&str> = grid.cells(0).collect();
+    if let Some(word) = marker {
+        // The word for "not yet paid" may be named where its date is given,
+        // or where it is explained, with no figure near.
+        for s in prose.sents.iter().filter(|s| names(s, word)) {
+            if s.nums.iter().any(|n| n.kind == Kind::Date) {
+                for (from, to) in spots(s, word) {
+                    s.mark(from, to);
+                }
+                continue;
+            }
+            let told = re!(r"(?-u)\b(?:means?|says?|said|shows?|showing|marked|recorded|listed|given|paid|settled|returned|invoices?|bills?)\b|[=:]").is_match(&s.low);
+            if !s.nums.is_empty() || !told {
+                values.push(word);
+                break;
+            }
+            let low = word.to_ascii_lowercase();
+            for (from, to) in s.phrase(&low) {
+                s.mark(from, to);
+            }
+            s.touch(&[
+                "not", "no", "yet", "still", "nothing", "hasn't", "haven't", "isn't", "never",
+            ]);
+        }
+    }
+    // "A bill not paid on time costs nothing" is the rule turned round, and so
+    // is "treated as not paid on 2027-03-31".
+    let missed = re!(
+        r"(?-u)\b(?:not|never|\w+n't)(?: been| yet)* (?:paid|settled|returned|received|brought back|come|came)(?: back)? (?:early|on|by|in|before|within|no later|not later)\b"
+    );
+    let day = re!(
+        r"(?-u)\b(?:not|never|\w+n't)(?: been| yet)* (?:paid|settled|returned|received|brought back|come|came)(?: back)?(?: on)? \d{4}-|\bthe not\b|\bas (?:not|never)\b"
+    );
+    let twice = re!(
+        r"(?-u)\b(?:no|nor|never|not)\b[ -~]*\b(?:not|never) exceed|\b(?:if|when|where|should)\b[ -~]*\b(?:not|never) (?:more|over|above)\b"
+    );
+    // What says "on time" says that it costs nothing, and "exceed" is a cap.
+    let free = re!(r"(?-u)\b(?:no|nothing|free|zero|0|not|never|\w+n't|without)\b");
+    let timely = re!(r"(?-u)\b(?:on time|on or before|no later than|early|earlier|exceeds?)\b");
+    let turned = |s: &super::Sent| {
+        s.has(timely) && !s.has(free)
+            || s.has(missed) && s.has(re!(r"(?-u)\b(?:no|nothing|free|zero)\b"))
+            || s.has(day)
+            || s.has(twice)
+    };
+    if prose.sents.iter().any(turned) {
+        return None;
+    }
+    // "Its order date": a day the tables do not hold.
+    let heads = [due, paid].map(|c| grid.head.get(c).map_or("", |h| h.as_str()));
+    let days = "due paid payment paying settlement settled return returned back the this that which its their same no any an a later earlier \
+        whose actual end deadline received open";
+    let strange = prose.sents.iter().any(|s| {
+        re!(r"(?-u)\b([a-z]+) dates?\b")
+            .captures_iter(&s.low)
+            .filter_map(|c| c.get(1))
+            .any(|m| {
+                let known = |list: &str| list.split_ascii_whitespace().any(|w| w == m.as_str());
+                !known(days) && !heads.iter().any(|h| known(h))
+            })
+    });
+    if strange {
+        return None;
+    }
+    if prose.against(re!(
+        r"(?-u)\bhours?\b|\bdays? until\b|\buntil (?:that|the due|its due)\b|\b(?:may|might|can|could|sometimes) (?:get|have|pay|be (?:charged|free|added))\b|\bnext (?:time|year|month|week|order|bill)\b|\d% (?:an?|per|each|every) (?:day|week|month)\b|\b(?:days early|left of (?:the|its))\b|\$[0-9.]+ ?(?:an?|per|each|every|for each|for every|for an?|/) ?(?:\w+ )?(?:week|weeks|fortnight|hour|hours|minute|pair|dozen|hundred|thousand|couple|two|three|four|five|ten|\d+|months?|year)\b|\b(?:hourly|fortnightly|quarterly|yearly|annual)\b|\baverage\b|\bor late\b|\blate or\b|\bunpaid (?:on|by|no later|late|after|date|column)\b|\bas unpaid \d|\bbeen unpaid\b|\bplus (?:the |its |their )?due\b|\bminus \$|\b0 or more\b|^before that\b|\bdays? before (?:the|its|their|that)\b|\bdays before the due\b|\ba day before\b|\bday before\b|\balways\b"
+    )) {
+        return None;
+    }
+    if !prose.denials(re!(
+        r"(?-u)\b(?:no|nothing)(?: (?:late|extra|further))?(?: (?:fees?|charges?|penalty|penalties|interest|surcharge|fines?|is charged|to charge|to pay|due|is due|is owed))\b(?: exceeds?)?|\bno later than\b|\bnot later than\b|\b(?:cannot|can't|cant|can never|can not|never|may not|must not|must never|shall not|will not|will never|won't|does not|doesn't|should not|not)(?: be| go| goes| come| comes| to)?(?: to)? (?:exceed|exceeds|more than|go over|over|above)\b|\bin no case\b|\b(?:is|are) not (?:charged|late)\b|\b(?:not|never|hasn't|haven't|hasnt|havent|has not|have not|isn't|wasn't|weren't)(?: been)?(?: yet)?(?: been)? (?:yet|come back|came back|paid|returned|settled|brought back|received|found|turned up)\b|\b(?:says?|shows?) (?:none|not yet|no)\b|, except that\b"
+    )) {
+        return None;
+    }
+    if !prose.settled(BASE, &refs(std::slice::from_ref(grid)), &values) {
+        return None;
+    }
     let mut total = 0i128;
-    for row in &table.rows {
-        let settled = cell(row, found.settled);
-        let when = match (&found.marker, rules.unpaid) {
-            (Some(marker), Some(stand_in)) if settled.eq_ignore_ascii_case(marker) => stand_in,
+    for row in &grid.rows {
+        let settled = row.get(paid).copied()?;
+        let when = match (marker, stand_in) {
+            (Some(word), Some(day)) if settled == word => day,
             _ => date(settled)?,
         };
-        let late = when - date(cell(row, found.due))?;
+        let late = when - date(row.get(due)?)?;
         if late <= 0 {
             continue;
         }
-        let fee = rate
-            .checked_mul(late.min(days))?
-            .checked_add(after.checked_mul((late - days).max(0))?)?;
-        let mut fee = fee.checked_mul(full)?;
-        match rules.cap {
-            Some(Cap::Share(percent, col)) => {
-                fee = fee.min(percent.checked_mul(dec(cell(row, col))?)?);
-            }
-            Some(Cap::Amount(most)) => fee = fee.min(most.checked_mul(full)?),
-            None => {}
+        // Fees are compared with the limit in hundredths of a ten-thousandth squared.
+        let mut fee = steps.cost(late)?.checked_mul(100 * UNIT)?;
+        if let Some(percent) = share {
+            fee = fee.min(percent.checked_mul(dec(row.get(amount)?)?)?);
         }
-        if fee % (UNIT * UNIT) != 0 {
-            return None;
+        if let Some(most) = most {
+            fee = fee.min(most.checked_mul(100 * UNIT)?);
         }
         total = total.checked_add(fee)?;
     }

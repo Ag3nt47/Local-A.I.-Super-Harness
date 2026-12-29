@@ -1,7 +1,5 @@
 //! Exact decimals, counts in words and calendar dates.
 
-use super::text::group;
-
 /// Decimals are held as whole ten-thousandths so sums and products stay exact.
 pub(super) const UNIT: i128 = 10_000;
 
@@ -23,39 +21,6 @@ pub(super) fn whole(s: &str) -> Option<i128> {
     (!s.is_empty() && s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit()))
         .then(|| s.parse().ok())
         .flatten()
-}
-
-const COUNTS: &str =
-    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen \
-    fifteen sixteen seventeen eighteen nineteen twenty";
-const ORDINALS: &str =
-    "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth";
-
-/// A count written in digits or as a word up to twenty.
-pub(super) fn count(s: &str) -> Option<i128> {
-    let lower = s.to_ascii_lowercase();
-    match COUNTS.split(' ').position(|w| w == lower) {
-        Some(n) => Some(n as i128),
-        None => whole(s),
-    }
-}
-
-/// An ordinal such as "fifth" or "25th".
-pub(super) fn ordinal(s: &str) -> Option<i128> {
-    let lower = s.to_ascii_lowercase();
-    if let Some(n) = ORDINALS.split(' ').position(|w| w == lower) {
-        return Some(n as i128);
-    }
-    let digits = lower.trim_end_matches(|c: char| c.is_ascii_lowercase());
-    let n = whole(digits)?;
-    let suffix = match (n % 10, n % 100) {
-        (_, 11..=13) => "th",
-        (1, _) => "st",
-        (2, _) => "nd",
-        (3, _) => "rd",
-        _ => "th",
-    };
-    (lower.strip_prefix(digits)? == suffix).then_some(n)
 }
 
 /// The shortest decimal for a value in ten-thousandths.
@@ -167,4 +132,9 @@ pub(super) fn date(s: &str) -> Option<i128> {
         whole(group(&c, 2))?,
         whole(group(&c, 3))?,
     )
+}
+
+/// Text of a capture group, empty when it took no part.
+fn group<'t>(c: &regex::Captures<'t>, i: usize) -> &'t str {
+    c.get(i).map_or("", |m| m.as_str())
 }

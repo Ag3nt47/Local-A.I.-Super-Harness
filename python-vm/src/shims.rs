@@ -151,6 +151,88 @@ impl SourceOrderVisitor<'_> for Pass {
     }
 }
 
+/// The interpreter's built-in exceptions take one string and nothing else.
+/// Where no handler names what it caught, nothing can read the argument
+/// back, so `raise ValueError(n)` runs the same with the text of `n`.
+pub fn messages(source: String) -> String {
+    if !source.contains("raise ")
+        || ["__exit__", "exc_info", "_sb_"]
+            .iter()
+            .any(|word| source.contains(word))
+    {
+        return source;
+    }
+    let Ok(module) = parse_module(&source) else {
+        return source;
+    };
+    let mut pass = Raised::default();
+    pass.visit_body(&module.syntax().body);
+    if pass.read || pass.edits.is_empty() {
+        return source;
+    }
+    pass.edits.sort_by_key(|(at, _)| *at);
+    let mut text = source;
+    for (at, insert) in pass.edits.into_iter().rev() {
+        text.insert_str(at.to_usize(), insert);
+    }
+    text
+}
+
+const RAISED: [&str; 12] = [
+    "Exception",
+    "ValueError",
+    "TypeError",
+    "KeyError",
+    "IndexError",
+    "RuntimeError",
+    "ZeroDivisionError",
+    "ArithmeticError",
+    "LookupError",
+    "AssertionError",
+    "NotImplementedError",
+    "OverflowError",
+];
+
+#[derive(Default)]
+struct Raised {
+    /// The program could read an exception back, or rebinds a name used here.
+    read: bool,
+    edits: Vec<(TextSize, &'static str)>,
+}
+
+impl SourceOrderVisitor<'_> for Raised {
+    fn enter_node(&mut self, node: AnyNodeRef<'_>) -> TraversalSignal {
+        match node {
+            AnyNodeRef::ExceptHandlerExceptHandler(handler) => self.read |= handler.name.is_some(),
+            AnyNodeRef::ExprName(name) if name.ctx != ExprContext::Load => {
+                self.read |= name.id.as_str() == "str" || RAISED.contains(&name.id.as_str());
+            }
+            AnyNodeRef::StmtRaise(raise) => {
+                // An exception built elsewhere, or raised from a cause, is left alone.
+                self.read |= raise.cause.is_some();
+                if let Some(Expr::Call(call)) = raise.exc.as_deref() {
+                    if let (Expr::Name(name), [arg]) = (&*call.func, &*call.arguments.args) {
+                        let text = arg.is_string_literal_expr() || arg.is_f_string_expr();
+                        if RAISED.contains(&name.id.as_str())
+                            && call.arguments.keywords.is_empty()
+                            && !text
+                            && !arg.is_starred_expr()
+                        {
+                            self.edits.push((arg.start(), "str("));
+                            self.edits.push((arg.end(), ")"));
+                        }
+                    }
+                }
+            }
+            _ => (),
+        }
+        TraversalSignal::Traverse
+    }
+    fn visit_identifier(&mut self, id: &Identifier) {
+        self.read |= id.as_str() == "str" || RAISED.contains(&id.as_str());
+    }
+}
+
 /// `functools.wraps` copies a function's name, documentation and attributes
 /// onto its wrapper. A program that reads none of those runs the same with
 /// a decorator that returns the wrapper as it is.
@@ -277,6 +359,30 @@ mod tests {
             assert_eq!(evaluate(body, 0).as_deref(), expected, "{body}");
         }
     }
+    #[test]
+    fn an_exception_argument_nobody_reads_back() {
+        for (body, expected) in [
+            (
+                "def check(n):\n    if n < 0:\n        raise ValueError(n)\n    return n * 2\nout = []\nfor v in (3, -2, 5):\n    try:\n        out.append(check(v))\n    except ValueError:\n        out.append('bad')\nprint(out)",
+                Some("[6, 'bad', 10]"),
+            ),
+            (
+                "t = 0\nfor i in range(5):\n    try:\n        if i > 2:\n            raise RuntimeError(i * 1.5)\n        t += i\n    except RuntimeError:\n        t += 100\n    finally:\n        t += 1\nprint(t)",
+                Some("208"),
+            ),
+            // A handler that names the exception could show its argument.
+            ("try:\n    raise ValueError(3)\nexcept ValueError as e:\n    print(e.args)", None),
+            ("try:\n    raise KeyError(3)\nexcept KeyError as e:\n    print(e)", None),
+            // So could a program that rebinds the conversion.
+            (
+                "def str(x):\n    print('seen', x)\n    return 'x'\ntry:\n    raise ValueError(3)\nexcept ValueError:\n    print('caught')",
+                None,
+            ),
+        ] {
+            assert_eq!(evaluate(body, 0).as_deref(), expected, "{body}");
+        }
+    }
+
     #[test]
     fn a_wrapper_that_copies_names_nobody_reads() {
         let stacked = "from functools import wraps, reduce\ndef twice(f):\n    @wraps(f)\n    def inner(*args, **kwargs):\n        return f(*args, **kwargs) * 2\n    return inner\ndef logged(f):\n    @wraps(f)\n    def inner(*args):\n        calls.append(args)\n        return f(*args)\n    return inner\ncalls = []\n@logged\n@twice\ndef add(a, b=1):\n    return a + b\nprint(add(2), add(3, 4), calls, reduce(add, [1, 2, 3]))";

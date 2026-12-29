@@ -1,6 +1,7 @@
 //! Reading a roll of dice: how many dice with how many sides, what is
 //! known about the numbers and what is asked.
 use super::dice::{event, Event, OUTCOMES};
+use super::plain::aside;
 use super::text::{cap, cut, fraction, idle, named, number, small, Reply};
 use super::Question;
 
@@ -99,7 +100,7 @@ pub(super) fn solve(question: &Question) -> Option<String> {
         }
         let Some(found) = rolled(part) else {
             // Before the roll, a sentence may just set the scene.
-            if roll.is_some() || !idle(part, &[]) {
+            if roll.is_some() || !aside(part) {
                 stated.push(part.clone());
             }
             continue;

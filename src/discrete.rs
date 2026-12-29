@@ -1,7 +1,7 @@
 //! Exact discrete operations. Every shortcut consumes the question and its
 //! answer format. Unrecognized modifiers and overflows cause a model fallback.
 use super::word_math::number;
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 // Peel a single explicit format request from the last sentence. Never drop

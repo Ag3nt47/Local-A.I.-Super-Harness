@@ -3,6 +3,7 @@
 //! could be true or false.
 
 use super::claim::{joined, speaker, Claim};
+use super::gist;
 use super::text::{self, group, Doc, Lexicon, Reader, Table};
 use std::sync::LazyLock;
 
@@ -73,9 +74,10 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let mut tally = None;
     let mut deed: Vec<String> = Vec::new();
     let mut nouns: Vec<String> = Vec::new();
+    // What the group is called: "the five pupils".
+    let mut group: Vec<String> = Vec::new();
     let mut counters: Vec<String> = Vec::new();
     let (mut single, mut listed) = (false, false);
-    let mut lead = text::Lead::default();
     for line in &doc.body {
         if let Some(quote) = &line.quote {
             // The deed's own words ("ate", "biscuit") carry nothing in a claim.
@@ -95,7 +97,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
             continue;
         }
         let said = reader(&OPENING).read(&line.words);
-        if !lead.admits(&said, &[]) {
+        if !text::speaks(&said, &[]) {
             return None;
         }
         if let Some(counted) = counted(&said) {
@@ -139,6 +141,26 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
         }
         // Words of the story that matter in other puzzles but not here.
         let story: Vec<&str> = STORY.split(' ').collect();
+        for pair in said.split(' ').collect::<Vec<_>>().windows(2) {
+            if let [size, noun] = pair {
+                let noun = noun
+                    .strip_prefix('?')
+                    .filter(|_| text::count(size) == Some(n));
+                group.extend(noun.map(str::to_string));
+            }
+        }
+        // The deed the question asks about ("somebody ate the cake") is a story.
+        let asked = doc.question.iter().flatten().any(|w| {
+            let w = w.to_ascii_lowercase();
+            w.len() > 2
+                && !text::among(gist::CLOSED, &w)
+                && text::unknown(&rest).any(|word| gist::kin(word, &w))
+        });
+        let rest = if asked {
+            format!("{n} , {rest}")
+        } else {
+            rest.into_owned()
+        };
         listed |= text::scene(&rest, n, &story)?;
         single |= of_them > 0 && !said.contains("stmt");
         deed.extend(line.words.iter().map(|w| w.to_ascii_lowercase()));
@@ -151,7 +173,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let speakers = ["suspect", "suspects", "speaker", "speakers"];
     let counts_them = counters
         .iter()
-        .all(|word| text::member(word, &nouns) || speakers.contains(&word.as_str()));
+        .all(|word| text::member(word, &group) || speakers.contains(&word.as_str()));
     if !(2..=8).contains(&total) || !single || !listed || !counts_them {
         return None;
     }

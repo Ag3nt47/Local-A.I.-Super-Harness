@@ -1,423 +1,395 @@
-//! Merging rows of a sign-up sheet that match on a normalised field.
+//! Rows of a sign-up sheet that are one person: the same email whatever
+//! the capitals, or the same digits in the phone number.
 
+use super::dedupe_rules::{mentions, often, read, Rules, Sheet};
 use super::exact::whole;
-use super::lex::{each, idle, Named, Sent};
-use super::text::{set, table, Doc, Table};
+use super::{json_reply, prose_of, refs, Grid, Kind, Page};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Fold {
-    Case,
-    Digits,
-}
+/// Rule words that are part of any telling of this problem.
+const BASE: &[&str] = &[
+    "same",
+    "each",
+    "every",
+    "also",
+    "too",
+    "both",
+    "either",
+    "whole",
+    "if",
+    "when",
+    "where",
+    "once",
+    "after",
+    "other",
+    "another",
+    "then",
+    "but",
+    "while",
+    "still",
+    "count",
+    "counts",
+    "counted",
+    "treat",
+    "treats",
+    "treated",
+    "different",
+    "again",
+    "times",
+    "more",
+    "since",
+    "because",
+    "though",
+    "although",
+    "however",
+    "whenever",
+    "before",
+    "per",
+    "between",
+    "yet",
+    "second",
+    "duplicate",
+    "duplicates",
+    "duplicated",
+    "merge",
+    "merged",
+    "correct",
+    "first row",
+    "first line",
+    "first entry",
+    "first record",
+    "a third",
+    "missing",
+    "digits",
+    "case",
+    "capital",
+    "chain",
+    "chains",
+    "chained",
+    "transitive",
+    "punctuation",
+    "punctuated",
+    "insensitive",
+    "insensitively",
+    "spaced",
+    "links",
+    "tied",
+    "distinct",
+    "strip",
+    "stripping",
+    "deleted",
+    "unreliable",
+    "sharing",
+    "direct",
+];
 
-#[derive(Clone, Default)]
-struct Rules {
-    fields: Vec<(usize, Fold)>,
-    blank: Vec<usize>,
-    unused: Vec<usize>,
-    chain: bool,
-    /// (the lowest number of each group rather than the highest, its column)
-    pick: Option<(bool, usize)>,
-    /// The reply lists the numbers upwards.
-    up: Option<bool>,
-}
-
-/// Names a column can go by: its header, and the usual words for what it holds.
-fn aliases<'a>(table: &'a Table<'a>) -> Vec<(usize, &'a str)> {
-    let mut out: Vec<(usize, &str)> = Vec::new();
-    for (col, head) in table.head.iter().enumerate() {
-        out.push((col, head.as_str()));
-        let filled = || table.cells(col).filter(|c| !c.is_empty());
-        if filled().count() == 0 {
-            continue;
-        }
-        if filled().all(|c| c.contains('@')) {
-            out.extend(["email", "e mail", "mail"].map(|w| (col, w)));
-        } else if filled().all(|c| {
-            c.bytes().any(|b| b.is_ascii_digit())
-                && c.bytes()
-                    .all(|b| b.is_ascii_digit() || b" ().+-/".contains(&b))
-        }) && !table.cells(col).all(|c| whole(c).is_some())
-        {
-            out.extend(["phone", "telephone", "mobile", "cell"].map(|w| (col, w)));
-        } else if filled().all(|c| {
-            c.bytes()
-                .all(|b| b.is_ascii_alphabetic() || b" .'-".contains(&b))
-        }) {
-            out.push((col, "name"));
-        }
-    }
-    out
-}
-
-fn read(sent: &mut Sent, table: &Table, rules: &mut Rules) -> Option<()> {
-    if sent.ask {
-        return None;
-    }
-    // The row-number column is named all the time, as "rows"; it is never a field.
-    let numeric = |c: usize| table.cells(c).all(|v| whole(v).is_some());
-    let every: Vec<Named> = sent.named(&aliases(table));
-    let pick = re!(
-        r"(?-u)\b(lowest|smallest|first|earliest|minimum|least|highest|largest|biggest|last|latest|maximum|greatest)\b"
-    );
-    // Which number stands for a person: "the lowest row number".
-    let picked = sent.spots(pick).into_iter().find_map(|hit| {
-        let after = sent.word_from(hit.to);
-        let near = |n: &&Named| n.first == after && numeric(n.col);
-        let col = match every.iter().find(near) {
-            Some(named) => named.col,
-            None if matches!(sent.word(after), "number" | "numbers") => {
-                let mut whole_cols = (0..table.head.len()).filter(|&c| numeric(c));
-                let (col, None) = (whole_cols.next()?, whole_cols.next()) else {
-                    return None;
-                };
-                col
+/// Which rows are alike by email or by phone under one reading of the rules.
+fn alike(grid: &Grid, sheet: &Sheet, fold: bool, digits: bool, blanks: bool) -> Vec<Vec<bool>> {
+    let emails: Vec<String> = grid
+        .cells(sheet.email)
+        .map(|c| {
+            if fold {
+                c.to_ascii_lowercase()
+            } else {
+                c.to_string()
             }
-            None => return None,
-        };
-        Some((hit, col))
-    });
-    let speaks = sent.replies() || picked.is_some();
-    if !speaks {
-        for named in every.iter().filter(|n| numeric(n.col)) {
-            sent.mark_named(named);
-        }
-    }
-    let cols: Vec<Named> = every
-        .iter()
-        .filter(|n| speaks || !numeric(n.col))
-        .copied()
+        })
         .collect();
-    if speaks {
-        let listed = sent.replies();
-        if listed {
-            sent.take(re!(r"(?-u)\bjson (?:array|list)\b"))?;
-            sent.bare();
-            let up = sent.take(re!(
-                r"(?-u)\b(?:ascending|increasing|(?:low|lowest|smallest|least)(?: one| number)? (?:to|up to) (?:the )?(?:high|highest|largest|biggest|greatest)|(?:smallest|lowest) first|in (?:numeric|numerical|number) order)\b"
-            ));
-            let down = sent.take(re!(
-                r"(?-u)\b(?:descending|decreasing|(?:high|highest|largest|biggest|greatest)(?: one| number)? (?:to|down to) (?:the )?(?:low|lowest|smallest|least)|(?:largest|highest|biggest) first)\b"
-            ));
-            let up = match (up, down) {
-                (Some(_), None) => true,
-                (None, Some(_)) => false,
-                _ => return None,
-            };
-            set(&mut rules.up, up)?;
-        }
-        // The pick may sit in the reply sentence or in one of its own.
-        let picked = sent.spots(pick).into_iter().find_map(|hit| {
-            picked
-                .as_ref()
-                .filter(|(first, _)| first.from == hit.from)
-                .map(|(_, col)| (hit, *col))
-        });
-        let number = match picked {
-            Some((hit, col)) => {
-                let low = matches!(
-                    sent.low(&hit, 1),
-                    "lowest" | "smallest" | "first" | "earliest" | "minimum" | "least"
-                );
-                sent.mark(hit.from, hit.to);
-                set(&mut rules.pick, (low, col))?;
-                Some(col)
+    let phones: Vec<String> = grid
+        .cells(sheet.phone)
+        .map(|c| {
+            if digits {
+                c.chars().filter(char::is_ascii_digit).collect()
+            } else {
+                c.to_string()
             }
-            None => None,
-        };
-        // "For every entrant": a column's name standing for the person.
-        let noun = |n: &Named| {
-            n.first > 0
-                && matches!(
-                    sent.word(n.first - 1),
-                    "each" | "every" | "per" | "one" | "a" | "the"
-                )
-        };
-        let known = cols
-            .iter()
-            .all(|n| Some(n.col) == number || numeric(n.col) || noun(n));
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        const ALLOW: [&str; 4] = ["only", "just", "else", "other"];
-        if !sent.clean(&ALLOW, &[]) || !known {
-            return None;
-        }
-        return Some(());
-    }
-    let blank = sent.take(re!(r"(?-u)\b(?:blank|empty|missing|absent)\b"));
-    if blank.is_some() {
-        sent.take(re!(
-            r"(?-u)\b(?:match(?:es)? (?:nothing|no (?:other )?\w+)|(?:never|not|cannot|can't|doesn't|does not|do not|don't) (?:be )?match(?:es|ed)?(?: with)?(?: anything| any(?: other)? \w+| another \w+)?|is (?:not|never) a match)\b"
-        ))?;
-        if cols.is_empty() {
-            return None;
-        }
-        for named in &cols {
-            sent.mark_named(named);
-            rules.blank.push(named.col);
-        }
-        return sent.clean(&[], &[]).then_some(());
-    }
-    let case = re!(
-        r"(?-u)\b(?:case|capitali[sz]ation|capitals|capital letters?|upper|lower|uppercase|lowercase)\b"
-    );
-    let digit = re!(r"(?-u)\bdigits?\b");
-    let non = re!(
-        r"(?-u)\bnon-?digits?\b|\b(?:not|isn't|aren't|other than|except|but|besides)(?: a| the)? digits?\b"
-    );
-    let strips = re!(r"(?-u)\b(?:remov\w+|stripp\w+|strip|dropp\w+|drop|discard\w*|delet\w+)\b");
-    if sent.has(case) || sent.has(digit) {
-        // "Same when A matches, or when B matches": each field has its own fold.
-        // "...as one entrant when": a column's name used as the word for a person.
-        let noun = |n: &Named| {
-            n.first > 0
-                && matches!(
-                    sent.word(n.first - 1),
-                    "one" | "a" | "an" | "single" | "same"
-                )
-                && matches!(sent.word(n.end), "if" | "when" | "whenever" | "where")
-        };
-        let (nouns, cols): (Vec<Named>, Vec<Named>) = cols.iter().partition(|n| noun(n));
-        for named in &nouns {
-            sent.mark_named(named);
-        }
-        if cols.is_empty() {
-            return None;
-        }
-        // A fold named before any field would belong to a field that went unread.
-        let lead = sent.at(cols.first()?.first);
-        if [case, digit]
-            .iter()
-            .any(|p| sent.spots(p).iter().any(|h| h.from < lead))
-        {
-            return None;
-        }
-        let mut found = Vec::new();
-        for (k, named) in cols.iter().enumerate() {
-            let end = cols.get(k + 1).map_or(sent.len(), |n| n.first);
-            let (from, to) = (sent.at(named.first), sent.at(end));
-            let within = |pattern: &regex::Regex, sent: &Sent| {
-                sent.spots(pattern)
-                    .iter()
-                    .any(|h| h.from >= from && h.to <= to)
-            };
-            let fold = match (within(case, sent), within(digit, sent)) {
-                (true, false) => Fold::Case,
-                (false, true) => Fold::Digits,
-                _ => return None,
-            };
-            // What is stripped away must be everything except the digits.
-            if fold == Fold::Digits && within(strips, sent) != within(non, sent) {
-                return None;
-            }
-            // Fields are alternatives only when "or" joins them.
-            if k > 0 {
-                let before = cols.get(k - 1)?.end;
-                let joint = (before..named.first)
-                    .rev()
-                    .map(|i| sent.word(i))
-                    .find(|w| matches!(*w, "or" | "and" | "nor" | "but"));
-                if joint != Some("or") {
-                    return None;
-                }
-            }
-            if fold == Fold::Case {
-                let loose = re!(
-                    r"(?-u)\b(?:ignor\w+|disregard\w*|regardless|insensitive\w*|irrespective|aside|not matter\w*|no matter|n't matter|makes? no difference)\b"
-                );
-                let strict = re!(r"(?-u)\b(?:sensitive|including|exact|exactly|respecting)\b");
-                let strict_here = sent.spots(strict).iter().any(|h| {
-                    h.from >= from
-                        && h.to <= to
-                        && !sent.text().get(..h.from).is_some_and(|t| t.ends_with("in"))
-                });
-                if !within(loose, sent) || strict_here {
-                    return None;
-                }
-            }
-            found.push((named.col, fold));
-        }
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        sent.takes(case);
-        sent.takes(non);
-        sent.takes(re!(
-            r"(?-u)\b(?:ignor\w+|disregard\w*|regardless|irrespective|insensitive\w*|aside|remov\w+|stripp\w+|strip|dropp\w+|discard\w*|not matter\w*|no matter|(?:do|does)n't matter|makes? no difference)\b"
-        ));
-        const ALLOW: [&str; 15] = [
-            "two", "same", "if", "when", "once", "after", "either", "treat", "treated", "only",
-            "whenever", "where", "both", "equal", "single",
-        ];
-        // "only" may describe the digits, never the rule as a whole.
-        let only = sent.find(&["only"]);
-        if !sent.clean(&ALLOW, &[])
-            || only
-                .iter()
-                .any(|&i| !matches!(sent.word(i.wrapping_sub(1)), "digits" | "digit"))
-        {
-            return None;
-        }
-        rules.fields.extend(found);
-        return Some(());
-    }
-    if sent.has(re!(
-        r"(?-u)\b(?:chain\w*|transitive\w*|carr(?:y|ies) (?:through|over|on|across)|indirect\w*)\b"
-    )) || ["A", "B", "C"].iter().all(|l| !sent.value(l).is_empty())
-    {
-        // Chained matches join; a denial anywhere means some other rule.
-        let denied = (0..sent.len()).any(|i| {
-            let w = sent.word(i);
-            w.ends_with("n't") || matches!(w, "not" | "no" | "never" | "neither" | "nor" | "unless")
-        });
-        // A column's name may stand for the person here, as in "a single entrant".
-        let noun = |n: &Named| {
-            n.first > 0
-                && matches!(
-                    sent.word(n.first - 1),
-                    "one" | "a" | "an" | "single" | "same"
-                )
-        };
-        if denied || !cols.iter().all(noun) {
-            return None;
-        }
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        // "(A = B and B = C implies A = C)"
-        sent.takes(re!(r"(?-u)\b[a-d] ?= ?[a-d]\b"));
-        for letter in ["A", "B", "C", "D"] {
-            for i in sent.value(letter) {
-                sent.mark_words(i, i + 1);
-            }
-        }
-        const ALLOW: [&str; 11] = [
-            "if", "when", "then", "three", "same", "single", "also", "too", "both", "whenever",
-            "four",
-        ];
-        if !sent.clean(&ALLOW, &[]) || rules.chain {
-            return None;
-        }
-        rules.chain = true;
-        return Some(());
-    }
-    // A field that takes no part in matching.
-    sent.take(re!(
-        r"(?-u)\bplays? no (?:part|role)\b|\b(?:are|is) (?:ignored|irrelevant|not used|not compared|disregarded|to be ignored)\b|\b(?:ignore|disregard)\b|\b(?:do not|don't|does not|doesn't|never) (?:matter|count|compare|use|look at|match on|go by)\b|\bmakes? no difference\b"
-    ))?;
-    if cols.is_empty() {
-        return None;
-    }
-    for named in &cols {
-        sent.mark_named(named);
-        rules.unused.push(named.col);
-    }
-    sent.clean(&[], &[]).then_some(())
+        })
+        .collect();
+    let rows: Vec<(&String, &String)> = emails.iter().zip(&phones).collect();
+    rows.iter()
+        .map(|a| {
+            rows.iter()
+                .map(|b| a.0 == b.0 || a.1 == b.1 && (blanks || !a.1.is_empty()))
+                .collect()
+        })
+        .collect()
 }
 
-pub(super) fn solve(task: &str, doc: &Doc) -> Option<String> {
-    let [block] = &doc.data[..] else { return None };
-    if !task.contains("JSON") || !task.contains('@') {
-        return None;
-    }
-    let table = table(block)?;
-    let mut rules = Rules::default();
-    // The opening may speak of the job itself in these words.
-    let subject = ["remove", "removing", "duplicate", "duplicates"];
-    each(
-        &doc.prose,
-        &mut rules,
-        |sent, rules| read(sent, &table, rules),
-        |sent, first| idle(sent, &[], &[&table], first, &subject),
-    )?;
-    let ((low, number), up) = (rules.pick?, rules.up?);
-    if rules.fields.is_empty() || table.rows.len() > 100 {
-        return None;
-    }
-    let numbers: Vec<i128> = table.cells(number).map(whole).collect::<Option<_>>()?;
-    if numbers
-        .iter()
-        .enumerate()
-        .any(|(i, n)| numbers.iter().skip(i + 1).any(|o| o == n))
-    {
-        return None;
-    }
-    let mut keys: Vec<Vec<Option<String>>> = Vec::new();
-    let mut used = vec![number];
-    for (col, fold) in &rules.fields {
-        if used.contains(col) {
-            return None;
-        }
-        used.push(*col);
-        let may_be_blank = rules.blank.contains(col);
-        let mut column = Vec::new();
-        for cell in table.cells(*col) {
-            let folded = match fold {
-                Fold::Case => cell.to_ascii_lowercase(),
-                Fold::Digits => cell.chars().filter(char::is_ascii_digit).collect(),
-            };
-            // A blank needs its stated rule; text with no digits at all has none.
-            if folded.is_empty() && !(cell.is_empty() && may_be_blank) {
-                return None;
-            }
-            column.push((!folded.is_empty()).then_some(folded));
-        }
-        keys.push(column);
-    }
-    // Every "plays no part" and "blank" remark must point at a fitting column.
-    if rules.unused.iter().any(|c| used.contains(c))
-        || rules
-            .blank
-            .iter()
-            .any(|c| !used.contains(c) || *c == number)
-    {
-        return None;
-    }
-    let size = table.rows.len();
-    let matches = |a: usize, b: usize| {
-        keys.iter().any(|column| matches!((column.get(a), column.get(b)), (Some(Some(x)), Some(Some(y))) if x == y))
-    };
-    let mut owner: Vec<usize> = (0..size).collect();
-    for a in 0..size {
-        for b in a + 1..size {
-            if matches(a, b) {
-                let (keep, lose) = (owner.get(a).copied()?, owner.get(b).copied()?);
-                if keep != lose {
-                    owner
-                        .iter_mut()
-                        .filter(|o| **o == lose)
-                        .for_each(|o| *o = keep);
-                }
+/// The person of each row, by the first row of theirs, when matches carry over.
+fn owners(alike: &[Vec<bool>]) -> Vec<usize> {
+    let mut owner: Vec<usize> = (0..alike.len()).collect();
+    for (a, row) in alike.iter().enumerate() {
+        for (b, _) in row.iter().enumerate().filter(|(_, same)| **same) {
+            if let (Some(&x), Some(&y)) = (owner.get(a), owner.get(b)) {
+                let (keep, lose) = (x.min(y), x.max(y));
+                owner
+                    .iter_mut()
+                    .filter(|o| **o == lose)
+                    .for_each(|o| *o = keep);
             }
         }
     }
-    if !rules.chain {
-        // Without the chaining rule the groups are only clear if every pair inside matches.
-        for a in 0..size {
-            for b in a + 1..size {
-                if owner.get(a) == owner.get(b) && !matches(a, b) {
-                    return None;
-                }
-            }
-        }
-    }
+    owner
+}
+
+/// True when some person's rows hang together only through other rows.
+fn chained(alike: &[Vec<bool>]) -> bool {
+    let owner = owners(alike);
+    alike.iter().enumerate().any(|(a, row)| {
+        row.iter()
+            .enumerate()
+            .any(|(b, same)| !same && owner.get(a) == owner.get(b))
+    })
+}
+
+/// The lowest (or highest) number of each person, in rising order.
+fn people(grid: &Grid, sheet: &Sheet, alike: &[Vec<bool>], low: bool) -> Option<Vec<i128>> {
+    let numbers: Vec<i128> = grid.cells(sheet.id).map(whole).collect::<Option<_>>()?;
+    let owner = owners(alike);
     let mut picks: Vec<i128> = Vec::new();
-    for group in 0..size {
-        let members = (0..size)
-            .filter(|&i| owner.get(i) == Some(&group))
-            .filter_map(|i| numbers.get(i).copied());
-        let pick = if low { members.min() } else { members.max() };
-        picks.extend(pick);
+    for group in 0..owner.len() {
+        let members = owner
+            .iter()
+            .zip(&numbers)
+            .filter(|(o, _)| **o == group)
+            .map(|(_, n)| *n);
+        picks.extend(if low { members.min() } else { members.max() });
     }
     picks.sort_unstable();
-    if !up {
-        picks.reverse();
+    Some(picks)
+}
+
+pub(super) fn solve(page: &Page) -> Option<String> {
+    let [grid] = &page.grids[..] else { return None };
+    let width = grid.head.len();
+    if !(3..=6).contains(&width) || grid.rows.len() > 100 {
+        return None;
     }
-    let picks: Vec<i64> = picks
+    let filled = |c: usize| grid.cells(c).filter(|v| !v.is_empty());
+    let emails: Vec<usize> = (0..width)
+        .filter(|&c| grid.cells(c).all(|v| v.contains('@') && !v.contains(' ')))
+        .collect();
+    let [email] = emails[..] else { return None };
+    let id = 0;
+    if !grid.is_whole(id) || grid.distinct(id).len() != grid.rows.len() {
+        return None;
+    }
+    let phones: Vec<usize> = (1..width)
+        .filter(|&c| {
+            filled(c).count() >= 2
+                && filled(c).all(|v| {
+                    v.bytes().filter(u8::is_ascii_digit).count() >= 3
+                        && v.bytes()
+                            .all(|b| b.is_ascii_digit() || b" ().+-/".contains(&b))
+                })
+        })
+        .collect();
+    let [phone] = phones[..] else { return None };
+    let names: Vec<usize> = (1..width).filter(|&c| c != email && c != phone).collect();
+    if !names.iter().all(|&c| grid.is_text(c)) {
+        return None;
+    }
+    let sheet = Sheet {
+        id,
+        email,
+        phone,
+        names,
+    };
+    let prose = prose_of(page)?;
+    if !json_reply(&prose, true) {
+        return None;
+    }
+    let mut rules = Rules::default();
+    // "The lowest no of each person": the header, not a denial.
+    if let Some("no") = grid.head.first().map(String::as_str) {
+        for s in &prose.sents {
+            s.takes(re!(
+                r"(?-u)\bno\b(?: (?:of|for|per|in|from) (?:each|every|the|a|any)\b| per\b|$|,)"
+            ));
+        }
+    }
+    // "JO@X.com and jo@x.com are the same email": likewise.
+    for s in &prose.sents {
+        let shown = re!(
+            r"(?-u)([A-Za-z0-9.]+@[A-Za-z0-9.]+) (?:and|is the same as|=|equals|matches) ([A-Za-z0-9.]+@[A-Za-z0-9.]+)\b"
+        );
+        if let Some(c) = shown.captures(&s.raw) {
+            let text = |i: usize| c.get(i).map_or("", |m| m.as_str());
+            let same = s.has(re!(r"(?-u)\b(?:same|match\w*|equal\w*|one)\b"))
+                && !s.has(re!(r"(?-u)\b(?:not|never|\w+n't|different)\b"));
+            if let (Some(all), true) = (
+                c.get(0),
+                same && text(1) != text(2) && text(1).eq_ignore_ascii_case(text(2)),
+            ) {
+                s.mark(all.start(), all.end());
+                rules.fold_case = Some(true);
+                s.touch(&[]);
+            }
+        }
+    }
+    // "555-0101 and 555 0101 are the same phone": the comparing shown.
+    for s in &prose.sents {
+        let shown = re!(
+            r"(?-u)(\+?[0-9(][0-9 ().-]{4,20}[0-9]) (?:and|is the same as|=|equals|matches) (\+?[0-9(][0-9 ().-]{4,20}[0-9])\b"
+        );
+        for c in shown.captures_iter(&s.low) {
+            let digits = |i: usize| -> String {
+                c.get(i)
+                    .map_or("", |m| m.as_str())
+                    .chars()
+                    .filter(char::is_ascii_digit)
+                    .collect()
+            };
+            let same = s.has(re!(r"(?-u)\b(?:same|match\w*|equal\w*|one)\b"))
+                && !s.has(re!(r"(?-u)\b(?:not|never|\w+n't|different)\b"));
+            if let (Some(all), true) = (c.get(0), same && digits(1) == digits(2)) {
+                s.mark(all.start(), all.end());
+                rules.digits = Some(true);
+                s.touch(&[]);
+            }
+        }
+    }
+    for s in &prose.sents {
+        read(s, grid, &sheet, &mut rules)?;
+        // How often people turn up is talk, not a rule.
+        // "Every line is there two times" would double the list.
+        if mentions(s, grid, &sheet).is_empty() && !s.has(re!(r"(?-u)\b(?:each|every|all)\b")) {
+            s.takes(often());
+        }
+        // Matches pass along a chain: the examples in it are not rules.
+        if s.has(re!(
+            r"(?-u)\bsame (?:\w+ )?as\b[ -~]*\bsame (?:\w+ )?as\b|\bmatch\w* [ -~]*\bmatch\w* [ -~]*\b(?:one|same|all)\b|\bchain\w*|\btransitiv\w*|\bcarr(?:y|ies|ied) over\b|\bindirect\w*|\bin turn\b|\ball three\b|\ba third\b|\bby extension\b|\b(?:link\w*|connect\w*|join\w*|match\w*|carr\w+|pass\w*|follow\w*)(?: \w+){0,3} through\b|\bvia\b|\b(?:connect\w*|join\w*|link\w*) (?:to each other )?by (?:a |any )?(?:chain|sequence|series|string|run)\b|\bpass(?:es)? (?:along|on)\b|\bwithout sharing anything directly\b"
+        )) {
+            for n in &s.nums {
+                if matches!(n.kind, Kind::Plain | Kind::Word | Kind::Ordinal) {
+                    s.use_num(n);
+                }
+            }
+            s.touch(&["first", "last", "next"]);
+            if s.has(re!(r"(?-u)\bchain\w*|\btransitiv\w*|\bmatch\w*|\blink\w*|\bsame\b|~")) {
+                s.vouch();
+            }
+            rules.chain = true;
+        }
+        let up = s.takes(re!(
+            r"(?-u)\b(?:ascending|increasing|rising|(?:from )?(?:the )?(?:smallest|lowest|low|small)(?: \w+)? (?:first|(?:up )?to(?: the)? (?:largest|highest|high|biggest|greatest|big))|going up|numerical order|numeric order|sorted|in order)\b"
+        )) > 0;
+        let down = s.takes(re!(
+            r"(?-u)\b(?:descending|decreasing|falling|reverse\w*|(?:from )?(?:the )?(?:largest|highest|biggest|high|big)(?: \w+)? (?:first|(?:down )?to(?: the)? (?:smallest|lowest|low|small|least))|going down)\b"
+        )) > 0;
+        // "First" and "last" pick a row only where one is spoken of: not in
+        // "last year", nor in "read the rules first".
+        let picks = s.has(re!(r"(?-u)\b(?:keep\w*|kept|each|every|per|give|return|report|json|list (?:the|each|every|all)|person|people|group|appear\w*)\b"));
+        let place = |pattern: &crate::harness::pattern::Regex| -> bool {
+            let mut found = false;
+            if !picks {
+                return found;
+            }
+            for m in pattern.find_iter(&s.low) {
+                let talk =
+                    re!(r"(?-u)^(?:$|,| (?:time|year|month|week|names?|thing|of all|then|and)\b)")
+                        .is_match(s.after(m.end(), 8));
+                if !talk && s.free(m.start(), m.end()) {
+                    s.mark(m.start(), m.end());
+                    found = true;
+                }
+            }
+            found
+        };
+        let low = place(re!(r"(?-u)\b(?:first)\b"))
+            | (s.takes(re!(
+                r"(?-u)\b(?:lowest|smallest|least|minimum|min|earliest|lowest-numbered)\b"
+            )) > 0);
+        let high = place(re!(r"(?-u)\b(?:last|final)\b"))
+            | (s.takes(re!(
+                r"(?-u)\b(?:highest|largest|greatest|biggest|maximum|max)\b"
+            )) > 0);
+        if low && s.has(re!(r"(?-u)\b(?:row|line|entry|record|id|ids|number|no)\b")) {
+            s.vouch();
+        }
+        rules.low |= low;
+        rules.high |= high;
+        rules.up |= up;
+        rules.down |= down;
+        if low || high || up || down {
+            s.touch(&[]);
+        }
+    }
+    if rules.low == rules.high || rules.up && rules.down {
+        return None;
+    }
+    let mut values: Vec<&str> = Vec::new();
+    for &c in &sheet.names {
+        values.extend(grid.cells(c));
+    }
+    // An empty number is never the same as another; two rows are.
+    let blank = re!(r"(?-u)\b(?:empty|blank|missing|no|without|haven't|hasn't)\b");
+    if prose
+        .sents
+        .iter()
+        .any(|s| s.has(re!(r"(?-u)\b(?:never|not) the same\b")) && !s.has(blank))
+    {
+        return None;
+    }
+    let strict = prose.sents.iter().any(|s| {
+        re!(r"(?-u)\b(?:case|capitals?)[- ]sensitiv\w*")
+            .find_iter(&s.low)
+            .any(|m| {
+                !re!(r"(?-u)\b(?:not|never|isn't|aren't) (?:to be )?$")
+                    .is_match(s.before(m.start(), 16))
+            })
+    });
+    // "FULL_NAME: used": nothing says that it is left out.
+    let named = prose
+        .sents
+        .iter()
+        .any(|s| s.has(re!(r"(?-u)\bname[a-z]*: ?(?:used|compared|must|same)\b")));
+    if strict || named {
+        return None;
+    }
+    if prose.against(re!(
+        r"(?-u)\barrays? of (?:groups|pairs|arrays|objects|lists|sets)\b|\b(?:newest|oldest|latest)\b|\brandom\b|\bin any order\b|\brespected\b|\b(?:count|consider|respect|mind|keep) (?:case|capitals?|spaces|punctuation|upper|everything|all|any)\b|\b(?:capitals|case) (?:is|are) (?:taken|counted|considered)\b|\b(?:ignor\w+|strip\w*|remov\w*|drop\w*)\b[ -~]* (?:is|are) an? digits?\b|\b(?:each|every one|along) with (?:its|their|the|his|her) (?:name|e-?mail|phone|number|count)|\balongside\b|\bbefore (?:you )?(?:strip|remov|drop|all non-digit|taking)\w*"
+    )) {
+        return None;
+    }
+    if !prose.denials(re!(
+        r"(?-u)\b(?:don't|dont|do not|never|must not|not to|should not|shouldn't|cannot|can't)(?: be)? (?:go by|use|used|look at|matched?|compared?|linked?|rely on|trust)\b|\b(?:not|never)(?: be| to be)? (?:used|matched|linked|compared|evidence|counted as|taken as something|taken into account)\b|(?::|\bis|\bare) not used\b|\bnever (?:match(?:es)?|links?|counts?|the same)\b|\b(?:match(?:es)?|equals?|links? to) nothing\b|\b(?:doesn't|doesnt|does not|don't|do not) (?:match|link|count|identify)\b|\bplays? no (?:part|role)\b|\b(?:no|without an?|haven't got an?|hasn't got an?|without|with no|without any) (?:[a-z]+ )?(?:numbers?|phones?|mobiles?|tel|telephones?|emails?|address)\b|\b(?:that|which) (?:is not|isn't|are not|aren't) an? digits?\b|\bexcept (?:the |for the )?digits\b|\bnot the (?:way|spaces|punctuation|dashes)\b|\b(?:not|don't|dont) want (?:anybody|anyone|people|somebody|to) (?:to )?(?:get|receive|be sent|send)\b(?: (?:it|this|one|two|them) twice\b)?|\b(?:lowest|smallest|highest|largest|row|entry|the|each|its|their) no\b|\b(?:on|in) (?:it|here|there|the list) twice\b|\bsign\w* up twice\b|\bno account\b|\bwithout (?:regard|respect) (?:to|for)\b|\b(?:prove|proves|means?|say|says) nothing\b|\bnot (?:how|a match|reliable)\b|\bnever make a match\b|\b(?:don't|do not) treat\b|\bno evidence\b|\b(?:first|lowest|smallest) no of\b|\b(?:doesn't|don't|does not|do not) make an?\b|\b(?:get|receive|gets|sent) (?:it|this|one|two) twice\b"
+    )) {
+        return None;
+    }
+    if !prose.settled(BASE, &refs(std::slice::from_ref(grid)), &values) {
+        return None;
+    }
+    let rows = alike(grid, &sheet, true, true, false);
+    // Matches that carry over must be spoken of where it matters.
+    if !rules.chain && chained(&rows) {
+        return None;
+    }
+    let answer = people(grid, &sheet, &rows, rules.low)?;
+    // A rule left unsaid must make no difference here.
+    let unsaid = [
+        (rules.fold_case.is_none(), (false, true, false)),
+        (rules.digits.is_none(), (true, false, false)),
+        (!rules.blank_apart, (true, true, true)),
+    ];
+    for (open, (fold, digits, blanks)) in unsaid {
+        if open
+            && people(
+                grid,
+                &sheet,
+                &alike(grid, &sheet, fold, digits, blanks),
+                rules.low,
+            )? != answer
+        {
+            return None;
+        }
+    }
+    let mut picks: Vec<i64> = answer
         .into_iter()
         .map(i64::try_from)
         .collect::<Result<_, _>>()
         .ok()?;
+    if rules.down {
+        picks.reverse();
+    }
     serde_json::to_string(&picks).ok()
 }

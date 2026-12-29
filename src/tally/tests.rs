@@ -2,7 +2,7 @@ use super::solve;
 
 // Expected values were worked out apart from the solver, by listing every
 // case in a separate script or by hand.
-fn check(cases: &[(&str, &str)]) {
+pub(super) fn check(cases: &[(&str, &str)]) {
     for &(request, result) in cases {
         assert_eq!(solve(request).as_deref(), Some(result), "{request}");
         // An extra sentence nobody recognises must stop the answer.
@@ -11,7 +11,7 @@ fn check(cases: &[(&str, &str)]) {
     }
 }
 
-fn defer(cases: &[&str]) {
+pub(super) fn defer(cases: &[&str]) {
     for request in cases {
         assert_eq!(solve(request), None, "{request}");
     }

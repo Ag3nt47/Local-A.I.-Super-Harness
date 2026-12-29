@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 // Verbs of having, choosing and using only link somebody to a value. They
 // are kept apart from "is", because "A likes the dog owner" does not say
 // that A is the dog owner.
-const LINKS: Table = &[
+pub(super) const LINKS: Table = &[
     (
         "has|have|had|having|owns|own|owned|took up|take up|takes up|taken up|taking up|practises|practise|practised|practices|practice|practiced|likes|like|liked|prefers|prefer|preferred|loves|love|loved|enjoys|enjoy|favours|favour|favors|favor|chooses|choose|chose|chosen|picks|pick|picked|selects|select|selected|takes|take|took|gets|get|got|uses|use|used|keeps|keep|kept|holds|hold|held|goes|go|went|travels|travel|travelled|traveled|comes|come|came|commutes|commute|rides|ride|rode|catches|catch|brings|bring|brought|carries|carry|orders|order|ordered|makes|make|made|buys|buy|bought|belongs|look after|looks after|looked after|looking after|care for|cares for|cared for|caring for|tend|tends|tended|tending|play|plays|played|playing|drink|drinks|drank|drinking|wear|wears|wore|wearing|eat|eats|ate|eating|drive|drives|drove|driving|read|reads|reading|study|studies|studied|studying|speak|speaks|spoke|speaking|grow|grows|grew|growing|cook|cooks|cooked|cooking|bake|bakes|baked|baking|paint|paints|painted|painting|support|supports|supported|supporting|visit|visits|visited|visiting|collect|collects|collected|collecting|teach|teaches|taught|teaching|practise|practises|practised|practising|practice|practices|practiced|practicing|write|writes|wrote|writing|sing|sings|sang|singing|watch|watches|watched|watching|plant|plants|planted|planting|raise|raises|raised|raising|breed|breeds|bred|breeding|fly|flies|flew|flying|sail|sails|sailed|sailing|learn|learns|learned|learnt|learning|work|works|worked|working|live|lives|lived|living|owning|using|choosing|picking|taking|getting|keeping|holding|bringing|carrying|ordering|making|buying|riding|travelling|traveling|going|coming|liking|enjoying|loving|preferring|receive|receives|received|receiving|adopt|adopts|adopted|adopting|attend|attends|attended|attending|join|joins|joined|joining|serve|serves|served|serving|sell|sells|sold|selling|feed|feeds|fed|feeding|walk|walks|walked|walking|train|trains|trained|training|coach|coaches|coached|coaching|follow|follows|followed|following|want|wants|wanted|wanting|pack|packs|packed|packing|bear|bears|bore|sip|sips|sipped|eaten|worn|drunk|taken|given|give|gives|gave|giving",
         "v",
@@ -20,6 +20,23 @@ const LINKS: Table = &[
         "is|are|was|were|be|does|do|did|by|on|to|of|in|for|favourite|favorite|as|'s|her|his|their|its|she|he|they|them|it|also|too|there",
         "",
     ),
+];
+
+// Verbs that do not say that somebody has the thing ("feeds the cat",
+// "sold the piano") unless the setting itself uses them for having it.
+pub(super) const LOOSE: Table = &[
+    ("used to|would like|like to|likes to", "!"),
+    ("follow|follows|followed|following", "?follow"),
+    ("want|wants|wanted|wanting", "?want"),
+    ("feed|feeds|fed|feeding", "?feed"),
+    ("sell|sells|sold|selling", "?sell"),
+    ("visit|visits|visited|visiting", "?visit"),
+    ("train|trains|trained|training", "?train"),
+    ("coach|coaches|coached|coaching", "?coach"),
+    ("walk|walks|walked|walking", "?walk"),
+    ("watch|watches|watched|watching", "?watch"),
+    ("give|gives|gave|given|giving", "?give"),
+    ("favourite|favorite", "?favourite"),
 ];
 
 const WORDS: Table = &[
@@ -37,9 +54,9 @@ const WORDS: Table = &[
 ];
 
 static CLUES: LazyLock<Lexicon> =
-    LazyLock::new(|| Lexicon::new(&[text::TURN, WORDS, LINKS, text::BASE]));
+    LazyLock::new(|| Lexicon::new(&[text::TURN, LOOSE, WORDS, LINKS, text::BASE]));
 static REPLIES: LazyLock<Lexicon> =
-    LazyLock::new(|| Lexicon::new(&[text::REPLY, WORDS, LINKS, text::BASE]));
+    LazyLock::new(|| Lexicon::new(&[text::REPLY, LOOSE, WORDS, LINKS, text::BASE]));
 
 pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let doc = Doc::new(sentences, &CLUES)?;
@@ -75,13 +92,12 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let mut nouns: Vec<String> = Vec::new();
     // Each "different" announces one list, in the same sentence or later.
     let (mut listed, mut cat, mut differs) = (false, 0, 0);
-    let mut lead = text::Lead::default();
     for shape in shapes.iter().take(opening) {
         // "No two of them have the same pet": each has a different one.
         let said = re!(r"\bno2 ((?:[^ ,;&]+ )*?)same\b")
             .replace(&plain.read(shape), "each ${1}diff")
             .into_owned();
-        if !lead.admits(&said, &["v", "w", "one"]) {
+        if !text::speaks(&said, &["v", "w", "one"]) {
             return None;
         }
         let names = text::scene(&said, n, &["each", "diff", "list", "one", "v", "w"])?;
@@ -201,7 +217,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
 
 // Other words for a value: the person named after it ("drummer" for
 // drums, "cellist" for cello) and the verb of a way of travelling.
-fn aliases(values: &[Vec<String>]) -> Vec<(String, String)> {
+pub(super) fn aliases(values: &[Vec<String>]) -> Vec<(String, String)> {
     const MOVES: [(&[&str], &[&str]); 3] = [
         (
             &["bike", "bicycle", "cycle"],

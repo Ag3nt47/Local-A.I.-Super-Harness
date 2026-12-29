@@ -6,45 +6,131 @@ use std::collections::BTreeSet;
 
 macro_rules! re {
     ($pattern:literal) => {{
-        static PATTERN: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new($pattern).unwrap());
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> =
+            std::sync::LazyLock::new(|| crate::harness::pattern::Regex::new($pattern).unwrap());
         warmable!(PATTERN);
         &*PATTERN
     }};
 }
 
+#[path = "programs/account.rs"]
+mod account;
 #[path = "programs/choices.rs"]
 mod choices;
+#[path = "programs/locate.rs"]
+mod locate;
 #[path = "programs/python.rs"]
 mod python;
+#[path = "programs/read.rs"]
+mod read;
+#[path = "programs/sentence.rs"]
+mod sentence;
+
+use read::{conditional, derived, staged};
+
+/// A request with its program: what is asked, and of which code.
+#[derive(Clone)]
+struct Ask<'a> {
+    /// All the words around the program.
+    prose: &'a str,
+    /// The sentences that only describe.
+    story: &'a str,
+    /// The sentences that ask or say how to reply, as written and in lower case.
+    request: &'a str,
+    f: String,
+    /// The lower-case text that states the reply form.
+    form: String,
+    code: &'a str,
+    /// The request asks for the result of the program as a whole.
+    whole: bool,
+    /// Every word of the request is accounted for.
+    clear: bool,
+}
+
+impl Ask<'_> {
+    /// A run that differs from the code as shown, or a reply that is
+    /// worked out from the result rather than being it.
+    fn altered(&self) -> bool {
+        !self.clear
+            || staged(self.story, self.code)
+            || conditional(&self.f, self.code)
+            || derived(&self.f, self.code)
+    }
+
+    /// The same request once the variable it asks for is known. The name
+    /// says nothing about the request and is written as "it".
+    fn about(&self, named: Option<&str>) -> Self {
+        let Some(name) = named else {
+            return self.clone();
+        };
+        let blind = |text: &str| {
+            re!(r"[a-z_$][\w$]*")
+                .replace_all(text, |c: &regex::Captures| {
+                    if c[0].eq_ignore_ascii_case(name) {
+                        "it".to_owned()
+                    } else {
+                        c[0].to_owned()
+                    }
+                })
+                .into_owned()
+        };
+        Self {
+            f: blind(&self.f),
+            form: blind(&self.form),
+            ..self.clone()
+        }
+    }
+
+    /// Whether the output is what is asked for: the request says so, or it
+    /// points back at a story that does.
+    fn shows(&self, logs: bool) -> bool {
+        let wide = |text: &str| printing(text) || logs && re!(r"\blog").is_match(text);
+        wide(&self.f) || self.points_back() && wide(&self.story.to_ascii_lowercase())
+    }
+
+    /// Whether the request holds a name the program binds, which could be
+    /// what is asked for.
+    fn mentions(&self) -> bool {
+        re!(r"(?m)\b([A-Za-z_$][\w$]*)\s*(?:=[^=]|,[\w\s,]*=[^=]|\bin\b)|\b(?:def|function|class|as)\s+([A-Za-z_$][\w$]*)")
+            .captures_iter(self.code)
+            .filter_map(|c| c.get(1).or(c.get(2)))
+            .map(|m| m.as_str())
+            .filter(|name| !ENGLISH.contains(name))
+            .any(|name| {
+                re!(r"[A-Za-z_$][\w$]*").find_iter(self.request).any(|w| w.as_str() == name)
+            })
+    }
+
+    fn points_back(&self) -> bool {
+        re!(r"\b(?:those|that|these|them|they|it|this\s+(?:list|array|dict|dictionary|object|mapping|string|text|value|number|integer|line|output|result))\b")
+            .is_match(&self.request.to_ascii_lowercase())
+    }
+}
 
 pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
-    let (first, text) = task.split_once('\n')?;
-    if first.len() > 1200 || text.is_empty() || task.len() > 4096 {
+    if task.len() > 4096 {
         return None;
     }
-    let header = plain(first)?;
-    let header = header.as_str();
-    let h = header.to_ascii_lowercase();
-    let lang = [
-        ("javascript", re!(r"javascript|\bnode\.?js\b|\bjs\b")),
-        ("sqlite", re!(r"sqlite")),
-        ("python", re!(r"python")),
-    ]
-    .into_iter()
-    .filter(|(_, name)| name.is_match(&h))
-    .map(|(lang, _)| lang)
-    .collect::<Vec<_>>();
-    if lang.len() != 1
-        || !reply_form(&h)
+    let found = locate::find(task)?;
+    let code = found.code.as_str();
+    if found.prose.len() > 2000
+        || found.prose.is_empty()
+        || code.is_empty()
+        || code.contains("```")
+        || code.contains("__sb")
+        || code.contains('\0')
+    {
+        return None;
+    }
+    let manners = read::plainly(&found.prose);
+    let lower = manners.to_ascii_lowercase();
+    if !reply_form(&lower)
         || [
             "explain",
             "pseudocode",
             "ignore ",
             "excluding ",
             "before changing",
-            "assuming ",
-            "instead of",
             "rewrite ",
             "summarize",
             "how would",
@@ -52,51 +138,109 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
             "reversed order",
         ]
         .iter()
-        .any(|v| h.contains(v))
+        .any(|v| lower.contains(v))
     {
         return None;
     }
-    let code = if let Some(block) = text.trim().strip_prefix("```") {
-        let (label, body) = block.split_once('\n')?;
-        if !matches!(
-            (lang[0], label.trim()),
-            (_, "")
-                | ("javascript", "js" | "javascript")
-                | ("sqlite", "sql" | "sqlite")
-                | ("python", "python" | "python3" | "py")
-        ) {
+    // Every sentence has to be a request, a note on the reply or a harmless
+    // remark. One that is none of these may change the task.
+    let gap = code.contains("___");
+    let plain_text = read::without_notes(&manners);
+    let settled = || sentence::settled(&plain_text, code, gap || lower.contains("fill in "));
+    if gap {
+        if !settled() {
             return None;
         }
-        body.strip_suffix("```")?.trim()
-    } else {
-        text.trim()
-    };
-    if code.contains("```") || code.contains("__sb") || code.contains('\0') {
-        return None;
+        return Some((
+            "patch-check",
+            choices::select(found.lang, &found.prose, code)?,
+        ));
     }
-    if let Some(blanked) = choices::blanked(code) {
-        return Some(("patch-check", choices::select(lang[0], header, &blanked)?));
-    }
-    // A bracketed aside about the reply form is not part of the question.
-    // Neither is a note on how to write a sign or on what to leave out.
-    // An aside about anything else stays, since it may change the question.
-    let notes = re!(r"(?x)
-          \s*\((?i:keep|include|with|without|no|omit|drop)\b[^()]*
-          \b(?i:sign|quotes?|quotation|brackets?|commas?|spaces?|minus|explanation|commentary|punctuation
-            |units?|labels?|prefix|period|full\s+stop|backticks|markdown|formatting|whitespace|padding)\b[^()]*\)
-        | ,?\s+(?i:including|with|keeping|and\s+keep|and\s+include)\s+(?i:a|the|its|any)\s+(?i:leading\s+)?
-          (?i:minus\s+|negative\s+)?sign
-          (?:\s+if\s+(?i:it\s+has\s+one|there\s+is\s+one|present|negative|needed|it\s+is\s+negative))?
-        | ,?\s+(?i:and\s+|with\s+|but\s+)?(?i:without|with\s+no|no)\s+(?i:any\s+|the\s+|surrounding\s+|extra\s+|other\s+|additional\s+|further\s+)*
-          (?i:quotes|quotation\s+marks|explanation|commentary|comments?|text|prose|words|code\s+fences?|backticks|markdown|formatting|preamble|labels?)\b");
-    let stripped = notes.replace_all(header, "");
-    let header = stripped.as_ref();
-    match lang[0] {
-        "sqlite" => Some(("sqlite", sql(header, code)?)),
-        "javascript" => Some(("javascript", javascript(header, code)?)),
-        "python" => Some(("python", python::solve(header, code)?)),
-        _ => None,
-    }
+    // Reading the sentences and reading the request take about as long, so
+    // they run side by side. Nothing runs before both agree.
+    std::thread::scope(|scope| {
+        let settled = scope.spawn(settled);
+        // Spaces inside JSON are a matter of style, which the answer can follow.
+        let tight = re!(
+            r"(?i),?\s*\b(?:without|with\s+no|no)\s+(?:any\s+|extra\s+)?(?:spaces|whitespace)\b"
+        );
+        let compact = lower.contains("json") && tight.is_match(&manners);
+        let manners = if compact {
+            tight.replace_all(&manners, "").into_owned()
+        } else {
+            manners
+        };
+        let prose = read::without_notes(&manners);
+        let mut reading = read::split(&prose);
+        if found.lang == "sqlite" {
+            reading.request = account::rows_named(&reading.request);
+        }
+        let f = reading.request.to_ascii_lowercase();
+        if f.contains("instead of") || f.contains("assuming ") {
+            return None;
+        }
+        let mut ask = Ask {
+            prose: &prose,
+            story: &reading.story,
+            request: &reading.request,
+            form: f.clone(),
+            f,
+            code,
+            whole: false,
+            clear: false,
+        };
+        ask.clear = {
+            // What the request is about: a variable, a call or an expression.
+            let (names, functions) = match found.lang {
+                "python" => (python::assigned(code), python::defined(code)),
+                "javascript" => (declared(code), functions(code)),
+                _ => Default::default(),
+            };
+            let targets = [
+                composed(ask.request, &names),
+                asked(ask.request, &names).or_else(|| sole(ask.request, &names, false)),
+                written(ask.request, &functions),
+            ];
+            // "What is total for f(3)?" is about another run.
+            let other = targets[1].is_some() && targets[2].is_some();
+            let targets = targets.into_iter().flatten().collect::<Vec<_>>();
+            account::accounted(ask.request, &targets, code)
+                && !other
+                && account::idle(&reading.remarks, &targets, code)
+        };
+        ask.whole = account::whole(ask.request) && !ask.mentions();
+        if ask.whole {
+            // Whatever is not said about the form, the output stands as it is.
+            ask.form.push_str(" exact output");
+        }
+        // "Reply with those three" takes its form from the sentence that says
+        // what is printed or returned.
+        if ask.points_back() {
+            for sentence in read::sentences(&reading.story) {
+                let s = sentence.to_ascii_lowercase();
+                if printing(&s)
+                    || re!(r"\b(?:log|return|expression|evaluat|yield|is\s+an?\s)").is_match(&s)
+                {
+                    ask.form.push(' ');
+                    ask.form.push_str(&s);
+                }
+            }
+        }
+        if !settled.join().unwrap_or(false) {
+            return None;
+        }
+        let answer = match found.lang {
+            "sqlite" => sql(&ask)?,
+            "javascript" => javascript(&ask)?,
+            "python" => python::solve(&ask)?,
+            _ => return None,
+        };
+        if compact {
+            let value: Value = serde_json::from_str(&answer).ok()?;
+            return Some((found.lang, value.to_string()));
+        }
+        Some((found.lang, answer))
+    })
 }
 
 /// The question line in plain ASCII. Typographic quotes, dashes and arrows
@@ -126,154 +270,20 @@ fn reply_form(h: &str) -> bool {
         || re!(r"(?x)
           \b(?:reply|answer|respond)\s+(?:with|as|using|in)\b
         | \b(?:reply|answer|respond|choose|pick)\s+(?:one\s+of\s+)?[a-h](?:,|\s+or\b)
-        | \b(?:give|list|write|state|report|provide|supply|enter|type)\s+(?:me\s+)?
-          (?:them|it|the|that|those|these|a|an|its|their|out|one|your)\b
-        | \bnothing\s+(?:else|more|but)\b | \bdigits\b | \bby\s+itself\b | \bon\s+its\s+own\b
+        | \b(?:give|list|write|state|report|provide|supply|enter|type|send|show|hand|tell|copy|put|determine|format
+            |express|quote|return|name)\s+(?:me\s+|back\s+|out\s+|down\s+)?
+          (?:them|it|the|that|those|these|a|an|its|their|out|one|your|what|which)\b
+        | \bnothing\s+(?:else|more|but|besides)\b | \bdigits\b | \bby\s+itself\b | \bon\s+its\s+own\b
         | \bno\s+(?:explanation|commentary|prose|extra|other|additional|further|preamble|words)\b
-        | \b(?:single|one)\s+(?:letter|word|line|number|integer)\b | \bexactly\b | \bverbatim\b")
+        | \b(?:single|one)\s+(?:letter|word|line|number|integer)\b | \bexactly\b | \bverbatim\b
+        | \b(?:as|in)\s+(?:an?\s+|the\s+)?(?:bare\s+|plain\s+|raw\s+|single\s+|valid\s+)?json\b
+        | \bjson\s+(?:array|object|list|form)\b | \bis\s+all\s+i\s+(?:need|want)\b
+        | \bi\s+(?:only\s+|just\s+)?(?:need|want)\b | \bi(?:\s+am|'m)\s+after\b | \bi(?:\s+would|'d)\s+like\b
+        | \bbare\b | \braw\b | \bprecisely\b | \bsend\s+back\b | \bcharacter\s+(?:by|for)\s+character\b
+        | \bseparated?\s+(?:them|it|by|with|the)\b | \bno\s+comments?\b | \bexact\s+(?:\w+\s+)?(?:output|text|line|result)\b | \bletter\s*[.?!]? | \bjson\b | \binteger\s+back\b | \bsingle\b
+        | \bneed\s+the\b | \bplease\b | \bpls\b
+        | (?:^|[.?!:]\s+)(?:an?\s+|one\s+|the\s+)?(?:exact\s+|plain\s+)?(?:integer|number|line|text|string|word|array|object)\b[^.?!]{0,40}(?:[.?!]|$)")
         .is_match(h)
-}
-
-/// The story before the question, and the question with everything after
-/// it. Only the second part says what is asked and how to reply.
-fn parts(header: &str) -> (&str, &str) {
-    let bytes = header.as_bytes();
-    let (mut start, mut i) = (0, 0);
-    while i < bytes.len() {
-        if matches!(bytes[i], b'.' | b'?' | b'!') {
-            let mut next = i + 1;
-            while matches!(bytes.get(next), Some(b'"' | b'\'' | b')')) {
-                next += 1;
-            }
-            let gap = next;
-            while bytes.get(next) == Some(&b' ') {
-                next += 1;
-            }
-            // A full stop ends a sentence where a capital or a quoted or
-            // bracketed word follows. A question mark always does.
-            let opens = bytes.get(next).is_none_or(|b| {
-                b.is_ascii_uppercase() || matches!(b, b'`' | b'\'' | b'"' | b'[' | b'(')
-            });
-            if next == bytes.len() || next > gap && (opens || bytes[i] == b'?') {
-                if bytes[i] == b'?' {
-                    return header.split_at(start);
-                }
-                start = next;
-                i = next;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    ("", header)
-}
-
-/// A story that sets a condition for the run or edits the program. The
-/// code as shown would then answer a different question.
-fn staged(lead: &str) -> bool {
-    re!(r"(?x)
-          \b(?:suppose|supposing|assum\w+|imagin\w+|pretend\w*|instead|rather\s+than|hypothetical\w*
-            |what\s+if|were\s+to|had\s+been)\b
-        | \b(?:line|statement|call|print|loop|argument|code|program|script|function|snippet)\b[^.?!]{0,40}
-          \b(?:removed|deleted|commented|changed|replaced|edited|modified|altered|swapped)\b
-        | (?:^|[.?!]\s+)(?:now\s+|then\s+|first\s+|next\s+)?
-          (?:remove|delete|drop|comment|change|replace|swap|insert|add|edit|modify|alter|skip|set|let
-            |take|consider|say|run|call|pass|feed|use|treat|stop)\b
-        | \b(?:if|unless)\b
-        | \s=\s")
-    .is_match(lead)
-}
-
-/// A question about a run that differs from the code as shown.
-fn conditional(f: &str) -> bool {
-    [
-        " if ",
-        "unless ",
-        "suppose",
-        "assum",
-        "imagin",
-        "instead",
-        "rather than",
-        "before ",
-        "skip ",
-        "without ",
-        "first line",
-        " were ",
-        "had been",
-        " = ",
-        "should",
-        "at the point",
-        "at that point",
-        "partway",
-        "midway",
-        "halfway",
-        "initially",
-        "originally",
-        "at the start",
-        "at the beginning",
-        "to begin with",
-    ]
-    .iter()
-    .any(|v| f.contains(v))
-        // Another input than the one the program uses, or an edited program.
-        || re!(r"(?x)\b(?:when|once|if)\s+(?:it\s+is\s+|it's\s+)?(?:called|given|passed|invoked|fed|applied|run\s+(?:with|on))\b
-            | \b(?:for|with|on|given)\s+(?:an?\s+|the\s+)?(?:input|argument|parameter)s?\b
-            | \b(?:replac\w+|chang\w+|remov\w+|delet\w+|swapp\w+|modif\w+|alter\w+|edit\w+|comment\w*\s+out
-                |set\s+to|twice|again)\b")
-        .is_match(f)
-        // "when n is 7", but not "when it is run".
-        || re!(r"\b(?:when|while|where|with|given)\s+`?([\w.\[\]]+)`?\s+(?:is|are|equals?|being|as|=)\s")
-            .captures_iter(f)
-            .any(|c| {
-                !matches!(
-                    &c[1],
-                    "it" | "this" | "that" | "everything" | "all" | "there" | "execution" | "one"
-                )
-            })
-        || f.contains("would ")
-            && [
-                " for ", " with ", " given ", " when ", " after ", "chang", "remov", "replac",
-            ]
-            .iter()
-            .any(|v| f.contains(v))
-}
-
-/// A reply that is something worked out from the result: a part of it, a
-/// count, another notation, or a judgement about it.
-fn derived(f: &str) -> bool {
-    re!(r"(?x)
-          \b(?:first|last|second|third|middle|final|top|bottom)\s+(?:\w+\s+)?
-          (?:number|integer|digit|character|letter|word|element|item|entry|row|token|part|half
-            |two|three|four|five|column)s?\b
-        | \b(?:sum|total|product|average|mean|count|length|number|maximum|minimum|largest|smallest
-            |biggest|type)\s+of\s+(?:the\s+|all\s+)?
-          (?:printed|output|logged|returned|resulting|values|numbers|integers|digits|lines|rows|items
-            |elements|characters|letters|words)
-        | \bhow\s+many\s+(?:lines|rows|records|results|columns|entries|numbers|integers|items|elements
-            |values|characters|times)\b
-        | \bhow\s+(?:long|often|much)\b | \blength\b | \bline\s+\d+\b | \btype\s+of\b
-        | \b(?:first|second|third|last|next|each|every)\s+time\b
-        | \b(?:printed|logged|shown|comes?|appears?|output|returned)\s+(?:first|last|next)\b
-        | \b(?:after|at|during|in|on|by|until|through)\s+(?:the\s+|just\s+|only\s+)?
-          (?:first|second|third|1st|2nd|3rd|next|previous|initial|single|one|two|three|four|five|\d+)\s+
-          (?:loops?|iterations?|pass|passes|calls?|steps?|rounds?|swaps?|assignments?|appends?|push|pushes)\b
-        | \b(?:sorted|in\s+reverse|reversed|rounded|round\s+(?:it|them|to)|upper\s?case|lower\s?case
-            |capitali[sz]ed|truncat\w+|decimal\s+places?|percentage|in\s+hex|in\s+binary|yes\s+or\s+no
-            |one\s+per\s+line|separate\s+lines|each\s+on|newline|whether|why)\b")
-    .is_match(f)
-        || {
-            // A yes-or-no question, unless it only asks politely.
-            let mut words = f.split_whitespace();
-            match (words.next(), words.next()) {
-                (Some("can" | "could" | "will" | "would"), Some("you")) => false,
-                (Some(first), _) => matches!(
-                    first,
-                    "is" | "are" | "does" | "do" | "did" | "can" | "could" | "will" | "has"
-                        | "have" | "was" | "were"
-                ),
-                _ => false,
-            }
-        }
 }
 
 /// What the reply must look like.
@@ -292,12 +302,13 @@ enum Form {
 impl Form {
     fn read(f: &str) -> Self {
         if f.contains("json") {
-            if f.contains("json array") || f.contains("json list") {
-                Self::Array
-            } else if f.contains("json object") {
-                Self::Object
-            } else {
-                Self::Json
+            // "that array, written as JSON" names the shape as well.
+            let array = re!(r"\b(?:array|list)\b").is_match(f);
+            let object = re!(r"\b(?:object|dict|dictionary|mapping)\b").is_match(f);
+            match (array, object) {
+                (true, false) => Self::Array,
+                (false, true) => Self::Object,
+                _ => Self::Json,
             }
         } else if f.contains("integers") || f.contains("numbers") {
             Self::Integers
@@ -356,7 +367,7 @@ impl Form {
                     && re!(
                         r"(?x)\b(?:line|output|string|exact|exactly|text|print\w*|word|characters?
                         |letters|result|value|sequence|display\w*|shown|log\w*)\b
-                        | nothing\s+(?:else|more)"
+                        | nothing\s+(?:else|more)|stdout|raw|verbatim|copy|copied"
                     )
                     .is_match(said)
             }
@@ -381,8 +392,12 @@ fn stated_count(f: &str) -> Option<usize> {
 /// A question about what the program writes out.
 fn printing(f: &str) -> bool {
     re!(
-        r"(?x)print|output|display|c(?:o|a)mes?\s+out|\bshow(?:n|s)?\b|stdout|\breport|\bemit
-        |\bwrit(?:e|es|ten)\s+(?:to|out|on)\b|\bappears?\b|\bconsole\b|\bscreen\b|\bterminal\b"
+        r"(?x)\b(?:what|which)\s+(?:exact\s+|single\s+|one\s+)?(?:line|number|numbers|integers?|text|string|word|figures?|result|answer)?\s*
+          (?:do|does|did|will|would|should)\s+(?:i|we|you|he|she|they|one|this|it|(?:this|the|that|my|his|her|our)\s+(?:\w+\s+)?(?:program|script|code|snippet|thing|run))\s+
+          (?:get|see|give|produce|end\s+with|finish\s+with|end\s+up\s+with|show|leave\s+(?:me|us)\s+with|say)\b
+        |print|output|display|c(?:o|a)mes?\s+out|\bshow(?:n|s)?\b|stdout|\breport|\bemit
+        |\bwrites\b|\bwrit(?:e|ten)\s+(?:to|out|on)\b|\bappears?\b|\bconsole\b|\bscreen\b|\bterminal\b
+        |\bsp(?:i|a)ts?\s+out\b|\bdumps?\b|\bechoe?s\b"
     )
     .is_match(f)
 }
@@ -442,90 +457,153 @@ fn calls<'a>(text: &'a str, names: &[&str]) -> Vec<(usize, &'a str)> {
     found
 }
 
+/// The one expression a request writes out: a call of one of `names`, or
+/// several joined by operators, as in `f(7, 2) + f(5, 0)`. Two separate
+/// expressions are no single question.
+fn written<'a>(text: &'a str, names: &[&str]) -> Option<&'a str> {
+    let found = calls(text, names);
+    let (mut start, mut end) = found.first().map(|(at, call)| (*at, at + call.len()))?;
+    let mut spans = Vec::new();
+    for (at, call) in &found[1..] {
+        if *at < end {
+            continue;
+        }
+        let gap = &text[end..*at];
+        if re!(r"^\s*(?:[-+*/%<>]|\*\*|//|[<>=!]=|===|!==|&&|\|\|)\s*$").is_match(gap) {
+            end = at + call.len();
+        } else {
+            spans.push(&text[start..end]);
+            (start, end) = (*at, at + call.len());
+        }
+    }
+    let one = &text[start..end];
+    spans.iter().all(|other| *other == one).then_some(one)
+}
+
+/// Variable names that read as plain English and so name nothing by themselves.
+const ENGLISH: [&str; 70] = [
+    "a",
+    "i",
+    "is",
+    "in",
+    "it",
+    "as",
+    "at",
+    "be",
+    "by",
+    "do",
+    "if",
+    "of",
+    "on",
+    "or",
+    "so",
+    "to",
+    "up",
+    "we",
+    "no",
+    "the",
+    "and",
+    "for",
+    "end",
+    "this",
+    "that",
+    "code",
+    "what",
+    "with",
+    "only",
+    "just",
+    "then",
+    "when",
+    "once",
+    "after",
+    "there",
+    "here",
+    "all",
+    "any",
+    "one",
+    "each",
+    "left",
+    "printed",
+    "shown",
+    "returned",
+    "displayed",
+    "written",
+    "logged",
+    "produced",
+    "next",
+    "true",
+    "false",
+    "empty",
+    "done",
+    "you",
+    "going",
+    "wrong",
+    "being",
+    "also",
+    "not",
+    "now",
+    "still",
+    "ever",
+    "even",
+    "about",
+    "more",
+    "less",
+    "last",
+    "first",
+    "final",
+    "over",
+];
+
+/// An expression over the program's variables that a request writes out,
+/// between backticks or after "value of", as in `total + extra`.
+fn composed<'a>(request: &'a str, names: &[&str]) -> Option<&'a str> {
+    let quoted = re!(r"`([^`]+)`").captures_iter(request);
+    let valued = re!(
+        r"(?i)\bvalue\s+of\s+([^`?]+?)(?:\s+(?:at|after|once|when|as|in|now|is)\b|[.?,;:]*\s*$|[.?,;:]\s)"
+    )
+    .captures_iter(request);
+    let mut found = None;
+    for c in quoted.chain(valued) {
+        let text = c.get(1)?.as_str().trim();
+        let bare = re!(r#"'[^']*'|"[^"]*"|\.\s*[A-Za-z_$][\w$]*"#).replace_all(text, " ");
+        let mut words = re!(r"[A-Za-z_$][\w$]*")
+            .find_iter(&bare)
+            .map(|w| w.as_str())
+            .peekable();
+        const PLAIN: [&str; 14] = [
+            "len", "sum", "max", "min", "sorted", "list", "tuple", "str", "int", "abs", "not",
+            "and", "or", "in",
+        ];
+        let built = re!(r"[-+*/%<>\[(.]|\b(?:and|or|not|in)\b").is_match(text)
+            && !re!(r"[=;`]").is_match(&text.replace("==", ""))
+            && words
+                .peek()
+                .is_some_and(|w| names.contains(w) || PLAIN.contains(w));
+        if !built || !words.all(|w| names.contains(&w) || PLAIN.contains(&w)) {
+            continue;
+        }
+        if found.is_some_and(|f| f != text) {
+            return None;
+        }
+        found = Some(text);
+    }
+    found
+}
+
 /// The one variable a question asks for by name. `names` are the variables
 /// the program defines. Words that read as plain English are never taken
 /// as names, and two different matches leave the question undecided.
 fn asked<'a>(header: &str, names: &[&'a str]) -> Option<&'a str> {
-    const ENGLISH: [&str; 70] = [
-        "a",
-        "i",
-        "is",
-        "in",
-        "it",
-        "as",
-        "at",
-        "be",
-        "by",
-        "do",
-        "if",
-        "of",
-        "on",
-        "or",
-        "so",
-        "to",
-        "up",
-        "we",
-        "no",
-        "the",
-        "and",
-        "for",
-        "end",
-        "this",
-        "that",
-        "code",
-        "what",
-        "with",
-        "only",
-        "just",
-        "then",
-        "when",
-        "once",
-        "after",
-        "there",
-        "here",
-        "all",
-        "any",
-        "one",
-        "each",
-        "left",
-        "printed",
-        "shown",
-        "returned",
-        "displayed",
-        "written",
-        "logged",
-        "produced",
-        "next",
-        "true",
-        "false",
-        "empty",
-        "done",
-        "you",
-        "going",
-        "wrong",
-        "being",
-        "also",
-        "not",
-        "now",
-        "still",
-        "ever",
-        "even",
-        "about",
-        "more",
-        "less",
-        "last",
-        "first",
-        "final",
-        "over",
-    ];
     // Each wording is tried by itself, so that a word one of them passes
     // over is still there for the next.
-    let wordings = [
+    let wordings: [&crate::harness::pattern::Regex; 11] = [
         re!(
             r"\b(?i:value|contents?)\s+(?i:of|in|inside|held\s+by|stored\s+in)\s+(?i:the\s+(?:variable\s+|list\s+|array\s+)?)?`?([A-Za-z_$][\w$]*)`?"
         ),
-        re!(r"(?x)\b(?i:is|does|will|did|has)\s+`?([A-Za-z_$][\w$]*)`?
-          (?:\s*\?|\s+(?i:hold|have|contain|equal|be|look|end|at|after|once|when|become|store|keep|as|afterwards|finally|bound|set|assigned|refer|point)\b)"),
+        re!(
+            r"(?x)\b(?i:is|does|will|did|has)\s+(?:(?i:the|this)\s+(?i:list|dict|dictionary|array|tuple|string|variable|object|mapping|name)\s+)?`?([A-Za-z_$][\w$]*)`?
+          (?:\s*\?|\s+(?i:now|afterwards|then|hold|have|contain|equal|be|look|end|at|after|once|when|become|store|keep|as|afterwards|finally|bound|set|assigned|refer|point)\b)"
+        ),
         re!(
             r"\b(?i:ends?\s+up|is\s+left|stored|remains?|sits?|is\s+held|is\s+kept|lands?)\s+in(?:side)?\s+`?([A-Za-z_$][\w$]*)`?"
         ),
@@ -533,17 +611,48 @@ fn asked<'a>(header: &str, names: &[&'a str]) -> Option<&'a str> {
             r"(?:^|\s)`?([A-Za-z_$][\w$]*)`?'s\s+(?i:final\s+|last\s+|end\s+|resulting\s+)?(?i:value|contents?)\b"
         ),
         re!(
-            r"\b(?i:list|dict|dictionary|array|tuple|string|variable|object|mapping|deque|counter)\s+`?([A-Za-z_$][\w$]*)`?(?:[\s?,.]|$)"
+            r"\b(?i:list|dict|dictionary|array|tuple|string|variable|object|mapping|deque|counter|name|identifier|constant|binding|value\s+bound\s+to)\s+(?:(?i:called|named|labelled)\s+)?`?([A-Za-z_$][\w$]*)`?(?:[\s?,.:;]|$)"
         ),
         re!(
             r"\b(?i:what|which\s+\w+)\s+`?([A-Za-z_$][\w$]*)`?\s+(?i:is|holds|contains|equals|ends|looks|becomes|stores|has)\b"
         ),
-        re!(r"\b(?i:give|write|report|state|show|provide)\s+`?([A-Za-z_$][\w$]*)`?\s+(?i:as|in)\b"),
+        re!(
+            r"\b(?i:give|write|report|state|show|provide|send|hand|tell|return|output)\s+(?i:me\s+)?`?([A-Za-z_$][\w$]*)`?\s+(?i:as|in)\b"
+        ),
+        re!(
+            r"\b(?i:final|resulting|finished|completed)\s+`?([A-Za-z_$][\w$]*)`?\s+(?i:array|list|dict|dictionary|object|tuple|string|value|map|mapping)\b"
+        ),
+        re!(
+            r"\b(?i:what's|whats|(?:what|who|which\s+\w+)\s+(?:is|are))\s+(?i:left\s+|stored\s+|held\s+)?(?i:in|inside)\s+`?([A-Za-z_$][\w$]*)`?"
+        ),
+        re!(
+            r"\b(?i:list|dict|dictionary|array|tuple|string|variable|object|mapping|value|text|number)\s+(?i:that\s+|which\s+)?(?i:the\s+(?:name|variable)\s+)?`?([A-Za-z_$][\w$]*)`?\s+(?i:refers?|points?|holds?|has|denotes?|stands\s+for|ends)\b"
+        ),
         re!(r"`([A-Za-z_$][\w$]*)`"),
     ];
+    // "What is final at the end" can only mean the variable.
+    let plain = re!(
+        r"\b(?i:what|does|will|value\s+of)\s+(?i:is\s+|does\s+|will\s+)?`?(first|last|final|next|over|end)`?\s+(?i:hold|contain|equal|at\s+the\s+end|refer\s+to|once|when\s+(?:the|this|it))\b"
+    );
+    if let Some(c) = plain.captures(header) {
+        let mut others = names
+            .iter()
+            .filter(|n| **n != &c[1] && !ENGLISH.contains(n));
+        let name = names.iter().find(|n| **n == &c[1]);
+        if name.is_some() && !others.any(|n| account::mentions(header, n)) {
+            return name.copied();
+        }
+    }
     let mut found = None;
     for c in wordings.iter().flat_map(|w| w.captures_iter(header)) {
         let word = c.get(1)?.as_str();
+        // "value of total + extra" asks for more than the one variable.
+        let rest = &header[c.get(1)?.end()..];
+        if names.contains(&word)
+            && re!(r"^(?:\s*(?:[-+*/%&|^]|[<>=]=|<|>)\s*[\w(]|[\[(]|\.\w)").is_match(rest)
+        {
+            return None;
+        }
         let Some(name) = names.iter().find(|n| **n == word) else {
             continue;
         };
@@ -555,10 +664,64 @@ fn asked<'a>(header: &str, names: &[&'a str]) -> Option<&'a str> {
     found
 }
 
-fn sql(header: &str, script: &str) -> Option<String> {
-    let h = header.to_ascii_lowercase();
-    let (lead, focus) = parts(header);
-    let f = focus.to_ascii_lowercase();
+/// The only variable a request names. A name that is also a word of asking
+/// is none, and a request about printing names one for another reason.
+fn sole<'a>(request: &str, names: &[&'a str], logs: bool) -> Option<&'a str> {
+    if logs && printing(&request.to_ascii_lowercase()) {
+        return None;
+    }
+    let mut named = names
+        .iter()
+        .filter(|n| !account::common(n) && account::mentions(request, n))
+        .collect::<BTreeSet<_>>();
+    named.pop_first().filter(|_| named.is_empty()).copied()
+}
+
+/// The one variable a story introduces by name: "table is a dictionary",
+/// "then builds out". A request that says "that dictionary" or "it" means
+/// this one.
+fn introduced<'a>(story: &str, names: &[&'a str]) -> Option<&'a str> {
+    let mut found = None;
+    for name in names.iter().filter(|n| !ENGLISH.contains(n)) {
+        let word = regex::escape(name);
+        let patterns = [
+            format!(
+                r"(?:^|[.,;:]\s+|\b(?:and|then|so|while|where|below|here|above)\s+)`?{word}`?\s+(?:is|holds|contains|ends\s+up|becomes|gets|will\s+be|stores|collects|records|keeps|maps|counts|lists)\b"
+            ),
+            format!(
+                r"\b(?:builds|fills|populates|assembles|computes|creates|defines|produces)\s+`?{word}`?(?:\s*[.,;]|\s+(?:from|by|out\s+of|with|as|and)\b|$)"
+            ),
+            format!(
+                r"\b(?:called|named|name|identifier|constant|variable|list|array|dict|dictionary|object|tuple|string)\s+`?{word}`?(?:[\s.,;]|$)"
+            ),
+            format!(r"`{word}`"),
+        ];
+        let hit = patterns
+            .iter()
+            .filter_map(|p| crate::harness::pattern::Regex::new(p).ok())
+            .any(|p| p.is_match(story));
+        if hit {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(*name);
+        }
+    }
+    found
+}
+
+/// Words that point at the expression a program ends with.
+fn closes(prose: &str) -> bool {
+    re!(r"(?xi)\bexpression\b | \bevaluat\w+ | \b(?:last|final|closing|bottom)\s+(?:line|statement)\b
+        | \b(?:ends|finishes|closes|concludes)\s+(?:with|in|on)\b
+        | \b(?:result|value)\s+of\s+(?:the|this|that)\s+(?:script|snippet|code|program)\b")
+    .is_match(prose)
+}
+
+fn sql(ask: &Ask) -> Option<String> {
+    let h = ask.prose.to_ascii_lowercase();
+    let f = ask.f.as_str();
+    let script = ask.code;
     // Statements that build tables may come first. The question is about
     // the last statement, which the guest requires to be read-only.
     let trimmed = script.trim_end_matches([';', ' ', '\n', '\r', '\t']);
@@ -566,9 +729,11 @@ fn sql(header: &str, script: &str) -> Option<String> {
         Some(end) => (&trimmed[..=end], trimmed[end + 1..].trim()),
         None => ("", trimmed),
     };
+    // Set-up statements return nothing, so only the last one can be meant,
+    // unless the request points at another.
     if !setup.is_empty()
-        && !(re!(r"(?i)\b(?:final|last)\b").is_match(&h)
-            && re!(r"(?i)^\s*(?:(?:create\s+(?:table|index|view)|insert\s+into|update|delete\s+from)\b[^;]*;\s*)+$").is_match(setup))
+        && !(re!(r"(?i)^\s*(?:(?:create\s+(?:table|index|view)|insert\s+into|update|delete\s+from)\b[^;]*;\s*)+$").is_match(setup)
+            && !re!(r"\b(?:first|second|third|each|every|all|both|earlier|previous)\s+(?:\w+\s+)?(?:statements?|quer(?:y|ies)|select|insert|update)\b").is_match(&h))
     {
         return None;
     }
@@ -586,25 +751,25 @@ fn sql(header: &str, script: &str) -> Option<String> {
             "produce",
             "output",
             "give",
+            "yield",
+            "evaluat",
         ]
         .iter()
-        .any(|v| h.contains(v))
-        || staged(&lead.to_ascii_lowercase())
-        || conditional(&f)
-        || derived(&f)
+        .any(|v| h.contains(v) || ask.whole)
+        || ask.altered()
     {
         return None;
     }
     let results = vm::sqlite(script)?;
     let result: Value = serde_json::from_str(&results).ok()?;
     let rows = result.as_array()?;
-    let form = Form::read(&f);
-    if form == Form::Array {
+    let form = Form::read(&ask.form);
+    if matches!(form, Form::Array | Form::Json) {
         // Without a stated order the rows could come in any.
         if rows.len() > 1 && !re!(r"(?i)\border\s+by\b").is_match(query) {
             return None;
         }
-        return form.holds(&f, &result).then(|| result.to_string());
+        return (form == Form::Array && form.holds(&ask.form, &result)).then(|| result.to_string());
     }
     let [v] = rows.as_slice() else {
         return None;
@@ -612,8 +777,8 @@ fn sql(header: &str, script: &str) -> Option<String> {
     match (form, v) {
         (Form::Integer, _) if v.is_i64() || v.is_u64() => Some(v.to_string()),
         (Form::Number, Value::Number(_)) => Some(v.to_string()),
-        (Form::Text, Value::String(text)) => (form.shows(&f, text)
-            && re!(r"\b(?:string|text|word|name|value)\b").is_match(&f))
+        (Form::Text, Value::String(text)) => (form.shows(&ask.form, text)
+            && re!(r"\b(?:string|text|word|name|value)\b").is_match(f))
         .then(|| text.clone()),
         _ => None,
     }
@@ -627,30 +792,60 @@ const CONSOLE: &str = "globalThis.String = new Proxy(String, { apply(f, me, a) {
  if (a.length === 3 && Array.isArray(a[2]) && (Object.is(x, -0) || typeof x === 'bigint')) return '\\u0001';\
  return Reflect.apply(f, me, a); } });\n";
 
-fn javascript(header: &str, code: &str) -> Option<String> {
-    let (lead, focus) = parts(header);
-    let f = focus.to_ascii_lowercase();
+/// The functions a JavaScript program defines at its top level.
+fn functions(code: &str) -> Vec<&str> {
+    re!(r"(?m)^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(|^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)")
+        .captures_iter(code)
+        .filter_map(|c| c.get(1).or(c.get(2)).map(|m| m.as_str()))
+        .collect()
+}
+
+/// The variables a JavaScript program declares with a value.
+fn declared(code: &str) -> Vec<&str> {
+    re!(r"\b(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=")
+        .captures_iter(code)
+        .filter_map(|c| c.get(1).map(|m| m.as_str()))
+        .collect()
+}
+
+/// Whether a JavaScript program only defines things: every statement at
+/// the top level is a declaration, and none of them calls a function the
+/// program defines. A call written in the request then has one value.
+fn idle(code: &str) -> bool {
+    let defined = functions(code);
+    code.lines().all(|line| {
+        line.is_empty()
+            || line.starts_with([' ', '\t', '/', '}', ')', ']'])
+            || re!(r"^(?:async\s+)?(?:function|class)\b").is_match(line)
+            || re!(r"^(?:const|let|var)\s").is_match(line) && calls(line, &defined).is_empty()
+    })
+}
+
+fn javascript(ask: &Ask) -> Option<String> {
+    let (f, code) = (ask.f.as_str(), ask.code);
     if re!(r"\b(?:Date|random|Intl|setTimeout|setInterval|fetch|document|window|navigator|process|require|import|eval|Function)\b").is_match(code)
-        || staged(&lead.to_ascii_lowercase())
-        || conditional(&f)
-        || derived(&f)
         || f.contains("last log")
     {
         return None;
     }
-    let form = Form::read(&f);
-    let declared = re!(r"\b(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=")
-        .captures_iter(code)
-        .filter_map(|c| c.get(1).map(|m| m.as_str()))
-        .collect::<Vec<_>>();
+    let form = Form::read(&ask.form);
+    let logs = code.contains("console.log");
+    let declared = declared(code);
     let named = re!(r"(?i)\b(?:final\s+)?value of\s+`?([a-z_$][a-z0-9_$]*)`?\s+(?:as|in)\b")
-        .captures(focus)
+        .captures(ask.request)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str())
-        .or_else(|| asked(focus, &declared));
-    let logs = code.contains("console.log");
-    let shows = printing(&f) || re!(r"\blog").is_match(&f);
-    if logs && shows && !matches!(form, Form::Array | Form::Object | Form::Json) {
+        .or_else(|| asked(ask.request, &declared))
+        .or_else(|| sole(ask.request, &declared, logs));
+    let ask = &ask.about(named);
+    let f = ask.f.as_str();
+    if ask.altered() {
+        return None;
+    }
+    if logs
+        && (ask.shows(true) || ask.whole)
+        && !matches!(form, Form::Array | Form::Object | Form::Json)
+    {
         // The same words could ask for a variable or for the console.
         // The guard below stands in for `String`, which a program could
         // notice only by comparing a constructor with it.
@@ -666,11 +861,15 @@ fn javascript(header: &str, code: &str) -> Option<String> {
             return None;
         }
         let result = vm::javascript(&format!("{CONSOLE}{code}"), 1)?;
-        return form.shows(&f, &result).then_some(result);
+        return form.shows(&ask.form, &result).then_some(result);
     }
     let mut src = code.to_owned();
+    let mut pointed = named.is_some();
     if let Some(name) = named {
         src.push_str(&format!("\n;{name}"));
+    } else if let Some(expression) = composed(ask.request, &declared).filter(|_| !logs) {
+        src.push_str(&format!("\n;({expression})"));
+        pointed = true;
     } else if f.contains("left after") && f.contains("array") {
         // Implicit target is unambiguous only with one mutable array.
         let mut vars =
@@ -680,25 +879,40 @@ fn javascript(header: &str, code: &str) -> Option<String> {
             return None;
         }
         src.push_str(&format!("\n;{}", &first[1]));
-    } else if !re!(
-        r"\b(?:last|final|closing)\s+(?:expression|line|statement)\b|\bevaluates?\s+to\b"
-    )
-    .is_match(&f)
-    {
-        return None;
+    } else if let Some(expression) = written(ask.request, &functions(code)).filter(|_| {
+        !logs
+            && idle(code)
+            && re!(r"\b(?:returns?|returned|evaluates?|gives?|produces?|yields?|value\s+of|result\s+of|hands?\s+back|what\s+is|what's|comput\w+|calculat\w+)\b")
+                .is_match(f)
+    }) {
+        // A call the request writes out, of functions the program only defines.
+        src.push_str(&format!("\n;({expression})"));
+        pointed = true;
+    } else if locate::closing(code, true).is_some() {
+        // The program ends in a bare expression, and the words say so.
+        if !(closes(ask.prose) || ask.whole) {
+            return None;
+        }
+        pointed = true;
+    } else {
+        let name = introduced(ask.story, &declared)
+            .filter(|_| (ask.points_back() || ask.whole) && !logs)?;
+        src.push_str(&format!("\n;{name}"));
+        pointed = true;
     }
     let result: Value = serde_json::from_str(&vm::javascript(&src, 0)?).ok()?;
     match (form, &result) {
         (Form::Array | Form::Object | Form::Json, _) => {
-            // An unstated shape is settled by the value only for a variable.
-            (form != Form::Json || named.is_some())
-                .then(|| form.holds(&f, &result).then(|| result.to_string()))?
+            // An unstated shape is settled by the value only where the
+            // words point at one thing.
+            (form != Form::Json || pointed)
+                .then(|| form.holds(&ask.form, &result).then(|| result.to_string()))?
         }
         (Form::Integer, Value::Number(n)) if n.is_i64() || n.is_u64() => Some(n.to_string()),
         (Form::Number, Value::Number(n)) => Some(n.to_string()),
         (Form::Truth, Value::Bool(b)) => Some(b.to_string()),
-        (Form::Text, Value::String(text)) => (form.shows(&f, text)
-            && re!(r"\b(?:string|text|word)\b").is_match(&f))
+        (Form::Text, Value::String(text)) => (form.shows(&ask.form, text)
+            && re!(r"\b(?:string|text|word)\b").is_match(f))
         .then(|| text.clone()),
         _ => None,
     }

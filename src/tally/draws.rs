@@ -1,6 +1,7 @@
 //! Reading a draw from a collection of counted kinds: the contents, how
 //! many are drawn and how, and what is asked about them.
 use super::chance::{canon, contents, drawing, event, manner, singular, walk, Event, Urn, WALKS};
+use super::plain::aside;
 use super::text::{cap, cut, fraction, idle, loaded, named, number, opens, small, words, Reply};
 use super::Question;
 
@@ -188,6 +189,13 @@ pub(super) fn solve(question: &Question) -> Option<String> {
         r"(?:colou?r|type|flavou?r|kind)s?"
     );
     cut(&mut joined, alike, |_| Some(()));
+    // A sentence nothing was read from may only be said in passing.
+    if joined
+        .split(" ; ")
+        .any(|part| !part.contains('~') && !aside(part))
+    {
+        return None;
+    }
     // Nothing else in the setting may carry a rule or name one of the kinds.
     let joiners = [
         "if", "then", "and", "there", "suppose", "when", "only", "nothing",

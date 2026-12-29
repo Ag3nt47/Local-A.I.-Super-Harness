@@ -16,6 +16,8 @@ ruff_python_parser = "=0.0.21"
 ruff_text_size = "=0.0.21"
 
 [profile.release]
+lto = "fat"
+codegen-units = 1
 opt-level = 3
 strip = true
 panic = "abort"

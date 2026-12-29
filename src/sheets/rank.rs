@@ -1,343 +1,398 @@
-//! Filtering a table by stated conditions and ranking what is left.
+//! A shortlist: rows that pass a yes/no test and some bounds, put in
+//! order by several columns, the first few names given.
 
-use super::exact::{count, dec};
-use super::filter::{filter, Filter};
-use super::lex::{each, idle, Hit, Named, Sent};
-use super::text::{cell, set, table, Doc, Table};
-use std::cmp::Ordering;
+use super::exact::dec;
+use super::rank_rules::{joined, keys, labelled, mentions, stays_at, Limit};
+use super::{bound, flag, head_count, json_reply, prose_of, refs, Cmp, Kind, Page, UNIT};
 
-#[derive(Clone, Copy)]
-struct Key {
-    col: usize,
-    down: bool,
-    text: bool,
-}
+/// Rule words that are part of any telling of this problem.
+const BASE: &[&str] = &[
+    "if",
+    "when",
+    "where",
+    "then",
+    "still",
+    "same",
+    "also",
+    "too",
+    "both",
+    "each",
+    "every",
+    "other",
+    "another",
+    "next",
+    "again",
+    "once",
+    "after",
+    "while",
+    "but",
+    "second",
+    "either",
+    "whole",
+    "further",
+    "though",
+    "since",
+    "because",
+    "before",
+    "between",
+    "per",
+    "count",
+    "eligible",
+    "qualify",
+    "qualifies",
+    "considered",
+    "chosen",
+    "acceptable",
+    "shortlist",
+    "level",
+    "ties",
+    "tie",
+    "tied",
+    "distinct",
+    "highest-ranked",
+    "break",
+    "broken",
+    "breaks",
+    "breaking",
+];
 
-#[derive(Clone, Default)]
-struct Rules {
-    filters: Vec<Filter>,
-    first: Vec<Key>,
-    ties: Vec<Key>,
-    /// Columns a tie rule speaks of as already level.
-    level: Vec<usize>,
-    /// (how many, when a number is given; column to list)
-    form: Option<(Option<usize>, usize)>,
-    /// How many are wanted, when a sentence other than the reply says so.
-    wanted: Option<usize>,
-}
-
-/// Takes every word that gives a direction: (place, downwards, for text).
-fn directions(sent: &mut Sent) -> Vec<(usize, bool, bool)> {
-    let forms = [
-        (
-            re!(r"(?-u)\bz to a\b|\breverse[ -]alphabetical(?:ly)?(?: order)?\b"),
-            true,
-            true,
-        ),
-        (
-            re!(r"(?-u)\ba to z\b|\balphabetical(?:ly)?(?: order)?\b"),
-            false,
-            true,
-        ),
-        (
-            re!(
-                r"(?-u)\b(?:most|highest|largest|greatest|biggest|best|top) first\b|\bdescending(?: order)?\b|\bhigh(?:est)? to low(?:est)?\b|\bmost to (?:least|fewest)\b|\blargest to smallest\b"
-            ),
-            true,
-            false,
-        ),
-        (
-            re!(
-                r"(?-u)\b(?:least|fewest|lowest|smallest|worst) first\b|\bascending(?: order)?\b|\blow(?:est)? to high(?:est)?\b|\b(?:least|fewest) to most\b|\bsmallest to largest\b"
-            ),
-            false,
-            false,
-        ),
-        (
-            re!(
-                r"(?-u)\b(?:higher|more|greater|larger|bigger|better|most|highest|largest|greatest|biggest|best)\b"
-            ),
-            true,
-            false,
-        ),
-        (
-            re!(r"(?-u)\b(?:lower|fewer|less|smaller|fewest|lowest|least|smallest)\b"),
-            false,
-            false,
-        ),
-    ];
-    let mut out = Vec::new();
-    for (pattern, down, text) in forms {
-        for hit in sent.takes(pattern) {
-            out.push((hit.from, down, text));
-        }
-    }
-    out.sort_by_key(|d| d.0);
-    out
-}
-
-/// Reads sort keys: each named column with the direction word that goes with it.
-fn keys(sent: &mut Sent, table: &Table, rules: &mut Rules) -> Option<()> {
-    // "Comes last" would turn a key round; that is not read here.
-    if sent.has(re!(
-        r"(?-u)\b(?:comes?|goes?|ranks?|ranked|placed|listed|put) (?:last|behind|lower|later|below|after)\b"
-    )) {
+pub(super) fn solve(page: &Page) -> Option<String> {
+    let [grid] = &page.grids[..] else { return None };
+    let width = grid.head.len();
+    let flags: Vec<usize> = (0..width).filter(|&c| grid.is_flag(c)).collect();
+    let cols: Vec<usize> = (0..width)
+        .filter(|&c| grid.is_number(c) && !flags.contains(&c))
+        .collect();
+    let texts: Vec<usize> = (0..width)
+        .filter(|c| !flags.contains(c) && !cols.contains(c))
+        .collect();
+    let ([name], [marked]) = (&texts[..], &flags[..]) else {
         return None;
-    }
-    sent.takes(re!(
-        r"(?-u)\b(?:comes?|goes?|is placed|placed|ranks?|is ranked|ranked|is listed|listed|is put|put) (?:first|ahead|higher|earlier|above)\b|\b(?:wins?|takes? priority|takes? precedence|is preferred|ahead)\b"
-    ));
-    let tie: Vec<Hit> = sent.takes(re!(
-        r"(?-u)\bties?\b|\btied\b|\btie-?break\w*|\blevel\b|\bequal\b|\bdraws?\b|\b(?:the )?same\b|\bidentical\b|\bstill\b"
-    ));
-    let cues = directions(sent);
-    let cols: Vec<Named> = sent.columns(table);
-    if cues.is_empty() || cols.is_empty() {
-        return None;
-    }
-    sent.takes(re!(r"(?-u)\b(?:rank|ranked|ranking|sort|sorted|sorting)\b"));
-    // A column said to be level is a condition, not a key.
-    let conditional = |n: &Named| {
-        tie.iter().any(|t| {
-            let after = sent.word_from(t.from);
-            let next = sent.word_from(t.to);
-            // "level on shifts", "ties on shifts"
-            let onto = matches!(sent.word(next), "on" | "in" | "for" | "at") && next + 1 == n.first;
-            (after >= n.end && after <= n.end + 2) || next == n.first || onto
-        })
     };
-    // The first column can also be the word for a row, as in "order the runners";
-    // it is a key only beside a direction for text.
-    let noun = |n: &Named| {
-        n.col == 0
-            && !cues.iter().any(|(place, _, text)| {
-                let at = sent.word_from(*place);
-                *text && at + 4 >= n.first && at <= n.end + 3
-            })
-    };
-    let spare = cues.len() < cols.len();
-    let (level, sorted): (Vec<Named>, Vec<Named>) = cols
-        .iter()
-        .filter(|n| !(spare && noun(n)))
-        .partition(|n| conditional(n));
-    if sorted.len() != cues.len() {
+    if !(2..=4).contains(&cols.len())
+        || !grid.is_text(*name)
+        || grid.distinct(*name).len() != grid.rows.len()
+        || grid.rows.len() > 100
+    {
         return None;
     }
-    let mut found = Vec::new();
-    for (k, (named, (place, down, text))) in sorted.iter().zip(&cues).enumerate() {
-        // Each direction sits between the keys before and after its own.
-        let from = if k == 0 {
-            0
-        } else {
-            sent.at(sorted.get(k - 1)?.end.saturating_sub(1))
-        };
-        let to = sorted
-            .get(k + 1)
-            .map_or(sent.text().len(), |n| sent.at(n.first));
-        let numeric = table.is_number(named.col);
-        if !(from..to).contains(place)
-            || numeric == *text
-            || table.is_flag(named.col)
-            || numeric && !sent.plainly(named)
-        {
-            return None;
-        }
-        found.push(Key {
-            col: named.col,
-            down: *down,
-            text: *text,
-        });
+    let prose = prose_of(page)?;
+    for s in &prose.sents {
+        // The names are strings anyway, and "top one first" is what ranking means.
+        s.takes(re!(
+            r"(?-u)\barray of strings\b|\b(?:best|top|highest) one first\b"
+        ));
     }
-    for named in &cols {
-        sent.mark_named(named);
+    if !json_reply(&prose, true) {
+        return None;
     }
-    // "Last by name" opens a final tie-break; "most last" would turn a key round.
-    for hit in sent.takes(re!(
-        r"(?-u)\b(?:last|lastly|finally)(?: of all)?,? (?:by|to|on)\b|\blast of all\b"
-    )) {
-        if sorted
+    head_count(&prose, &[grid.rows.len()]);
+    // The bounds, each on the column named nearest it.
+    let mut limits: Vec<Limit> = Vec::new();
+    for (i, s) in prose.sents.iter().enumerate() {
+        let mut spots: Vec<(usize, usize, i128)> = s
+            .nums
             .iter()
-            .filter(|n| sent.at(n.first) > hit.from)
-            .count()
-            > 1
-        {
-            return None;
+            .filter(|n| s.free(n.from, n.to))
+            .filter_map(|n| match n.kind {
+                Kind::Plain => Some((n.from, n.to, n.value)),
+                Kind::Word => Some((n.from, n.to, n.value * UNIT)),
+                _ => None,
+            })
+            .collect();
+        for m in re!(r"(?-u)\b(?:one|two)\b").find_iter(&s.low) {
+            let value = if m.as_str() == "one" { UNIT } else { 2 * UNIT };
+            spots.push((m.start(), m.end(), value));
         }
-    }
-    // "First by" likewise opens the list of keys.
-    if let Some(hit) = sent.take(re!(r"(?-u)\bfirst by\b")) {
-        if sorted.iter().any(|n| sent.at(n.first) < hit.from) {
-            return None;
-        }
-    }
-    const ALLOW: [&str; 8] = [
-        "if", "where", "when", "whenever", "once", "next", "after", "two",
-    ];
-    if !sent.clean(&ALLOW, &[]) {
-        return None;
-    }
-    rules.level.extend(level.iter().map(|n| n.col));
-    // "And finally by name": said after the first key, it is one more tie-break.
-    // With a verb of its own ("then rank the rest by...") it is the first key.
-    let verb = sent.has(re!(r"(?-u)\b(?:rank|sort|order|arrange|list)\b"));
-    let carries_on = !verb
-        && matches!(
-            sent.word(0),
-            "and" | "then" | "finally" | "lastly" | "next" | "after"
-        );
-    if tie.is_empty() && !carries_on {
-        if !rules.first.is_empty() {
-            return None;
-        }
-        rules.first = found;
-    } else {
-        rules.ties.extend(found);
-    }
-    Some(())
-}
-
-/// "We need the three best couriers": how many are wanted, said outside the
-/// reply sentence. No column but the row's own may be named.
-fn wanted(sent: &mut Sent, table: &Table) -> Option<usize> {
-    let hit = sent.take(re!(
-        r"(?-u)\b(?:top|best|first|leading) (\w+)\b|\b(\w+) (?:best|top|strongest|finest|leading|highest-ranked|top-ranked|highest ranked)\b"
-    ))?;
-    let word = [1, 2]
-        .into_iter()
-        .map(|g| sent.low(&hit, g))
-        .find(|w| !w.is_empty())?;
-    let n = count(word).filter(|n| (1..=50).contains(n))?;
-    let cols = sent.columns(table);
-    if cols.iter().any(|c| c.col != 0) {
-        return None;
-    }
-    sent.clean(&[], &[]).then_some(n as usize)
-}
-
-fn read(sent: &mut Sent, table: &Table, rules: &mut Rules) -> Option<()> {
-    if sent.ask {
-        return None;
-    }
-    if sent.replies() && sent.has(re!(r"(?-u)\bjson\b")) {
-        sent.take(re!(r"(?-u)\bjson (?:array|list)\b"))?;
-        sent.bare();
-        let many = match sent.take(re!(r"(?-u)\b(?:top|first|best|leading)[ -](\w+)\b")) {
-            Some(hit) => {
-                let n = count(sent.low(&hit, 1)).filter(|n| (1..=50).contains(n))?;
-                Some(n as usize)
-            }
-            None => None,
-        };
-        let cols: Vec<Named> = sent.columns(table);
-        let wordy = |c: usize| !table.is_number(c) && !table.is_flag(c);
-        let col = match &cols[..] {
-            [named] if wordy(named.col) => named.col,
-            [] => {
-                let mut texts = (0..table.head.len()).filter(|&c| wordy(c));
-                let (one, None) = (texts.next()?, texts.next()) else {
-                    return None;
-                };
-                one
-            }
-            _ => return None,
-        };
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        const ALLOW: [&str; 11] = [
-            "only", "just", "nothing", "else", "rank", "ranked", "ranking", "sorted", "best",
-            "other", "first",
-        ];
-        if !sent.clean(&ALLOW, &[]) {
-            return None;
-        }
-        return set(&mut rules.form, (many, col));
-    }
-    if let Some(n) = wanted(&mut Sent::new_like(sent), table) {
-        return set(&mut rules.wanted, n);
-    }
-    if !sent.text().bytes().any(|b| b.is_ascii_digit())
-        && keys(&mut Sent::new_like(sent), table, rules).is_some()
-    {
-        return Some(());
-    }
-    rules.filters.push(filter(sent, table)?);
-    Some(())
-}
-
-pub(super) fn solve(task: &str, doc: &Doc) -> Option<String> {
-    let [block] = &doc.data[..] else { return None };
-    if !task.contains("JSON") {
-        return None;
-    }
-    let table = table(block)?;
-    let mut rules = Rules::default();
-    each(
-        &doc.prose,
-        &mut rules,
-        |sent, rules| read(sent, &table, rules),
-        |sent, first| idle(sent, &[], &[&table], first, &["best", "top"]),
-    )?;
-    let (many, out) = rules.form?;
-    // Said twice, the number wanted must be the same both times.
-    let many = match (many, rules.wanted) {
-        (Some(a), Some(b)) if a != b => return None,
-        (a, b) => a.or(b),
-    };
-    let mut keys = rules.first;
-    if keys.is_empty() {
-        return None;
-    }
-    keys.extend(rules.ties);
-    // A column called level must be one the rows were already sorted on.
-    if rules
-        .level
-        .iter()
-        .any(|c| !keys.iter().any(|k| k.col == *c))
-    {
-        return None;
-    }
-    let mut kept: Vec<&Vec<&str>> = Vec::new();
-    for row in &table.rows {
-        let mut pass = true;
-        for filter in &rules.filters {
-            pass &= filter.keeps(row)?;
-        }
-        if pass {
-            kept.push(row);
-        }
-    }
-    let order = |a: &Vec<&str>, b: &Vec<&str>| -> Ordering {
-        for k in &keys {
-            let (x, y) = (cell(a, k.col), cell(b, k.col));
-            let way = if k.text {
-                x.to_ascii_lowercase().cmp(&y.to_ascii_lowercase())
-            } else {
-                dec(x).cmp(&dec(y))
+        for (from, to, value) in spots {
+            let Some(cmp) = bound(s, from, to).or_else(|| labelled(s, from)) else {
+                continue;
             };
-            let way = if k.down { way.reverse() } else { way };
-            if way != Ordering::Equal {
-                return way;
+            let (start, end) = s.clause(from);
+            let mut best: Option<(usize, usize)> = None;
+            for &c in &cols {
+                for (a, b) in mentions(s, grid, c) {
+                    let gap = if b <= from {
+                        from - b
+                    } else {
+                        a.saturating_sub(to)
+                    };
+                    // A column in the same part of the sentence comes before any other.
+                    let gap = gap + if (start..end).contains(&a) { 0 } else { 1000 };
+                    if best.is_none_or(|(g, _)| gap < g) {
+                        best = Some((gap, c));
+                    }
+                }
             }
-        }
-        Ordering::Equal
-    };
-    kept.sort_by(|a, b| order(a, b));
-    let many = many.unwrap_or(kept.len());
-    if kept.len() < many || many == 0 {
-        return None;
-    }
-    // A full tie inside the listed part, or across its edge, leaves the list open.
-    for pair in kept.windows(2).take(many) {
-        if let [a, b] = pair {
-            if order(a, b) == Ordering::Equal {
+            let (_, col) = best?;
+            if limits.iter().any(|l| l.col == col) {
                 return None;
             }
+            s.mark(from, to);
+            limits.push(Limit {
+                col,
+                cmp,
+                value,
+                sent: i,
+                at: from,
+            });
         }
     }
-    let names: Vec<&str> = kept.iter().take(many).map(|r| cell(r, out)).collect();
-    if names.iter().any(|n| n.is_empty()) {
+    // How many names: "top five", "the six best", "which six".
+    let mut many: Option<i128> = None;
+    let mut set = |n: i128| -> Option<()> {
+        if many.is_some_and(|m| m != n) {
+            return None;
+        }
+        many = Some(n);
+        Some(())
+    };
+    for s in &prose.sents {
+        for c in re!(r"(?-u)\b(?:top|first|best) (two)\b|\b(one|two) (?:best|top|names)\b")
+            .captures_iter(&s.low)
+        {
+            let (Some(all), Some(word)) = (c.get(0), c.get(1).or(c.get(2))) else {
+                continue;
+            };
+            set(if word.as_str() == "one" { 1 } else { 2 })?;
+            s.mark(all.start(), all.end());
+        }
+        for n in &s.nums {
+            let count = match n.kind {
+                Kind::Word => n.value,
+                Kind::Plain if n.value % UNIT == 0 => n.value / UNIT,
+                _ => continue,
+            };
+            let lead = re!(r"(?-u)\b(?:top|first|best|leading|pick|choose|select|which|the|find|name|shortlist|(?:team|panel|list|group|crew|squad|set|field|choice|party|table) of|need|want) $")
+                .find(s.before(n.from, 16));
+            let tail = re!(
+                r"(?-u)^ (?:best|top|names|highest|strongest|people|(?:[a-z-]+ ){0,2}[a-z]+s)\b"
+            )
+            .find(s.after(n.to, 24));
+            let bounded = re!(
+                r"(?-u)(?:\b(?:least|most|than|over|under|above|below|minimum|maximum|minimum of|maximum of)|[<>=]) ?$"
+            )
+            .is_match(s.before(n.from, 12));
+            let more = re!(r"(?-u)^ (?:or|and) (?:more|fewer|less|higher|lower|above|below|over|under|better|worse)\b")
+                .is_match(s.after(n.to, 12));
+            // "A week has six days" counts no names.
+            let unit = re!(r"(?-u)^ (?:\w+ )?(?:days|weeks|months|years|hours|minutes|points|times|places|decimals)\b").is_match(s.after(n.to, 24));
+            if unit || bounded || more || lead.is_none() && tail.is_none() || !s.free(n.from, n.to)
+            {
+                continue;
+            }
+            set(count)?;
+            s.use_num(n);
+            s.touch(&["best", "first", "top"]);
+            let base = n.from - s.before(n.from, 16).len();
+            if let Some(l) = lead.filter(|l| l.as_str().starts_with(['t', 'f', 'b'])) {
+                s.mark(base + l.start(), base + l.end());
+            }
+            if let Some(t) = tail.filter(|t| [" best", " top"].contains(&t.as_str())) {
+                s.mark(n.to + t.start(), n.to + t.end());
+            }
+        }
+    }
+    let many = usize::try_from(many?).ok()?;
+    let limited: Vec<usize> = limits.iter().map(|l| l.sent).collect();
+    let (mut keys, by_name) = keys(&prose, grid, &cols, *name, &limited)?;
+    // Each bound speaks of who stays or of who goes: the side kept must be
+    // the side the ordering calls better.
+    let mut tests: Vec<(usize, Cmp, i128)> = Vec::new();
+    // Every condition by sentence: where it stands and whether it says who stays.
+    let mut spots: Vec<(usize, usize, bool)> = Vec::new();
+    for l in &limits {
+        let s = prose.sents.get(l.sent)?;
+        let implied = keys
+            .iter()
+            .find(|k| k.col == l.col)
+            .and_then(|k| k.high)
+            .map(|high| l.cmp.high() == high);
+        let stays = match (implied, stays_at(s, l.at)) {
+            (Some(a), Some(b)) if a != b => return None,
+            (Some(a), _) => a,
+            (None, Some(b)) => b,
+            (None, None) => return None,
+        };
+        spots.push((l.sent, l.at, stays));
+        tests.push((l.col, if stays { l.cmp } else { l.cmp.not() }, l.value));
+    }
+    for &i in &limited {
+        let s = prose.sents.get(i)?;
+        for c in &cols {
+            for (from, to) in mentions(s, grid, *c) {
+                // "a verified score" is not the score of the table.
+                let lead = s
+                    .before(from, 16)
+                    .trim_end()
+                    .rsplit(' ')
+                    .next()
+                    .unwrap_or("");
+                if lead.ends_with("ed")
+                    && !["need", "required", "needed", "allowed", "recorded"].contains(&lead)
+                {
+                    return None;
+                }
+                s.mark(from, to);
+            }
+        }
+        s.takes(re!(
+            r"(?-u)\b(?:only|drop\w*|exclud\w+|remov\w+|reject\w*|eliminat\w+|disqualif\w+|discard\w*|ignor\w+|skip\w*|rules? (?:\w+ )?out|ruled out)\b"
+        ));
+        s.touch(&[
+            "max", "min", "not", "no", "nor", "nobody", "none", "without", "never", "hasn't",
+            "haven't", "isn't", "doesn't", "don't", "first", "average", "averages",
+        ]);
+    }
+    // "better" means the side the bound keeps.
+    for key in &mut keys {
+        let kept = tests.iter().find(|t| t.0 == key.col).map(|t| t.1.high());
+        // The best rating is the highest one; the best time might not be.
+        if key.high.is_none()
+            && key.good
+            && grid
+                .head
+                .get(key.col)
+                .is_some_and(|h| ["rating", "stars"].contains(&h.as_str()))
+        {
+            key.high = Some(true);
+        }
+        match (key.high, key.good, kept) {
+            (Some(high), _, Some(kept)) if high != kept => return None,
+            (None, true, Some(kept)) => key.high = Some(kept),
+            (None, _, _) => return None,
+            _ => {}
+        }
+    }
+    if cols
+        .iter()
+        .any(|c| !keys.iter().any(|k| k.col == *c) && !tests.iter().any(|t| t.0 == *c))
+    {
         return None;
     }
+    // The yes/no column: only "yes" stays.
+    let mut tested = false;
+    let without = [
+        format!("un{}", grid.head.get(*marked)?),
+        format!("non {}", grid.head.get(*marked)?),
+    ];
+    for (i, s) in prose.sents.iter().enumerate() {
+        // "Uninsured plumbers can't be considered."
+        for (from, to) in without.iter().flat_map(|w| s.phrase(w)) {
+            if stays_at(s, from) != Some(false) {
+                return None;
+            }
+            spots.push((i, from, false));
+            tested = true;
+            s.mark(from, to);
+            s.touch(&["not", "no", "cannot", "can't", "never", "nobody", "none"]);
+        }
+        for (from, to) in mentions(s, grid, *marked) {
+            if !s.free(from, to) {
+                continue;
+            }
+            let (start, _) = s.clause(from);
+            let lead = s.text(start.max(from.saturating_sub(30)), from);
+            let said = re!(
+                r"(?-u)^ ?(?:=|:|is|must be|column is|says|reads|of) ?(yes|no|true|false|y|n)\b"
+            )
+            .captures(s.after(to, 16))
+            .and_then(|c| flag(c.get(1)?.as_str()));
+            let denied = re!(r"(?-u)\b(?:not|without|no|lacks?|lacking|missing|never|\w+n't)\b")
+                .is_match(lead)
+                || re!(r"(?-u)^(?: \w+)? (?:not|missing|absent|lacking|\w+n't)\b")
+                    .is_match(s.after(to, 20));
+            if denied && said.is_some() {
+                return None;
+            }
+            let stays = stays_at(s, from).unwrap_or(true);
+            spots.push((i, from, stays));
+            if said.unwrap_or(!denied) != stays {
+                return None;
+            }
+            tested = true;
+            s.mark(start.max(from.saturating_sub(30)), to);
+            s.takes(re!(r"(?-u)\b(?:only|drop\w*|exclud\w+|remov\w+|reject\w*|eliminat\w+|disqualif\w+|discard\w*)\b|= ?(?:yes|true|y)\b"));
+            s.touch(&[
+                "not", "no", "without", "never", "hasn't", "haven't", "isn't", "doesn't", "don't",
+                "first", "cannot", "can't",
+            ]);
+        }
+    }
+    if !tested {
+        return None;
+    }
+    spots.sort_unstable();
+    for (i, s) in prose.sents.iter().enumerate() {
+        let here: Vec<(usize, bool)> = spots
+            .iter()
+            .filter(|p| p.0 == i)
+            .map(|p| (p.1, p.2))
+            .collect();
+        if !joined(s, &here) {
+            return None;
+        }
+    }
+    for s in &prose.sents {
+        if s.has(re!(r"(?-u)\bjson\b")) {
+            s.takes(re!(r"(?-u)\b(?:rank\w*|sort\w*)\b"));
+            s.takes(re!(r"(?-u)\b(?:best|top|highest)(?: one| name)? first\b|\bfrom (?:first|best|top) to (?:last|worst|bottom)\b"));
+            s.touch(&["best", "first", "top", "most", "highest", "then"]);
+        }
+    }
+    let values: Vec<&str> = grid.cells(*name).collect();
+    for s in &prose.sents {
+        for (from, _) in mentions(s, grid, *marked) {
+            if !s.any(&["except", "unless", "barring"]) {
+                s.turned_before(from);
+            }
+        }
+    }
+    if prose.against(re!(
+        r"(?-u)\b(?:other|another|different|wrong|opposite) (?:order|way)\b|^group\b|\bgroup (?:the|them|by)\b|\b(?:order of the (?:table|list)|table order|list order|as listed)\b|\barrays? of (?:groups|pairs|arrays|objects|lists|sets)\b|\b(?:highest|lowest|fewest|most|best|smallest|largest|fewer|higher|lower) second\b|\b(?:initials|surnames?|first names?|last names?|positions|random)\b|\b(?:remove|drop|cross out|exclude|reject) no\b|\b(?:most|highest|best|more|higher|better|fewest|lowest)\b[a-z ]* at the (?:very )?(?:bottom|end|foot)\b|[a-z)] last$|[a-z)] last[,;)]|\b(?:each|every one|along|together|all) with (?:its|their|the|his|her|an?)\b|\balongside\b"
+    )) {
+        return None;
+    }
+    if !prose.denials(re!(
+        r"(?-u)\b(?:no|without)(?: any)? [a-z]+ (?:who|whose)\b|\bno[- ]shows?\b|\bno (?:person|one|body|[a-z]+) (?:shall|may|can|will|should|is to)(?: be)?\b|\b(?:don't|dont|do not|doesn't|does not) want (?:anyone|anybody|any)\b|\bnor any [a-z]+\b|\b(?:doesn't|does not|don't) (?:split|settle|separate|decide|help)\b|\bnothing between (?:them|the two|two)\b|\bnobody can\b|\b(?:no one|nobody|noone) (?:with|whose|who|without)\b|\bif [a-z ]+ (?:says|is|reads) no\b|= ?no\b|\b(?:isn't|not|are not) acceptable\b|\b(?:cannot|can't|can not) be (?:chosen|considered|picked|selected)\b"
+    )) {
+        return None;
+    }
+    if !prose.settled(BASE, &refs(std::slice::from_ref(grid)), &values) {
+        return None;
+    }
+    let mut kept: Vec<(Vec<i128>, &str)> = Vec::new();
+    for row in &grid.rows {
+        if !flag(row.get(*marked)?)? {
+            continue;
+        }
+        let value = |c: usize| dec(row.get(c).copied()?);
+        let mut passes = true;
+        for (col, cmp, bound) in &tests {
+            passes &= cmp.holds(value(*col)?, *bound);
+        }
+        if !passes {
+            continue;
+        }
+        let mut sort = Vec::new();
+        for key in &keys {
+            let v = value(key.col)?;
+            sort.push(if key.high? { -v } else { v });
+        }
+        kept.push((sort, row.get(*name).copied()?));
+    }
+    kept.sort();
+    // Without the names as a last key, equal rows have no order.
+    if !by_name
+        && kept
+            .windows(2)
+            .any(|w| w.first().map(|a| &a.0) == w.get(1).map(|b| &b.0))
+    {
+        return None;
+    }
+    if many == 0 || kept.len() < many {
+        return None;
+    }
+    let names: Vec<&str> = kept.iter().take(many).map(|k| k.1).collect();
     serde_json::to_string(&names).ok()
 }

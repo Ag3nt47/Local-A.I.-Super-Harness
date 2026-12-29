@@ -173,6 +173,17 @@ pub(super) fn flow_verb(line: &Line, at: usize) -> Option<bool> {
         "fill" | "fills" | "refill" | "refills" => Some(true),
         "empty" | "drain" if helped => Some(false),
         "empties" => Some(false),
+        // "Lets a full tank run dry".
+        "run" | "runs" if matches!(line.text(at + 1), "dry" | "empty") => Some(false),
+        // "Emptied the full pond", not "was emptied".
+        "filled" | "emptied" | "drained" => {
+            let passive = matches!(
+                line.before(at),
+                "is" | "are" | "was" | "were" | "be" | "been" | "and" | "half"
+            );
+            let object = matches!(line.text(at + 1), "the" | "a" | "an" | "it");
+            (!passive && object).then_some(line.text(at) == "filled")
+        }
         "drains" if !named => Some(false),
         _ => None,
     }
@@ -251,6 +262,16 @@ impl Devices {
 /// The noun that is said to be empty or full.
 pub(super) fn vessel(lines: &[Line]) -> Option<String> {
     let mut found: Option<String> = None;
+    // "The fish tank is full" shows which word of "the empty fish tank" counts.
+    let stated = |word: &str| {
+        lines.iter().any(|l| {
+            (0..l.toks.len()).any(|i| {
+                l.text(i) == word
+                    && matches!(l.text(i + 1), "is" | "was")
+                    && matches!(l.text(i + 2), "empty" | "full")
+            })
+        })
+    };
     let mut note = |word: &str| {
         if EVERYDAY.contains(&word) || !word.bytes().all(|b| b.is_ascii_lowercase()) {
             return true;
@@ -268,7 +289,11 @@ pub(super) fn vessel(lines: &[Line]) -> Option<String> {
             }
             let article = matches!(line.before(i), "a" | "an" | "the");
             let noun = line.toks.get(i + 1).filter(|t| t.word() && article);
-            if let Some(noun) = noun {
+            let head = line
+                .toks
+                .get(i + 2)
+                .filter(|t| t.word() && noun.is_some_and(|n| !n.stop) && stated(&t.text));
+            if let Some(noun) = head.or(noun) {
                 note(&noun.text).then_some(())?;
             }
             let mut back = i;

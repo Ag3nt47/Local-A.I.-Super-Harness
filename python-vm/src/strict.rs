@@ -21,7 +21,24 @@ use ruff_python_parser::parse_module;
 use ruff_text_size::{Ranged, TextSize};
 use std::collections::HashMap;
 
+/// Whether a program looks up a special method by name. Built-in values
+/// here have few of them, so `hasattr((1,), "__len__")` would be false.
+fn probes(source: &str) -> bool {
+    source.contains("attr(")
+        && ["\"__", "'__"].iter().any(|open| {
+            source.match_indices(open).any(|(at, _)| {
+                let name = &source[at + 1..];
+                !["__iter__", "__next__"]
+                    .iter()
+                    .any(|known| name.starts_with(known))
+            })
+        })
+}
+
 pub fn apply(source: &str) -> Option<String> {
+    if probes(source) {
+        return None;
+    }
     let sets = ["{", "set", ".keys(", ".items("]
         .iter()
         .any(|word| source.contains(word));
@@ -329,28 +346,6 @@ fn view(expr: &Expr) -> bool {
         Expr::Attribute(attr) if matches!(attr.attr.as_str(), "keys" | "items")))
 }
 
-/// The key and value pairs of a dictionary, possibly sorted or copied.
-fn pairs(mut expr: &Expr) -> bool {
-    loop {
-        let Expr::Call(call) = expr else {
-            return false;
-        };
-        match &*call.func {
-            Expr::Attribute(attr) => return attr.attr.as_str() == "items",
-            Expr::Name(name) if name.id.as_str() == "enumerate" => return true,
-            Expr::Name(name)
-                if matches!(name.id.as_str(), "sorted" | "list" | "reversed" | "tuple") =>
-            {
-                let Some(first) = call.arguments.args.first() else {
-                    return false;
-                };
-                expr = first;
-            }
-            _ => return false,
-        }
-    }
-}
-
 #[derive(Default)]
 struct Order<'a> {
     names: HashMap<&'a str, Kind>,
@@ -361,6 +356,17 @@ struct Order<'a> {
     tables: HashMap<&'a str, bool>,
     /// Variables given a view of a dictionary.
     views: Vec<&'a str>,
+    /// Dictionaries indexed by a set. Their keys are sets, whatever their
+    /// values are.
+    keyed: Vec<&'a str>,
+    /// Pairs of names where the first was assigned from, taken out of or
+    /// passed for the second, so that a set stored under the first is
+    /// held by the second as well. The flag marks a pair where the second
+    /// was put into the first as an item.
+    links: Vec<(&'a str, &'a str, bool)>,
+    /// Parameters whose arguments are not followed: those of a lambda, a
+    /// method, or a function with gathered arguments or used as a value.
+    loose: Vec<&'a str>,
     changed: bool,
     shown: bool,
     /// The program may compute with floats, whose sums depend on order.
@@ -383,13 +389,26 @@ impl<'a> Order<'a> {
             sets: false,
             views: false,
             joins: false,
+            taken: Vec::new(),
+            passed: HashMap::new(),
         };
         scan.visit_body(body);
+        let (taken, passed) = (scan.taken, scan.passed);
+        let (sets, views, joins, rebound) = (scan.sets, scan.views, scan.joins, scan.rebound);
+        for (def, params) in taken {
+            // A function handed on as a value is called in ways not followed.
+            if passed.get(def).is_some_and(|n| *n > 0) {
+                order.params.insert(def, None);
+            }
+            if def.is_empty() || order.params.get(def).is_none_or(Option::is_none) {
+                order.loose.extend(params);
+            }
+        }
         // Without a set anywhere there is no order to show.
-        if !scan.sets && !(scan.views && scan.joins) {
+        if !sets && !(views && joins) {
             return false;
         }
-        if scan.rebound {
+        if rebound {
             return true;
         }
         // Each round can only raise a kind, so this settles quickly.
@@ -400,6 +419,7 @@ impl<'a> Order<'a> {
                 defs: Vec::new(),
             };
             flow.visit_body(body);
+            order.shared();
             if !order.changed {
                 for stmt in body {
                     order.stmt(stmt);
@@ -421,7 +441,127 @@ impl<'a> Order<'a> {
         }
     }
 
+    /// A set put into a container under one name is there under every
+    /// name the container was reached from.
+    fn shared(&mut self) {
+        loop {
+            let before = self.changed;
+            self.changed = false;
+            for (from, to, item) in self.links.clone() {
+                // Set keys belong to the dictionary, not to its items.
+                let holds = self.names.get(from).is_some_and(|k| *k >= Map)
+                    || !item && self.keyed.contains(&from);
+                if holds {
+                    self.raise(to, Bag);
+                }
+            }
+            if !self.changed {
+                self.changed = before;
+                return;
+            }
+        }
+    }
+
+    /// Note a dictionary that is indexed by a set.
+    fn key(&mut self, name: &'a str) {
+        if self.loose.contains(&name) {
+            self.flag();
+        }
+        if !self.keyed.contains(&name) {
+            self.keyed.push(name);
+            self.changed = true;
+        }
+    }
+
+    fn link(&mut self, from: &'a str, to: &'a str, item: bool) {
+        // A type passed as a factory or a converter holds nothing.
+        const TYPES: [&str; 12] = [
+            "list",
+            "dict",
+            "set",
+            "frozenset",
+            "tuple",
+            "int",
+            "str",
+            "float",
+            "bool",
+            "defaultdict",
+            "Counter",
+            "deque",
+        ];
+        if from != to && !TYPES.contains(&to) && !self.links.contains(&(from, to, item)) {
+            self.links.push((from, to, item));
+            self.changed = true;
+        }
+    }
+
+    /// Whether `expr`, given to `dict`, has no set among its keys: a
+    /// dictionary, or pairs written out with a plain first half.
+    fn plain_keys(&self, expr: &Expr) -> bool {
+        let pair = |item: &Expr| {
+            matches!(item, Expr::Tuple(pair)
+                if pair.elts.len() == 2 && self.kind(&pair.elts[0]) == Plain)
+        };
+        match expr {
+            Expr::Name(_) | Expr::Dict(_) | Expr::DictComp(_) => self.kind(expr) <= Map,
+            Expr::List(list) => list.elts.iter().all(pair),
+            Expr::ListComp(comp) => pair(&comp.elt),
+            Expr::Generator(comp) => pair(&comp.elt),
+            Expr::Call(call) => match &*call.func {
+                Expr::Name(name) if name.id.as_str() == "zip" => call
+                    .arguments
+                    .args
+                    .first()
+                    .is_some_and(|a| self.kind(a) == Plain),
+                _ => self.kind(expr) == Plain,
+            },
+            _ => self.kind(expr) == Plain,
+        }
+    }
+
+    /// Whether the items of `expr` are pairs with a plain first half: the
+    /// key and value pairs of a dictionary with plain keys, possibly sorted
+    /// or copied, or numbered items.
+    fn plain_first(&self, mut expr: &Expr) -> bool {
+        loop {
+            let Expr::Call(call) = expr else {
+                return false;
+            };
+            match &*call.func {
+                Expr::Attribute(attr) => {
+                    return attr.attr.as_str() == "items" && self.kind(&attr.value) <= Map
+                }
+                Expr::Name(name) if name.id.as_str() == "enumerate" => return true,
+                Expr::Name(name)
+                    if matches!(name.id.as_str(), "sorted" | "list" | "reversed" | "tuple") =>
+                {
+                    let Some(first) = call.arguments.args.first() else {
+                        return false;
+                    };
+                    expr = first;
+                }
+                _ => return false,
+            }
+        }
+    }
+
+    /// A dictionary indexed by a set, whose values hold no set.
+    fn keyed_only(&self, expr: &Expr) -> bool {
+        matches!(expr, Expr::Name(name)
+            if self.keyed.contains(&name.id.as_str())
+                && self.names.get(name.id.as_str()).is_none_or(|k| *k == Plain))
+    }
+
+    /// What `expr` may hold. Once some dictionary has sets for keys, the
+    /// keys of every dictionary that holds sets are taken to be sets.
     fn kind(&self, expr: &Expr) -> Kind {
+        match self.shape(expr) {
+            Map if !self.keyed.is_empty() => Bag,
+            kind => kind,
+        }
+    }
+
+    fn shape(&self, expr: &Expr) -> Kind {
         let most = |items: &mut dyn Iterator<Item = &Expr>| {
             items.fold(Plain, |a, e| {
                 let b = self.kind(e);
@@ -435,6 +575,7 @@ impl<'a> Order<'a> {
         let held = |inner: Kind, outer: Kind| if inner == Plain { Plain } else { outer };
         match expr {
             Expr::Set(_) | Expr::SetComp(_) => Set,
+            Expr::Name(name) if self.keyed.contains(&name.id.as_str()) => Bag,
             Expr::Name(name) => self.names.get(name.id.as_str()).copied().unwrap_or(Plain),
             Expr::Call(call) => self.result(call),
             Expr::BinOp(op) => {
@@ -454,6 +595,9 @@ impl<'a> Order<'a> {
             Expr::If(choice) => most(&mut [&*choice.body, &*choice.orelse].into_iter()),
             Expr::Named(named) => self.kind(&named.value),
             Expr::Starred(star) => self.kind(&star.value),
+            // Looking a set up in a dictionary gives a value, which is a
+            // set only if sets were stored there as well.
+            Expr::Subscript(item) if self.keyed_only(&item.value) => Plain,
             Expr::Subscript(item) => match self.kind(&item.value) {
                 Plain => Plain,
                 _ if item.slice.is_slice_expr() => Bag,
@@ -461,6 +605,15 @@ impl<'a> Order<'a> {
             },
             Expr::List(list) => held(most(&mut list.elts.iter()), Bag),
             Expr::Tuple(tuple) => held(most(&mut tuple.elts.iter()), Bag),
+            // A dictionary spread into the display brings its keys along.
+            Expr::Dict(dict)
+                if dict
+                    .items
+                    .iter()
+                    .any(|i| i.key.is_none() && self.kind(&i.value) == Bag) =>
+            {
+                Bag
+            }
             Expr::Dict(dict) => held(most(&mut dict.items.iter().map(|i| &i.value)), Map),
             Expr::ListComp(comp) => held(self.kind(&comp.elt), Bag),
             Expr::Generator(comp) => held(self.kind(&comp.elt), Bag),
@@ -486,7 +639,14 @@ impl<'a> Order<'a> {
                     _ => Plain,
                 },
                 "map" if args.first().is_some_and(set_name) => Bag,
-                "dict" if args.iter().any(|a| self.kind(a) >= Map) => Map,
+                // Pairs whose first halves could be sets give set keys.
+                "dict" if args.iter().any(|a| self.kind(a) >= Map) => {
+                    if args.iter().all(|a| self.plain_keys(a)) {
+                        Map
+                    } else {
+                        Bag
+                    }
+                }
                 // Going through a dictionary gives its keys.
                 "sorted" | "list" | "tuple" | "reversed" | "enumerate" | "zip" | "iter"
                     if args.iter().any(|a| self.kind(a) == Bag) =>
@@ -500,6 +660,11 @@ impl<'a> Order<'a> {
                 let method = attr.attr.as_str();
                 if set_name(&attr.value) {
                     return Set;
+                }
+                if self.keyed_only(&attr.value)
+                    && matches!(method, "get" | "pop" | "setdefault" | "values")
+                {
+                    return Plain;
                 }
                 match self.kind(&attr.value) {
                     Set if MAKE.contains(&method) => Set,
@@ -782,7 +947,10 @@ impl<'a> Order<'a> {
             Expr::Starred(star) => self.expr(&star.value, false, true),
             Expr::Subscript(item) => {
                 self.expr(&item.value, true, true);
-                self.expr(&item.slice, false, false);
+                // A set may be the key into a dictionary held in a
+                // variable, which is then followed as holding sets.
+                let key = item.value.is_name_expr() && !item.slice.is_slice_expr();
+                self.expr(&item.slice, key, false);
             }
             Expr::List(list) => list.elts.iter().for_each(|e| self.expr(e, true, true)),
             Expr::Tuple(tuple) => tuple.elts.iter().for_each(|e| self.expr(e, true, true)),
@@ -930,7 +1098,15 @@ impl<'a> Order<'a> {
                 }
                 self.expr(&attr.value, true, true);
                 let holds = HOLD.contains(&method);
-                for arg in args {
+                // A set looked up as a key of a dictionary in a variable.
+                let probe = matches!(method, "get" | "pop" | "setdefault")
+                    && attr.value.is_name_expr()
+                    && receiver != Set;
+                for (i, arg) in args.iter().enumerate() {
+                    if probe && i == 0 && self.kind(arg) == Set {
+                        self.expr(arg, true, false);
+                        continue;
+                    }
                     match receiver {
                         // Another set, or an item of this one.
                         Set => self.whole(arg),
@@ -1066,6 +1242,10 @@ struct Scan<'o, 'a> {
     /// would combine two views into a set.
     views: bool,
     joins: bool,
+    /// Every parameter of each function, under the function's name.
+    taken: Vec<(&'a str, Vec<&'a str>)>,
+    /// How often a name is read other than to call it at once.
+    passed: HashMap<&'a str, isize>,
 }
 
 impl<'a> SourceOrderVisitor<'a> for Scan<'_, 'a> {
@@ -1084,6 +1264,8 @@ impl<'a> SourceOrderVisitor<'a> for Scan<'_, 'a> {
                 self.order
                     .params
                     .insert(def.name.as_str(), (simple && fresh).then_some(names));
+                let all = params.iter().map(|p| p.name().as_str()).collect();
+                self.taken.push((def.name.as_str(), all));
                 self.defs.push(def.name.as_str());
                 walk_stmt(self, stmt);
                 self.defs.pop();
@@ -1128,6 +1310,20 @@ impl<'a> SourceOrderVisitor<'a> for Scan<'_, 'a> {
             }
             Expr::Name(name) => {
                 self.rebound |= name.ctx != ExprContext::Load && RELIED.contains(&name.id.as_str());
+                if name.ctx == ExprContext::Load {
+                    *self.passed.entry(name.id.as_str()).or_default() += 1;
+                }
+            }
+            Expr::Call(call) => {
+                if let Expr::Name(name) = &*call.func {
+                    *self.passed.entry(name.id.as_str()).or_default() -= 1;
+                }
+            }
+            Expr::Lambda(lambda) => {
+                if let Some(params) = &lambda.parameters {
+                    let all = params.iter().map(|p| p.name().as_str()).collect();
+                    self.taken.push(("", all));
+                }
             }
             // The name of an attribute rebinds nothing.
             Expr::Attribute(attr) => return self.visit_expr(&attr.value),
@@ -1140,6 +1336,90 @@ impl<'a> SourceOrderVisitor<'a> for Scan<'_, 'a> {
         // Function names, parameters and import aliases. An attribute or a
         // keyword of the same spelling is refused too, which is harmless.
         self.rebound |= RELIED.contains(&id.as_str()) && id.as_str() != "defaultdict";
+    }
+}
+
+/// The variables a value may be, be part of or be taken from: a name, an
+/// item or a copy of it, a list of such, or the result of a call on it.
+fn reached<'a>(expr: &'a Expr, names: &mut Vec<&'a str>) {
+    match expr {
+        Expr::Name(name) => names.push(name.id.as_str()),
+        Expr::Subscript(item) => reached(&item.value, names),
+        Expr::Starred(star) => reached(&star.value, names),
+        Expr::Named(named) => reached(&named.value, names),
+        Expr::BoolOp(op) => op.values.iter().for_each(|v| reached(v, names)),
+        Expr::If(choice) => {
+            reached(&choice.body, names);
+            reached(&choice.orelse, names);
+        }
+        Expr::BinOp(op) if matches!(op.op, Operator::Add | Operator::BitOr | Operator::Mult) => {
+            reached(&op.left, names);
+            reached(&op.right, names);
+        }
+        Expr::List(list) => list.elts.iter().for_each(|e| reached(e, names)),
+        Expr::Tuple(tuple) => tuple.elts.iter().for_each(|e| reached(e, names)),
+        Expr::Dict(dict) => dict.items.iter().for_each(|i| reached(&i.value, names)),
+        Expr::ListComp(comp) => {
+            reached(&comp.elt, names);
+            comp.generators.iter().for_each(|g| reached(&g.iter, names));
+        }
+        Expr::Generator(comp) => {
+            reached(&comp.elt, names);
+            comp.generators.iter().for_each(|g| reached(&g.iter, names));
+        }
+        Expr::DictComp(comp) => {
+            reached(&comp.value, names);
+            comp.generators.iter().for_each(|g| reached(&g.iter, names));
+        }
+        Expr::Call(call) => {
+            // Calls that only measure their argument return nothing of it.
+            let measures = matches!(&*call.func, Expr::Name(name)
+                if matches!(name.id.as_str(), "len" | "sum" | "any" | "all" | "bool" | "int" | "str"
+                    | "float" | "abs" | "round" | "range" | "isinstance" | "ord" | "chr" | "repr"));
+            if measures {
+                return;
+            }
+            // A function stands for whatever it returns.
+            if let Expr::Name(name) = &*call.func {
+                names.push(name.id.as_str());
+            }
+            if let Expr::Attribute(attr) = &*call.func {
+                let measures = matches!(
+                    attr.attr.as_str(),
+                    "count" | "index" | "join" | "keys" | "startswith" | "endswith" | "find"
+                );
+                if measures {
+                    return;
+                }
+                reached(&attr.value, names);
+                // The key of a lookup is not part of what comes back.
+                if matches!(attr.attr.as_str(), "get" | "pop" | "setdefault") {
+                    call.arguments
+                        .args
+                        .iter()
+                        .skip(1)
+                        .for_each(|a| reached(a, names));
+                    return;
+                }
+            }
+            call.arguments.args.iter().for_each(|a| reached(a, names));
+            call.arguments
+                .keywords
+                .iter()
+                .for_each(|k| reached(&k.value, names));
+        }
+        _ => (),
+    }
+}
+
+/// The names an assignment or loop target binds.
+fn bound<'a>(target: &'a Expr, names: &mut Vec<&'a str>) {
+    match target {
+        Expr::Name(name) => names.push(name.id.as_str()),
+        Expr::Tuple(tuple) => tuple.elts.iter().for_each(|e| bound(e, names)),
+        Expr::List(list) => list.elts.iter().for_each(|e| bound(e, names)),
+        Expr::Starred(star) => bound(&star.value, names),
+        _ => (),
     }
 }
 
@@ -1163,6 +1443,10 @@ impl<'a> Flow<'_, 'a> {
     /// The container a set is stored into.
     fn store(&mut self, target: &'a Expr) {
         if let Some(name) = base(target) {
+            // The caller's container cannot be found from here.
+            if self.order.loose.contains(&name) {
+                self.order.flag();
+            }
             let table = self.order.tables.get(name) == Some(&true);
             self.order.raise(name, if table { Map } else { Bag });
         }
@@ -1188,15 +1472,36 @@ impl<'a> Flow<'_, 'a> {
             (Expr::Subscript(_), _) if kind != Plain => self.store(target),
             _ => (),
         }
+        self.reach(target, value);
+    }
+
+    /// Record that the names in `target` may reach what `value` holds.
+    fn reach(&mut self, target: &'a Expr, value: &'a Expr) {
+        let mut sources = Vec::new();
+        reached(value, &mut sources);
+        let mut names = Vec::new();
+        let item = target.is_subscript_expr();
+        match target {
+            Expr::Subscript(_) => names.extend(base(target)),
+            _ => bound(target, &mut names),
+        }
+        for name in names {
+            for source in &sources {
+                self.order.link(name, source, item);
+            }
+        }
     }
 
     /// The names a loop gives to the items of `iter`.
     fn each(&mut self, target: &'a Expr, iter: &'a Expr) {
+        self.reach(target, iter);
         if self.order.kind(iter) != Bag {
             return;
         }
         match target {
-            Expr::Tuple(pair) if pair.elts.len() == 2 && pairs(iter) => {
+            // The keys of a dictionary are plain, unless some dictionary
+            // of the program is indexed by sets.
+            Expr::Tuple(pair) if pair.elts.len() == 2 && self.order.plain_first(iter) => {
                 self.all(&pair.elts[1], Set);
             }
             _ => self.all(target, Set),
@@ -1240,7 +1545,13 @@ impl<'a> SourceOrderVisitor<'a> for Flow<'_, 'a> {
                 return;
             }
             Stmt::Return(ret) => {
-                if let (Some(value), Some(def)) = (&ret.value, self.defs.last()) {
+                if let (Some(value), Some(def)) = (&ret.value, self.defs.last().copied()) {
+                    // What the caller gets may be something the function holds.
+                    let mut sources = Vec::new();
+                    reached(value, &mut sources);
+                    for source in sources {
+                        self.order.link(def, source, false);
+                    }
                     let kind = self.order.kind(value);
                     let known = self.order.returns.entry(def).or_insert(Plain);
                     if kind > *known {
@@ -1263,6 +1574,12 @@ impl<'a> SourceOrderVisitor<'a> for Flow<'_, 'a> {
                 self.bind(&assign.target, &assign.value);
                 // A view combined in place becomes a set.
                 if let Expr::Name(name) = &*assign.target {
+                    // Adding in place changes the caller's list too.
+                    if self.order.loose.contains(&name.id.as_str())
+                        && self.order.kind(&assign.value) != Plain
+                    {
+                        self.order.flag();
+                    }
                     if set_operator(assign.op)
                         && (self.order.view(&assign.target) || self.order.view(&assign.value))
                     {
@@ -1279,6 +1596,28 @@ impl<'a> SourceOrderVisitor<'a> for Flow<'_, 'a> {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Named(named) => self.bind(&named.target, &named.value),
+            Expr::Yield(_) | Expr::YieldFrom(_) => {
+                let value = match expr {
+                    Expr::Yield(item) => item.value.as_deref(),
+                    Expr::YieldFrom(item) => Some(&*item.value),
+                    _ => None,
+                };
+                if let (Some(def), Some(value)) = (self.defs.last().copied(), value) {
+                    let mut sources = Vec::new();
+                    reached(value, &mut sources);
+                    for source in sources {
+                        self.order.link(def, source, false);
+                    }
+                }
+            }
+            Expr::Subscript(item) => {
+                if let Expr::Name(name) = &*item.value {
+                    let id = name.id.as_str();
+                    if self.order.kind(&item.slice) != Plain {
+                        self.order.key(id);
+                    }
+                }
+            }
             Expr::Call(call) => {
                 let args = &call.arguments.args;
                 let keywords = &call.arguments.keywords;
@@ -1290,11 +1629,21 @@ impl<'a> SourceOrderVisitor<'a> for Flow<'_, 'a> {
                             for (param, arg) in params.iter().zip(args.iter()) {
                                 let kind = self.order.kind(arg);
                                 self.order.raise(param, kind);
+                                let mut sources = Vec::new();
+                                reached(arg, &mut sources);
+                                for source in sources {
+                                    self.order.link(param, source, false);
+                                }
                             }
                             for keyword in keywords {
                                 if let Some(param) = &keyword.arg {
                                     let kind = self.order.kind(&keyword.value);
                                     self.order.raise(param.as_str(), kind);
+                                    let mut sources = Vec::new();
+                                    reached(&keyword.value, &mut sources);
+                                    for source in sources {
+                                        self.order.link(param.as_str(), source, false);
+                                    }
                                 }
                             }
                         }
@@ -1311,11 +1660,51 @@ impl<'a> SourceOrderVisitor<'a> for Flow<'_, 'a> {
                                 a
                             }
                         });
+                        // A set handed to `get`, `pop` or `setdefault` of a
+                        // dictionary in a variable is a key, not a value.
+                        let probe = matches!(method, "get" | "pop" | "setdefault")
+                            && attr.value.is_name_expr();
+                        let held = if probe {
+                            if let (Some(key), Expr::Name(name)) = (args.first(), &*attr.value) {
+                                let id = name.id.as_str();
+                                if self.order.kind(key) != Plain {
+                                    self.order.key(id);
+                                }
+                            }
+                            args.iter().skip(1).fold(Plain, |a, e| {
+                                let b = self.order.kind(e);
+                                if b > a {
+                                    b
+                                } else {
+                                    a
+                                }
+                            })
+                        } else {
+                            held
+                        };
                         let stores = receiver != Set
                             && (HOLD.contains(&method) && held != Plain
                                 || matches!(method, "extend" | "update") && held >= Map);
                         if stores {
                             self.store(&attr.value);
+                            // Pairs merged in may bring set keys.
+                            let keys = method == "update"
+                                && !args.iter().all(|a| self.order.plain_keys(a));
+                            if let Some(name) = base(&attr.value).filter(|_| keys) {
+                                self.order.key(name);
+                            }
+                        }
+                        // What is put into a container is reached through it.
+                        let puts = HOLD.contains(&method) || matches!(method, "extend" | "update");
+                        if let Some(name) = base(&attr.value).filter(|_| puts && receiver != Set) {
+                            let mut sources = Vec::new();
+                            let skip = usize::from(probe);
+                            for arg in args.iter().skip(skip) {
+                                reached(arg, &mut sources);
+                            }
+                            for source in sources {
+                                self.order.link(name, source, true);
+                            }
                         }
                     }
                     _ => (),
@@ -1382,6 +1771,66 @@ mod tests {
     }
 
     #[test]
+    fn sets_as_dictionary_keys_stay_hidden() {
+        for (body, expected) in [
+            (
+                "from collections import defaultdict\nline = 'on no noon one eon neon none nee net ten tent teen tenet tee nun no ten'\nclans = defaultdict(list)\nfor w in line.split():\n    clans[frozenset(w)].append(w)\ntable = {max(v): len(v) + 10 * len(k) for k, v in clans.items() if len(v) >= 3}\nprint(table)",
+                "{'on': 24, 'one': 34, 'tent': 36}",
+            ),
+            (
+                "from collections import defaultdict\ngroups = defaultdict(list)\nfor w in 'tea eat ate tan nat bat tab'.split():\n    groups[frozenset(w)].append(w)\nprint(sorted(len(v) for v in groups.values()), [max(v) for k, v in groups.items() if len(k) == 3][:2], len(groups))",
+                "[2, 2, 3] ['tea', 'tan'] 3",
+            ),
+            (
+                "seen = {}\nfor word in ['ab', 'ba', 'abc', 'cab', 'b']:\n    key = frozenset(word)\n    seen[key] = seen.get(key, 0) + 1\nprint(sorted(seen.values()), seen[frozenset('ba')], frozenset('x') in seen)",
+                "[1, 2, 2] 2 False",
+            ),
+            (
+                "memo = {}\ndef best(left):\n    key = frozenset(left)\n    if key in memo:\n        return memo[key]\n    if not left:\n        return 0\n    memo[key] = max(v + best([w for w in left if abs(w - v) > 2]) for v in left)\n    return memo[key]\nprint(best([1, 3, 4, 8, 9, 12]), len(memo))",
+                "26 15",
+            ),
+        ] {
+            assert_eq!(exact(body).as_deref(), Some(expected), "{body}");
+        }
+        for body in [
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\nfor k in d:\n    print(sorted(k), list(k))",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\nprint(d)",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\nfor k, v in d.items():\n    print(k)",
+            "def show(m):\n    for k, v in m.items():\n        print(k)\nd = {}\nd[frozenset([30, 10, 20])] = 1\nshow(d)",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\nks = list(d)\nprint(ks[0])",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\nprint(next(iter(d)))",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\nk = max(d, key=len)\nprint(k)",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\ne = {**d}\nfor k in e:\n    print(k)",
+            "d = {}\nd[frozenset([30, 10, 20])] = 1\ne = dict(d)\nfor k in e:\n    print(tuple(k))",
+            "e = {}\nd = e\nd[frozenset([30, 10, 20])] = 1\nfor k in e:\n    print(list(k))",
+            "d = {}\nd.setdefault(frozenset([30, 10, 20]), []).append(1)\nprint(list(d.keys())[0])",
+        ] {
+            assert_eq!(exact(body), None, "{body}");
+        }
+    }
+
+    #[test]
+    fn a_set_stored_under_another_name_is_followed() {
+        for body in [
+            "e = []\nd = e\nd.append({30, 10, 20})\nprint(e[0])",
+            "e = []\nd = e\nd.append({30, 10, 20})\nprint(e)",
+            "e = {}\nd = e\nd['k'] = {30, 10, 20}\nprint(list(e['k']))",
+            "def put(box):\n    box.append({30, 10, 20})\ne = []\nput(e)\nprint(e[0])",
+            "grid = [[], []]\nfor row in grid:\n    row.append({30, 10, 20})\nprint(grid[0][0])",
+            "row = []\ngrid = [row]\nrow.append({30, 10, 20})\nprint(grid[0][0])",
+            "a = {'x': []}\nb = a['x']\nb.append({30, 10, 20})\nprint(a)",
+            "def pick(m):\n    return m[0]\ngrid = [[]]\nx = pick(grid)\nx.append({30, 10, 20})\nprint(grid)",
+        ] {
+            assert_eq!(exact(body), None, "{body}");
+        }
+        // Names that only share plain data are not held back.
+        assert_eq!(
+            exact("from collections import defaultdict\nlinks = defaultdict(set)\nfor a, b in [(1, 2), (2, 3), (1, 3), (4, 1)]:\n    links[a].add(b)\n    links[b].add(a)\norder = sorted(links, key=lambda n: (-len(links[n]), n))\nn = len(links)\nprint(order, n, [len(links[k]) for k in order])").as_deref(),
+            Some("[1, 2, 3, 4] 4 [3, 2, 2, 1]")
+        );
+    }
+
+    #[test]
     fn a_use_that_could_show_set_order_is_refused() {
         for body in [
             "print({3, 1, 2})",
@@ -1431,6 +1880,13 @@ mod tests {
             evaluate("print({3, 1, 2})", 0).as_deref(),
             Some("{3, 1, 2}")
         );
+    }
+
+    #[test]
+    fn a_special_method_looked_up_by_name_is_refused() {
+        assert!(exact("print(hasattr((1,), '__len__'))").is_none());
+        assert!(exact("print(getattr(3, \"__add__\", None) is None)").is_none());
+        assert!(exact("print(hasattr([1], '__iter__'), hasattr('a', 'upper'))").is_some());
     }
 
     #[test]

@@ -2,17 +2,16 @@
 //! A tool takes the phrases it understands wherever they sit; whatever is
 //! left over must be plain scene-setting or the question is deferred.
 
-use super::words::{CALENDAR, LOADED, NUMBER_WORDS, SCENE_BARRED, STOP};
-use regex::{Captures, Regex};
+use super::words::{CALENDAR, LOADED, NUMBER_WORDS, STOP};
+use crate::harness::pattern::Regex;
+use regex::Captures;
 
-/// Unread plain words allowed in a sentence that was otherwise understood.
-const SPARE_WORDS: usize = 12;
-/// Scene-setting sentences allowed at each end of the rules.
-const SCENE_SENTENCES: usize = 2;
+#[path = "gist.rs"]
+mod gist;
 
 /// How an unread word bears on the reading.
 #[derive(Clone, Copy, PartialEq)]
-enum Weight {
+pub(super) enum Weight {
     /// A function word.
     Light,
     /// An ordinary word that names or describes.
@@ -69,8 +68,18 @@ fn bare(core: &str) -> String {
 }
 
 /// Whether a word is the listed one, allowing a plural or verb ending.
-fn same(word: &str, listed: &str) -> bool {
+pub(super) fn same(word: &str, listed: &str) -> bool {
     if word == listed {
+        return true;
+    }
+    if !crate::harness::wordlist::may_match(word, listed) {
+        return false;
+    }
+    // "entries" from "entry".
+    let root = word
+        .strip_suffix("ies")
+        .or_else(|| word.strip_suffix("ied"));
+    if root.is_some_and(|root| listed.strip_suffix('y') == Some(root)) {
         return true;
     }
     ["s", "es", "d", "ed", "ing"].iter().any(|ending| {
@@ -91,6 +100,15 @@ fn same(word: &str, listed: &str) -> bool {
 pub(super) struct Sentence<'a> {
     pub(super) text: &'a str,
     read: Vec<bool>,
+    /// Words vouched for as harmless without anything being read.
+    excused: Vec<bool>,
+    /// Whole phrases known to say nothing, whatever stands around them.
+    glossed: Vec<bool>,
+    /// Set where a sentence is known by its form to play a role, though
+    /// no single phrase of it was taken.
+    serves: bool,
+    /// Set for the sentence that asks what the question is after.
+    asks: bool,
 }
 
 impl Sentence<'_> {
@@ -98,6 +116,18 @@ impl Sentence<'_> {
         self.read
             .get(start..end)
             .is_some_and(|span| span.iter().all(|r| *r))
+    }
+
+    fn is_excused(&self, start: usize, end: usize) -> bool {
+        self.excused
+            .get(start..end)
+            .is_some_and(|span| span.iter().all(|e| *e))
+    }
+
+    fn is_glossed(&self, start: usize, end: usize) -> bool {
+        self.glossed
+            .get(start..end)
+            .is_some_and(|span| span.iter().all(|g| *g))
     }
 
     fn any_read(&self, start: usize, end: usize) -> bool {
@@ -111,6 +141,24 @@ impl Sentence<'_> {
             span.fill(true);
         }
     }
+}
+
+/// Words that turn a rule round. No list of noise can let one pass: the
+/// phrase it stands in must be read or vouched for as a whole.
+const DENIALS: &[&str] = &[
+    "not", "never", "no", "nobody", "none", "nor", "neither", "cannot",
+];
+
+/// Whether a phrase took in a word of denial that its pattern does not
+/// spell out, by way of an open place in the pattern.
+fn swallows_denial(pattern: &Regex, phrase: &str) -> bool {
+    let word = |text: &'_ str, denial: &str| {
+        text.split(|c: char| !c.is_ascii_alphabetic())
+            .any(|w| w.eq_ignore_ascii_case(denial))
+    };
+    DENIALS
+        .iter()
+        .any(|denial| word(phrase, denial) && !word(&pattern.as_str().replace("\\b", " "), denial))
 }
 
 /// One phrase found in a sentence.
@@ -144,8 +192,12 @@ pub(super) struct Page<'a> {
     names: Vec<String>,
     /// Words that are loaded for this kind of question only.
     loaded: &'static [&'static str],
+    /// Words the question is about, such as its column names.
+    subject: Vec<String>,
     /// Set when a rule that should be stated once is found twice.
     clash: bool,
+    /// Whether a capital letter alone makes a word a name.
+    capitals_name: bool,
 }
 
 impl<'a> Page<'a> {
@@ -160,12 +212,23 @@ impl<'a> Page<'a> {
                 .map(|text| Sentence {
                     text,
                     read: vec![false; text.len()],
+                    excused: vec![false; text.len()],
+                    glossed: vec![false; text.len()],
+                    serves: false,
+                    asks: false,
                 })
                 .collect(),
             names,
             loaded,
+            subject: Vec::new(),
             clash: false,
+            capitals_name: true,
         }
+    }
+
+    /// For questions whose rules speak of no record by name.
+    pub(super) fn capitals_name_nothing(&mut self) {
+        self.capitals_name = false;
     }
 
     pub(super) fn len(&self) -> usize {
@@ -197,8 +260,11 @@ impl<'a> Page<'a> {
         pattern
             .captures_iter(text)
             .filter(|caps| {
-                caps.get(0)
-                    .is_some_and(|m| !m.is_empty() && !sentence.any_read(m.start(), m.end()))
+                caps.get(0).is_some_and(|m| {
+                    !m.is_empty()
+                        && !sentence.any_read(m.start(), m.end())
+                        && !swallows_denial(pattern, m.as_str())
+                })
             })
             .collect()
     }
@@ -295,8 +361,12 @@ impl<'a> Page<'a> {
     /// capital letter alone does not make a word a name from the records.
     fn weigh(&self, word: &Word, first: bool, scene: bool) -> Weight {
         let core = word.core;
-        // Short forms that only introduce an example or a restatement.
-        if ["i.e", "e.g", "etc"].contains(&core.to_ascii_lowercase().as_str()) {
+        // Short forms that only introduce an example or a restatement,
+        // and the writer speaking of themselves.
+        if ["i.e", "e.g", "etc", "nb"].contains(&core.to_ascii_lowercase().as_str())
+            || core == "I"
+            || core.starts_with("I'")
+        {
             return Weight::Light;
         }
         let plain = core
@@ -304,12 +374,16 @@ impl<'a> Page<'a> {
             .all(|b| b.is_ascii_alphabetic() || b == b'-' || b == b'\'');
         let capitals = core.bytes().filter(u8::is_ascii_uppercase).count();
         let named = if first { capitals > 1 } else { capitals > 0 };
-        if word.quoted || !plain || (named && !scene) {
+        if word.quoted || !plain || (named && !scene && self.capitals_name) {
             return Weight::Heavy;
         }
         let lower = bare(core);
         if lower.ends_with("n't") {
             return Weight::Heavy;
+        }
+        // An article is never a record that happens to be called "A".
+        if core == "a" {
+            return Weight::Light;
         }
         let heavy = |part: &str| {
             LOADED.contains(&part)
@@ -326,206 +400,6 @@ impl<'a> Page<'a> {
         } else {
             Weight::Plain
         }
-    }
-
-    /// Reads the rest of one sentence as a bag of words: every group in
-    /// `need` must be present ("a|b" accepts either) and every unread word
-    /// must be a function word, listed in `allow` or `more`, or one of at
-    /// most `slack` plain words. Returns the sentence taken.
-    pub(super) fn bag(
-        &mut self,
-        need: &[&str],
-        allow: &[&str],
-        more: &[&str],
-        slack: usize,
-    ) -> Option<usize> {
-        let at =
-            (0..self.sentences.len()).find(|at| self.bag_fits(*at, need, allow, more, slack))?;
-        let end = self.text(at).len();
-        self.mark(at, 0, end);
-        Some(at)
-    }
-
-    /// As `bag`, for one given sentence.
-    pub(super) fn bag_in(
-        &mut self,
-        at: usize,
-        need: &[&str],
-        allow: &[&str],
-        more: &[&str],
-        slack: usize,
-    ) -> bool {
-        let fits = self.bag_fits(at, need, allow, more, slack);
-        if fits {
-            let end = self.text(at).len();
-            self.mark(at, 0, end);
-        }
-        fits
-    }
-
-    /// Marks one hit as read and reads the rest of its sentence as a bag;
-    /// nothing is marked when the bag does not fit.
-    pub(super) fn bag_fits_after(&mut self, hit: &Hit<'a>, need: &[&str], allow: &[&str]) -> bool {
-        let Some(before) = self.sentences.get(hit.at).cloned() else {
-            return false;
-        };
-        self.mark(hit.at, hit.start(), hit.end());
-        let fits = self.bag_in(hit.at, need, allow, &[], 1);
-        if !fits {
-            if let Some(slot) = self.sentences.get_mut(hit.at) {
-                *slot = before;
-            }
-        }
-        fits
-    }
-
-    /// As `bag_in`, for the stretch between commas around one position,
-    /// when a sentence holds a second rule that is read separately.
-    pub(super) fn bag_clause(
-        &mut self,
-        at: usize,
-        pos: usize,
-        need: &[&str],
-        allow: &[&str],
-        more: &[&str],
-        slack: usize,
-    ) -> bool {
-        let text = self.text(at);
-        let lo = text
-            .get(..pos)
-            .and_then(|before| before.rfind(", "))
-            .map_or(0, |i| i + 2);
-        let hi = text
-            .get(pos..)
-            .and_then(|after| after.find(", "))
-            .map_or(text.len(), |i| pos + i);
-        let fits = self.span_fits(at, (lo, hi), need, allow, more, slack);
-        if fits {
-            self.mark(at, lo, hi);
-        }
-        fits
-    }
-
-    fn bag_fits(
-        &self,
-        at: usize,
-        need: &[&str],
-        allow: &[&str],
-        more: &[&str],
-        slack: usize,
-    ) -> bool {
-        self.span_fits(at, (0, usize::MAX), need, allow, more, slack)
-    }
-
-    fn span_fits(
-        &self,
-        at: usize,
-        (lo, hi): (usize, usize),
-        need: &[&str],
-        allow: &[&str],
-        more: &[&str],
-        slack: usize,
-    ) -> bool {
-        let Some(sentence) = self.sentences.get(at) else {
-            return false;
-        };
-        let mut met = vec![false; need.len()];
-        let mut spare: Vec<String> = Vec::new();
-        let mut seen = false;
-        for (i, word) in words(sentence.text).iter().enumerate() {
-            if sentence.is_read(word.start, word.end) || word.start < lo || word.end > hi {
-                continue;
-            }
-            seen = true;
-            let lower = bare(word.core);
-            let listed = |list: &[&str]| {
-                list.iter().any(|entry| same(&lower, entry))
-                    || (lower.contains('-')
-                        && lower
-                            .split('-')
-                            .all(|part| list.iter().any(|entry| same(part, entry))))
-            };
-            let mut wanted = false;
-            for (slot, group) in met.iter_mut().zip(need) {
-                if group.split('|').any(|option| same(&lower, option)) {
-                    *slot = true;
-                    wanted = true;
-                }
-            }
-            if wanted || listed(allow) || listed(more) {
-                // A listed word still may not be a symbol or a quotation.
-                if word.quoted || word.core.bytes().any(|b| b.is_ascii_digit()) {
-                    return false;
-                }
-                continue;
-            }
-            match self.weigh(word, i == 0, false) {
-                Weight::Light => {}
-                Weight::Plain => {
-                    if !spare.contains(&lower) {
-                        spare.push(lower);
-                    }
-                }
-                Weight::Heavy => return false,
-            }
-        }
-        seen && spare.len() <= slack && met.iter().all(|m| *m)
-    }
-
-    /// Whether everything said has been accounted for: no unread number,
-    /// name, symbol or loaded word, no rule stated twice, and nothing
-    /// unread in the middle of the rules.
-    pub(super) fn settled(&self) -> bool {
-        if self.clash {
-            return false;
-        }
-        let mut untouched = Vec::new();
-        for sentence in &self.sentences {
-            let all = words(sentence.text);
-            let mut spare = 0;
-            let read_any = all.iter().any(|w| sentence.is_read(w.start, w.end));
-            for (i, word) in all.iter().enumerate() {
-                if sentence.is_read(word.start, word.end) {
-                    continue;
-                }
-                match self.weigh(word, i == 0, !read_any) {
-                    Weight::Light => {}
-                    Weight::Plain => spare += 1,
-                    Weight::Heavy => {
-                        return false;
-                    }
-                }
-            }
-            if read_any && spare > SPARE_WORDS {
-                return false;
-            }
-            // A sentence with nothing read may set the scene, but may not
-            // speak of single records, of the reply or of what must be done.
-            if !read_any
-                && all
-                    .iter()
-                    .any(|word| SCENE_BARRED.contains(&bare(word.core).as_str()))
-            {
-                return false;
-            }
-            untouched.push(!read_any && !all.is_empty());
-        }
-        // Sentences with nothing read may only open or close the rules.
-        let last = untouched.len().saturating_sub(SCENE_SENTENCES);
-        untouched
-            .iter()
-            .enumerate()
-            .all(|(i, bare)| !bare || i <= SCENE_SENTENCES || i >= last)
-    }
-
-    /// As `settled`, for a rule that must be understood in every sentence.
-    pub(super) fn settled_fully(&self) -> bool {
-        self.settled()
-            && self.sentences.iter().all(|sentence| {
-                words(sentence.text)
-                    .iter()
-                    .any(|word| sentence.is_read(word.start, word.end))
-            })
     }
 
     /// Every unread place a phrase occurs, without marking it as read.

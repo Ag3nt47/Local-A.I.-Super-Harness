@@ -246,7 +246,9 @@ pub(super) fn recurring(problem: &Problem) -> Option<String> {
         while at < shape.len() {
             let rest = shape.get(at..)?;
             let (form, len) = apart(rest).or_else(|| {
-                let fits = |(f, r): (usize, &&regex::Regex)| Some((f, r.find(rest)?.end()));
+                let fits = |(f, r): (usize, &&crate::harness::pattern::Regex)| {
+                    Some((f, r.find(rest)?.end()))
+                };
                 clauses.iter().enumerate().find_map(fits)
             })?;
             let part = found.items.get(at..at + len)?;

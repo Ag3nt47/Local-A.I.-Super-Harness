@@ -1,6 +1,6 @@
 //! Small, closed grammars for common word problems. Parse the complete request,
 //! including any answer format, and fall through on unsupported assumptions.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 // All captures are mandatory. Keep alternatives inside a capture or a

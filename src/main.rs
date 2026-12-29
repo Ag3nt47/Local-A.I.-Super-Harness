@@ -1,6 +1,7 @@
 mod metrics;
 mod patch;
 mod proxy;
+mod work;
 
 use clap::{Parser, Subcommand};
 use lash::{harness, retrieval::Index};
@@ -44,6 +45,8 @@ struct Args {
     strict_limit: bool,
 }
 
+// Parsed once per run, so its size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// Ask a local model or solve a supported task without a model
@@ -86,11 +89,17 @@ enum Command {
     Bench,
     /// Show the sandbox settings fitted to this machine
     Pace,
+    #[command(flatten)]
+    Agent(work::Command),
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    if let Command::Agent(command) = args.command {
+        let code = work::run(command, &args.base, args.project.as_deref()).await?;
+        std::process::exit(code);
+    }
     if matches!(args.command, Command::Pace) {
         println!("{}", harness::pace());
         return Ok(());

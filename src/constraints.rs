@@ -1,5 +1,5 @@
 //! Small closed grammars for recognized tasks. Never interpret arbitrary code.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 // Expression synthesis for a one-argument Python repair. Only use a checked

@@ -2,8 +2,8 @@
 //! format, solve the supplied instance, and abstain on ambiguity or overflow.
 macro_rules! rule {
     ($($pattern:literal),+ $(,)?) => {{
-        static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(||
-            regex::Regex::new(concat!(r"(?i)\A", $($pattern,)+ r"\z")).unwrap()
+        static RE: std::sync::LazyLock<crate::harness::pattern::Regex> = std::sync::LazyLock::new(||
+            crate::harness::pattern::Regex::new(concat!(r"(?i)\A", $($pattern,)+ r"\z")).unwrap()
         );
         warmable!(RE);
         &*RE

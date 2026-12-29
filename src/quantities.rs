@@ -1,7 +1,7 @@
 //! Keep the noun and owner attached to each quantity. A question must bind
 //! to the supplied facts, and every clause must have a known interpretation.
 use super::{discrete::numeric_body, exact, word_math::number};
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 macro_rules! parse {

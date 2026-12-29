@@ -78,10 +78,10 @@ pub(super) fn kinds(sentences: &[text::Sentence]) -> Option<String> {
     // Each kind found: whether it is truthful, the word in front of its noun, its noun.
     let mut found: Vec<(bool, String, String)> = Vec::new();
     let mut nouns: Vec<String> = Vec::new();
-    let mut lead = text::Lead::default();
     for line in opening {
+        let before = found.len();
         let said = setup.read(&line.words);
-        if !lead.admits(&said, &[]) {
+        if !text::speaks(&said, &[]) {
             return None;
         }
         // "The Truthful, who always speak the truth" names a kind with
@@ -119,7 +119,12 @@ pub(super) fn kinds(sentences: &[text::Sentence]) -> Option<String> {
             }
             left
         };
-        let rest = said;
+        // Only the sentence that describes a kind may hold other words.
+        let rest = if found.len() > before {
+            format!("{n} , {said}")
+        } else {
+            said
+        };
         text::scene(&rest, n, &["U", "either"])?;
         nouns.extend(text::unknown(&rest).map(str::to_string));
     }

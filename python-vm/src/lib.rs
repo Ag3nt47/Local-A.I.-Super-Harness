@@ -62,6 +62,8 @@ fn lazy(source: String) -> String {
 fn evaluate(code: &str, mode: u32) -> Option<String> {
     // The third bit asks for the checks of an answer that must be exact.
     let (exact, mode) = (mode & 4 != 0, mode & 3);
+    let worded = shims::messages(code.to_owned());
+    let code = worded.as_str();
     let checked;
     let code = if exact {
         checked = strict::apply(code)?;
@@ -90,8 +92,19 @@ fn evaluate(code: &str, mode: u32) -> Option<String> {
         )
         .ok()?
         .into_complete()?;
+    // A container that holds itself is written one level deeper than by CPython.
+    let nested = |text: &str| {
+        ["[...]", "{...}", "(...)"]
+            .iter()
+            .any(|own| text.contains(own))
+    };
+    if exact && (nested(&printed) || mode != 0 && nested(&result.py_repr())) {
+        return None;
+    }
     if mode == 0 {
-        printed.strip_suffix('\n').map(str::to_owned)
+        // Without a closing line break the output is complete all the same.
+        let text = printed.strip_suffix('\n').unwrap_or(&printed);
+        (!printed.is_empty()).then(|| text.to_owned())
     } else if mode == 1 && result.type_name() == "str" {
         Some(result.as_ref().as_str()?.to_owned())
     } else {

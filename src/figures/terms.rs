@@ -1,9 +1,10 @@
 //! A sequence whose rule is told in words, read by role: the opening terms,
 //! how many earlier terms a new one draws on, how they are combined, and
 //! what is done to the result under each condition. The reading is trusted
-//! only when the worked examples in the question confirm every branch.
+//! when the worked examples in the question confirm every branch, or, where
+//! there are none, when no branch is told in words with a second reading.
 use super::free::{Loose, Slate};
-use super::sequence::ordinal;
+use super::page::ordinal;
 use super::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -164,6 +165,14 @@ impl Rule {
 
 /// Read the rule from the statements that tell it.
 fn rule(text: &str) -> Option<Rule> {
+    // "Even places" test where a term stands, not what it is.
+    if re!(
+        r"\b(?:even|odd)(?:-numbered|-indexed| numbered| indexed| (?:term|entry|step) (?:number|position|index)| places?| positions?| index(?:es)?| steps?)\b"
+    )
+    .is_match(text)
+    {
+        return None;
+    }
     let mut slate = Slate::new(text);
     // How many earlier terms a new term is made from.
     let mut windows: Vec<usize> = Vec::new();
@@ -214,6 +223,10 @@ fn rule(text: &str) -> Option<Rule> {
         }
     }
     let window = *windows.first()?;
+    // "An even term" is the sum's parity only when one term is looked at.
+    if window > 1 && re!(r"\b(?:even|odd) (?:terms?|entry|entries)\b").is_match(text) {
+        return None;
+    }
     if windows.iter().any(|&w| w != window) || !(1..=4).contains(&window) {
         return None;
     }
@@ -235,7 +248,7 @@ fn rule(text: &str) -> Option<Rule> {
     // Operations and conditions, in the order they are told.
     let mut events: Vec<(usize, Event)> = Vec::new();
     let mut note = |slate: &mut Slate,
-                    pattern: &regex::Regex,
+                    pattern: &crate::harness::pattern::Regex,
                     make: &dyn Fn(&regex::Captures) -> Option<Event>|
      -> Option<()> {
         loop {
@@ -557,7 +570,10 @@ fn rule(text: &str) -> Option<Rule> {
             (None, true) => return None,
         };
         read.push((test, expr));
-        unsure.push(scaled && added);
+        // "Three times that term plus 1" is read one way; "half the sum
+        // plus 1" is not.
+        let plain = expr.scale.d == 1 && matches!(ops.first(), Some(Event::Scale(_)));
+        unsure.push(scaled && added && !plain);
     }
     let fallbacks = read
         .iter()
@@ -632,6 +648,10 @@ pub(super) fn solve(p: &Loose) -> Option<String> {
     if terms.len() < rule.window {
         return None;
     }
+    // "Is the 12th term even?" is not answered by the term.
+    if re!(r"^(?:is|does|was|will|are) |\b(?:even|odd)\b").is_match(p.ask.trim_start()) {
+        return None;
+    }
     let mut ask = Slate::new(&p.ask);
     let target = match ask.take(re!(r"\bterm (?:number |no\. )?(\d+)\b")) {
         Some(found) => usize::try_from(count(found.get(1)?)?).ok()?,
@@ -651,7 +671,7 @@ pub(super) fn solve(p: &Loose) -> Option<String> {
         return None;
     }
     let reach = checks.iter().map(|&(at, _)| at).chain([target]).max()?;
-    if target == 0 || reach > 20_000 || checks.is_empty() || checks.iter().any(|&(at, _)| at == 0) {
+    if target == 0 || reach > 20_000 || checks.iter().any(|&(at, _)| at == 0) {
         return None;
     }
     // Which branch made each computed term, to see what the examples cover.
@@ -670,9 +690,12 @@ pub(super) fn solve(p: &Loose) -> Option<String> {
             .iter()
             .any(|&(at, _)| at > given && made.get(at - given - 1) == Some(&branch))
     };
+    // Without an example every branch must be told in only one way, and
+    // the branches must leave no case open.
+    let sure = checks.is_empty() && !rule.unsure.contains(&true) && rule.branches.len() <= 2;
     // An example must bear on the rule, and settle any branch in doubt.
     let settled = |branch: usize| covered(branch) || rule.unsure.get(branch) == Some(&false);
-    if !(0..rule.branches.len()).any(covered) || !(0..rule.branches.len()).all(settled) {
+    if !(sure || (0..rule.branches.len()).any(covered)) || !(0..rule.branches.len()).all(settled) {
         return None;
     }
     let answer = *terms.get(target - 1)?;

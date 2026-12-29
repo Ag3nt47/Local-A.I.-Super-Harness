@@ -99,10 +99,9 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let read = |clause: &str, subject: Option<usize>| clause_of(clause, subject, n);
     let mut clues = Vec::new();
     let mut nouns: Vec<String> = Vec::new();
-    let mut lead = text::Lead::default();
     for line in &doc.body {
         let mut said = reader(&CLUES).read(&line.words);
-        if !lead.admits(&said, &[]) {
+        if !text::speaks(&said, &[]) {
             return None;
         }
         // "A beat B, who beat C": the "who" is the one named just before.
@@ -228,7 +227,7 @@ fn asked(
                 count && text::harmless(group(&caps, 2))
             })
     });
-    let (stated, order) = text::array_reply(reply)?;
+    let (stated, order) = text::array_reply(reply, nouns)?;
     let order = order.as_str();
     if !whole || stated.is_some_and(|s| s != n) {
         return None;

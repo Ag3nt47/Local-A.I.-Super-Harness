@@ -2,6 +2,7 @@
 //! sentence forms. A reader strikes out every part it understands; what is
 //! left over must be harmless filler: no number, no word that states a rule,
 //! a condition or a change, and no name the reader should have accounted for.
+use super::page::digits;
 use super::*;
 
 /// One question read loosely: statements, the question and the reply form.
@@ -499,7 +500,7 @@ impl Slate {
     }
 
     /// Strike the first match and hand back its groups (0 is the whole).
-    pub(super) fn take(&mut self, pattern: &regex::Regex) -> Option<Vec<String>> {
+    pub(super) fn take(&mut self, pattern: &crate::harness::pattern::Regex) -> Option<Vec<String>> {
         let (range, groups) = {
             let c = pattern.captures(&self.0)?;
             let groups = c
@@ -513,7 +514,7 @@ impl Slate {
     }
 
     /// Strike every match of a pattern that carries no information to keep.
-    pub(super) fn drop_all(&mut self, pattern: &regex::Regex) {
+    pub(super) fn drop_all(&mut self, pattern: &crate::harness::pattern::Regex) {
         let found: Vec<_> = pattern.find_iter(&self.0).map(|m| m.range()).collect();
         for range in found {
             self.strike(range);
@@ -523,75 +524,6 @@ impl Slate {
     pub(super) fn harmless(&self, names: &[String]) -> bool {
         harmless(&self.0, names)
     }
-}
-
-const TENS: &[&str] = &[
-    "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
-];
-
-fn word_value(word: &str) -> Option<usize> {
-    let tens = |w: &str| TENS.iter().position(|t| *t == w).map(|i| (i + 2) * 10);
-    if let Some(i) = SMALL.iter().position(|w| *w == word) {
-        return Some(i);
-    }
-    if let Some(n) = tens(word) {
-        return Some(n);
-    }
-    let (high, low) = word.split_once('-')?;
-    let unit = SMALL.iter().take(10).skip(1).position(|w| *w == low)? + 1;
-    Some(tens(high)? + unit)
-}
-
-/// Rewrite number words as digits so later patterns meet one spelling.
-/// "one" stays a word where it stands for a thing rather than a count.
-pub(super) fn digits(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut copied = 0;
-    for m in re!(r"[a-z]+(?:-[a-z]+)*").find_iter(text) {
-        let word = m.as_str();
-        let glued = text
-            .get(..m.start())
-            .is_some_and(|t| t.ends_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '\''));
-        // "one" is as often a word for a thing as a count; readers that
-        // expect a count accept it as written.
-        if let (false, false, Some(n)) = (glued, word == "one", word_value(word)) {
-            out.push_str(text.get(copied..m.start()).unwrap_or(""));
-            out.push_str(&n.to_string());
-            copied = m.end();
-        }
-    }
-    out.push_str(text.get(copied..).unwrap_or(""));
-    let out =
-        re!(r"\b(\d{1,2}) hundred and (\d{1,2})\b").replace_all(&out, |c: &regex::Captures| {
-            let part = |i| {
-                c.get(i)
-                    .and_then(|m| m.as_str().parse::<u32>().ok())
-                    .unwrap_or(0)
-            };
-            (part(1) * 100 + part(2)).to_string()
-        });
-    let out = re!(r"\b(\d{1,2}) hundred\b").replace_all(&out, "${1}00");
-    // "1,230" is one number; "3, 4" is two.
-    re!(r"\b(\d{1,3}),(\d{3})\b")
-        .replace_all(&out, "$1$2")
-        .into_owned()
-}
-
-/// Plain punctuation for the few typographic marks people paste in.
-pub(super) fn plain(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '\u{2014}' => out.push_str("; "),
-            '\u{2013}' | '\u{2212}' => out.push('-'),
-            '\u{2018}' | '\u{2019}' => out.push('\''),
-            '\u{201c}' | '\u{201d}' => out.push('"'),
-            '\u{a0}' => out.push(' '),
-            '\u{d7}' => out.push('x'),
-            _ => out.push(ch),
-        }
-    }
-    out
 }
 
 const REPLY: &[&str] = &[

@@ -6,8 +6,8 @@
 #[allow(unused_macros)]
 macro_rules! re {
     ($pattern:expr) => {{
-        static PATTERN: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new($pattern).unwrap());
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> =
+            std::sync::LazyLock::new(|| crate::harness::pattern::Regex::new($pattern).unwrap());
         warmable!(PATTERN);
         &*PATTERN
     }};
@@ -34,132 +34,65 @@ macro_rules! month {
     };
 }
 
-/// The noun for one line of the record block.
-macro_rules! line {
-    () => {
-        r"(?:line|row|entry|entries|record|item)s?"
-    };
-}
-
 #[path = "forms/bracket.rs"]
 mod bracket;
+#[path = "forms/bracket_roles.rs"]
+mod bracket_roles;
 #[path = "forms/expenses.rs"]
 mod expenses;
+#[path = "forms/expenses_roles.rs"]
+mod expenses_roles;
+#[path = "forms/idle.rs"]
+mod idle;
+#[path = "forms/layout.rs"]
+mod layout;
+use layout::Doc;
 #[path = "forms/league.rs"]
 mod league;
+#[path = "forms/league_roles.rs"]
+mod league_roles;
 #[path = "forms/lockout.rs"]
 mod lockout;
-#[path = "forms/lockout_rules.rs"]
-mod lockout_rules;
+#[path = "forms/lockout_roles.rs"]
+mod lockout_roles;
 #[path = "forms/nested.rs"]
 mod nested;
+#[path = "forms/nested_roles.rs"]
+mod nested_roles;
 #[path = "forms/notice.rs"]
 mod notice;
+#[path = "forms/notice_date.rs"]
+mod notice_date;
+#[path = "forms/notice_roles.rs"]
+mod notice_roles;
 #[path = "forms/payroll.rs"]
 mod payroll;
+#[path = "forms/payroll_plans.rs"]
+mod payroll_plans;
+#[path = "forms/payroll_rest.rs"]
+mod payroll_rest;
+#[path = "forms/payroll_roles.rs"]
+mod payroll_roles;
 #[path = "forms/read.rs"]
 mod read;
-#[path = "forms/sift.rs"]
-mod sift;
-#[path = "forms/vocab.rs"]
-mod vocab;
-#[path = "forms/vocab_log.rs"]
-mod vocab_log;
-#[path = "forms/words.rs"]
-mod words;
-use words::{ASKING, LAYOUT_WORDS};
 #[path = "forms/rename.rs"]
 mod rename;
+#[path = "forms/rename_roles.rs"]
+mod rename_roles;
+#[path = "forms/roles.rs"]
+mod roles;
+#[path = "forms/tidy.rs"]
+mod tidy;
 #[path = "forms/weights.rs"]
 mod weights;
+#[path = "forms/weights_roles.rs"]
+mod weights_roles;
+#[path = "forms/words.rs"]
+mod words;
 #[path = "forms/workdays.rs"]
 mod workdays;
-
-/// Rows beyond this are more than an inline record sheet holds.
-const MAX_ROWS: usize = 120;
-
-/// A question cut into its rule paragraphs and its trailing block of rows.
-struct Doc<'a> {
-    prose: Vec<Vec<&'a str>>,
-    rows: Vec<&'a str>,
-}
-
-impl<'a> Doc<'a> {
-    fn read(task: &'a str) -> Option<Self> {
-        let mut blocks: Vec<Vec<&str>> = vec![Vec::new()];
-        for line in task.lines() {
-            let line = line.trim();
-            if line.is_empty() {
-                if blocks.last().is_some_and(|b| !b.is_empty()) {
-                    blocks.push(Vec::new());
-                }
-            } else if let Some(block) = blocks.last_mut() {
-                block.push(line);
-            }
-        }
-        if blocks.last().is_some_and(Vec::is_empty) {
-            blocks.pop();
-        }
-        let rows = blocks.pop()?;
-        if blocks.is_empty() || rows.is_empty() || rows.len() > MAX_ROWS {
-            return None;
-        }
-        Some(Self {
-            prose: blocks,
-            rows,
-        })
-    }
-
-    /// Every rule sentence, in reading order.
-    fn sentences(&self) -> Vec<&'a str> {
-        let mut out = Vec::new();
-        for line in self.prose.iter().flatten() {
-            split_sentences(line, &mut out);
-        }
-        out
-    }
-}
-
-/// Cuts a line at sentence ends and at semicolons that close a clause.
-/// A full stop inside a number or a file name is not followed by a space,
-/// and a semicolon that stands for a field separator has a space before it.
-fn split_sentences<'a>(line: &'a str, out: &mut Vec<&'a str>) {
-    let bytes = line.as_bytes();
-    let mut start = 0;
-    for (i, &b) in bytes.iter().enumerate() {
-        let before_gap = bytes.get(i + 1).is_none_or(|n| *n == b' ');
-        // A full stop after a short form such as "e.g." ends nothing.
-        let short = b == b'.'
-            && line
-                .get(start..i)
-                .and_then(|text| text.rsplit([' ', '(']).next())
-                .is_some_and(|word| {
-                    ["e.g", "i.e", "etc", "vs", "v", "cf", "approx"]
-                        .iter()
-                        .any(|s| word.eq_ignore_ascii_case(s))
-                });
-        let ends = match b {
-            b'.' => before_gap && !short,
-            b'?' | b'!' => before_gap,
-            b';' => before_gap && i > 0 && bytes.get(i - 1).is_some_and(|p| *p != b' '),
-            _ => false,
-        };
-        if ends {
-            push_sentence(line.get(start..i), out);
-            start = i + 1;
-        }
-    }
-    push_sentence(line.get(start..), out);
-}
-
-fn push_sentence<'a>(piece: Option<&'a str>, out: &mut Vec<&'a str>) {
-    if let Some(piece) = piece {
-        let piece = piece.trim().trim_end_matches(':').trim_end();
-        if !piece.is_empty() {
-            out.push(piece);
-        }
-    }
-}
+#[path = "forms/workdays_roles.rs"]
+mod workdays_roles;
 
 /// The trimmed fields of a delimiter-separated row.
 fn fields(row: &str, delimiter: char) -> Vec<&str> {
@@ -340,9 +273,9 @@ fn month_has(name: &str, days: i64, years: &[i64]) -> bool {
         })
 }
 
-/// Reads every stated weekday of a date and every stated month length.
-/// False when one of them disagrees with the calendar.
-fn calendar_agrees(page: &mut read::Page, years: &[i64]) -> bool {
+/// As `calendar_agrees`, giving the sentences such facts were read from.
+fn calendar_places(page: &mut read::Page, years: &[i64]) -> Option<Vec<usize>> {
+    let mut places = Vec::new();
     let weekdays = page.all(re!(concat!(
         r"(?i)\b(\d{4}-\d{2}-\d{2}) (?:is|was|falls on|fell on|lands on|will be|being) an? ",
         weekday!(),
@@ -352,16 +285,48 @@ fn calendar_agrees(page: &mut read::Page, years: &[i64]) -> bool {
         let stated = hit.get(2).and_then(weekday_index);
         let actual = hit.get(1).and_then(Date::iso).map(Date::weekday);
         if stated.is_none() || stated != actual {
-            return false;
+            return None;
         }
+        places.push(hit.at);
+    }
+    // The same fact with the date written out: day, month and year.
+    let written = page.all(re!(concat!(
+        r"\b(?:(\d{1,2})(?:st|nd|rd|th)? (?:of )?",
+        month!(),
+        r"|",
+        month!(),
+        r" (\d{1,2})(?:st|nd|rd|th)?,?) (\d{4}) (?:is|was|falls on|fell on|lands on|will be|being) an? (?i:",
+        weekday!(),
+        r")\b"
+    )));
+    for hit in written {
+        let day = hit.get(1).or(hit.get(4))?.parse::<i64>().ok()?;
+        let name = hit.get(2).or(hit.get(3))?;
+        let month = i64::try_from(MONTHS.iter().position(|m| *m == name)? + 1).ok()?;
+        let date = Date::new(hit.get(5)?.parse().ok()?, month, day)?;
+        if hit.get(6).and_then(weekday_index) != Some(date.weekday()) {
+            return None;
+        }
+        places.push(hit.at);
+    }
+    let dated = page.all(re!(concat!(
+        r"\b",
+        month!(),
+        r" (\d{4}) (?:has|had|having|with|contains|lasts|is) (\d{2})(?: days)?(?: long)?\b"
+    )));
+    for hit in dated {
+        let year = hit.get(2)?.parse::<i64>().ok()?;
+        let days = hit.get(3)?.parse::<i64>().ok()?;
+        if !month_has(hit.get(1)?, days, &[year]) {
+            return None;
+        }
+        places.push(hit.at);
     }
     let lengths = page.all(re!(
         r"\b((?:(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:, and |, | and )?)+) (?:each )?(?:has|have|having|with|contains?|lasts?|is|are) (\d{2})(?: days)?(?: long)?(?: each)?\b"
     ));
     for hit in lengths {
-        let Some(days) = hit.get(2).and_then(|d| d.parse::<i64>().ok()) else {
-            return false;
-        };
+        let days = hit.get(2).and_then(|d| d.parse::<i64>().ok())?;
         for name in hit
             .get(1)
             .unwrap_or("")
@@ -369,11 +334,13 @@ fn calendar_agrees(page: &mut read::Page, years: &[i64]) -> bool {
         {
             let month = MONTHS.contains(&name);
             if !(name.is_empty() || name == "and" || month && month_has(name, days, years)) {
-                return false;
+                return None;
             }
         }
+        places.push(hit.at);
     }
-    true
+    places.dedup();
+    Some(places)
 }
 
 /// A header row and the rows under it, cut at the one delimiter that
@@ -396,6 +363,8 @@ fn table<'a>(rows: &[&'a str]) -> Option<(Vec<&'a str>, Vec<Vec<&'a str>>)> {
         !h.is_empty()
             && h.bytes()
                 .all(|b| b.is_ascii_alphabetic() || b" _-".contains(&b))
+            // Rounds and the like may be numbered: "round 1".
+            || re!(r"^[A-Za-z]{3,}[ _]?\d$").is_match(h)
     });
     (named && header.len() >= 2 && !body.is_empty()).then_some((header, body))
 }
@@ -413,7 +382,15 @@ pub(super) fn solve(task: &str) -> Option<String> {
     if task.len() > 4096 || !task.is_ascii() || !task.contains("\n\n") {
         return None;
     }
-    let doc = Doc::read(task)?;
+    let raw = Doc::read(task)?;
+    let prose = tidy::prose(&raw);
+    let doc = Doc {
+        prose: prose
+            .iter()
+            .map(|block| block.iter().map(String::as_str).collect())
+            .collect(),
+        rows: raw.rows.clone(),
+    };
     type Tool = (fn(&Doc) -> bool, fn(&Doc) -> Option<String>);
     let tools: [Tool; 10] = [
         (rename::fits, rename::solve),
@@ -439,3 +416,9 @@ mod fresh_tests;
 #[cfg(test)]
 #[path = "forms/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "forms/voice_sum_tests.rs"]
+mod voice_sum_tests;
+#[cfg(test)]
+#[path = "forms/voice_tests.rs"]
+mod voice_tests;

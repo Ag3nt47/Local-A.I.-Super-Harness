@@ -3,7 +3,7 @@
 //! The next line begins a CSV with headers or a JSON array of flat objects.
 //! Column names ignore ASCII case. String values compare exactly. Pipeline
 //! sorts are stable and groups and unique rows keep first-seen order.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},

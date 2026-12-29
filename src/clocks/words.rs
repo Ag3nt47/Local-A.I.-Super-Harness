@@ -15,6 +15,11 @@ pub(super) const STEADY: &[(&str, char)] = &[
 /// Words that deny, suppose, compare, scale or blur. Left over in a sentence,
 /// any of them could change what the sentence means.
 const RISKY: &[&str] = &[
+    "ignore",
+    "disregard",
+    "backwards",
+    "reverse",
+    "reversed",
     "not",
     "no",
     "never",
@@ -262,6 +267,9 @@ const RISKY: &[&str] = &[
     "includes",
     "counting",
     "inclusive",
+    "theory",
+    "theoretically",
+    "principle",
     "exclusive",
 ];
 

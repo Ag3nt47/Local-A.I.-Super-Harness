@@ -5,7 +5,7 @@
 /// patterns know. Every replacement keeps the meaning.
 pub(in super::super) fn tidy(text: &str) -> String {
     let mut text = text.trim().to_string();
-    let swaps: [(&regex::Regex, &str); 54] = [
+    let swaps: [(&crate::harness::pattern::Regex, &str); 54] = [
         (re!(r"\bdistinct\b"), "different"),
         (re!(r"\b(are|is|do|does|has|have|ca)n't\b"), "$1 not"),
         (re!(r",? (?:yet|while|whereas|though|although)\b,?"), " but"),

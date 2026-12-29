@@ -1,11 +1,39 @@
 //! First account shut out by a run of failed attempts inside a time window.
 
-use super::lockout_rules::{read_rules, Edge};
 use super::Doc;
+
+/// How the edge of the time window is treated.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Edge {
+    Counts,
+    Excluded,
+    /// The wording fits both, so both must give the same answer.
+    Unclear,
+}
+
+pub(super) struct Rules<'a> {
+    pub(super) run: usize,
+    pub(super) fail: &'a str,
+    /// Longest gap in seconds between the first and last of a run.
+    pub(super) window: Option<(i64, Edge)>,
+    /// Reply pieces in order: true for the account, false for the time.
+    pub(super) reply: Vec<bool>,
+    pub(super) joiner: &'a str,
+    /// Whether the reply shows seconds, when it shows a time.
+    pub(super) seconds: Option<bool>,
+}
+
+/// The fields of a log line, parted by blanks or by one of the usual
+/// separators.
+fn cells(row: &str) -> Vec<&str> {
+    row.split(|c: char| c.is_whitespace() || [',', '|', ';'].contains(&c))
+        .filter(|cell| !cell.is_empty())
+        .collect()
+}
 
 pub(super) fn fits(doc: &Doc) -> bool {
     doc.rows.first().is_some_and(|row| {
-        let cells: Vec<&str> = row.split_whitespace().collect();
+        let cells = cells(row);
         cells.len() == 3 && cells.iter().any(|c| clock(c).is_some())
     })
 }
@@ -32,7 +60,7 @@ fn clock(text: &str) -> Option<(i64, bool)> {
 pub(super) fn solve(doc: &Doc) -> Option<String> {
     let mut rows: Vec<Vec<&str>> = Vec::new();
     for row in &doc.rows {
-        let cells: Vec<&str> = row.split_whitespace().collect();
+        let cells = cells(row);
         if cells.len() != 3 {
             return None;
         }
@@ -69,11 +97,12 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         (None, Some(seen)) => (*b, *a, seen),
         _ => return None,
     };
-    let r = read_rules(doc, time_at, &results)?;
-    // The reply must give exactly what the question asks for.
-    if r.wants_time != (r.reply.len() == 2) {
-        return None;
-    }
+    let mut accounts: Vec<&str> = rows
+        .iter()
+        .filter_map(|r| r.get(account_at).copied())
+        .collect();
+    accounts.dedup();
+    let r = super::lockout_roles::read_rules(doc, &results, &accounts)?;
     let trace = |edge_counts: bool| -> Option<Option<(&str, &str)>> {
         let mut history: Vec<(&str, Vec<(i64, bool)>)> = Vec::new();
         let mut locked = None;

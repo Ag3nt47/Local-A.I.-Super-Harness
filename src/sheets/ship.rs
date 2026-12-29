@@ -1,593 +1,455 @@
-//! A shipping bill from zone rates, a weight allowance, a multiplier and a free rule.
+//! Postage for a table of parcels: a base price by zone that covers some
+//! weight, a price for each further kilo, more for express, and nothing
+//! at all for dear parcels on the cheap routes.
 
-use super::exact::{count, dec, money, UNIT};
-use super::filter::{bounds, compare, Cmp};
-use super::lex::{each, idle, money_form, money_reply, totals, Hit, Named, Sent};
-use super::text::{cell, flag, same_word, set, table, Doc, Table};
+use super::exact::{dec, money};
+use super::ship_rules::{columns, factor, open_to, priced, zones_in};
+use super::{
+    bound, flag, head_count, plain_money, prose_of, refs, totalled, Cmp, Kind, Page, Sent, UNIT,
+};
 
-#[derive(Clone)]
-struct Extra {
-    threshold: Option<i128>,
-    /// A started unit is charged as a whole one.
-    parts_count: bool,
-    /// Rates by zone, or one flat rate.
-    rates: Vec<(String, i128)>,
-    flat: Option<i128>,
-    rule: Option<u32>,
-}
+/// Rule words that are part of any telling of this problem.
+const BASE: &[&str] = &[
+    "each",
+    "every",
+    "per",
+    "then",
+    "also",
+    "too",
+    "both",
+    "whole",
+    "first",
+    "more",
+    "beyond",
+    "past",
+    "after",
+    "further",
+    "extra",
+    "additional",
+    "another",
+    "same",
+    "when",
+    "if",
+    "where",
+    "once",
+    "total",
+    "totals",
+    "sum",
+    "add",
+    "adds",
+    "added",
+    "adding",
+    "but",
+    "while",
+    "still",
+    "other",
+    "either",
+    "before",
+    "within",
+    "because",
+    "since",
+    "though",
+    "whenever",
+    "between",
+    "next",
+    "second",
+    "count",
+    "counts",
+    "counted",
+    "counting",
+    "separate",
+    "fixed",
+    "flat",
+    "base",
+    "starting",
+    "overweight",
+];
 
-#[derive(Clone)]
-enum Lit {
-    Flag(usize, bool),
-    Zone(Vec<String>, bool),
-}
-
-#[derive(Clone)]
-struct Free {
-    col: usize,
-    cmp: Cmp,
-    least: i128,
-    /// What else must hold, joined by "and" (all) or "or" (any).
-    lits: Vec<Lit>,
-    any: bool,
-    /// The conditions say when the order does not go free.
-    unless: bool,
-}
-
-/// Each zone's base price, and the list number of the rule when it has one.
-type Base = (Vec<(String, i128)>, Option<u32>);
-
-/// The flag column, the factor, and the two rules it says it multiplies.
-type Express = (usize, i128, Option<(u32, u32)>);
-
-#[derive(Clone, Default)]
-struct Rules {
-    base: Option<Base>,
-    covers: Option<i128>,
-    unit: Option<String>,
-    extra: Option<Extra>,
-    /// (flag column, multiplier, rule numbers it names)
-    express: Option<Express>,
-    free: Option<Free>,
-    summed: bool,
-    form: bool,
-    /// How many rules the wording says there are.
-    stated: Option<i128>,
-}
-
-struct Sheet<'a> {
-    table: Table<'a>,
-    zone: usize,
-    keys: Vec<&'a str>,
-}
-
-fn amount_of_weight() -> &'static regex::Regex {
-    re!(
-        r"(?-u)\b(\d+(?:\.\d+)?) ?(kg|kgs|kilograms?|kilos?|lbs?|pounds?|grams?|ounces?|oz|tonnes?|tons?|litres?|liters?)\b"
-    )
-}
-
-/// Words of the sentence that are zone names, written as in the data.
-fn zones_in(sent: &Sent, sheet: &Sheet, from: usize, to: usize) -> Vec<usize> {
-    (0..sent.len())
-        .filter(|&i| {
-            sent.free(i)
-                && (from..to).contains(&sent.at(i))
-                && sheet.keys.contains(&sent.raw_word(i))
-        })
-        .collect()
-}
-
-fn base(sent: &mut Sent, sheet: &Sheet, rules: &mut Rules) -> Option<()> {
-    let prices = sent.takes(re!(r"(?-u)\$(\d+(?:\.\d+)?)"));
-    // Each price sits next to its zone: "A $5.00, B $7.50" or "$5.00 for A,
-    // $7.50 for B". One way must hold for every price.
-    let before = |price: &Hit| {
-        let mut at = sent.word_from(price.from);
-        while at > 0 && matches!(sent.word(at - 1), "is" | "at" | "costs" | "pays") {
-            at -= 1;
-        }
-        let at = at.checked_sub(1)?;
-        sheet.keys.contains(&sent.raw_word(at)).then_some(at)
-    };
-    let ends = sent.text().len();
-    let after = |k: usize, price: &Hit| {
-        let to = prices.get(k + 1).map_or(ends, |p| p.from);
-        match zones_in(sent, sheet, price.to, to)[..] {
-            [at] => Some(at),
-            _ => None,
-        }
-    };
-    let places: Vec<usize> = match prices.iter().map(before).collect::<Option<Vec<usize>>>() {
-        Some(places) => places,
-        None => prices
-            .iter()
-            .enumerate()
-            .map(|(k, p)| after(k, p))
-            .collect::<Option<_>>()?,
-    };
-    let mut listed: Vec<(String, i128)> = Vec::new();
-    for (price, &at) in prices.iter().zip(&places) {
-        let key = sent.raw_word(at);
-        if listed.iter().any(|(k, _)| k == key) {
-            return None;
-        }
-        listed.push((key.to_string(), dec(sent.low(price, 1))?));
-        sent.mark_words(at, at + 1);
-    }
-    for named in sent.columns(&sheet.table) {
-        sent.mark_named(&named);
-    }
-    if listed.len() != sheet.keys.len() || !sent.clean(&[], &[]) {
-        return None;
-    }
-    set(&mut rules.base, (listed, sent.rule))
-}
-
-fn extra(sent: &mut Sent, sheet: &Sheet, rules: &mut Rules) -> Option<()> {
-    let prices = sent.takes(re!(r"(?-u)\$(\d+(?:\.\d+)?)"));
-    let ends = sent.text().len();
-    let mut rates: Vec<(String, i128)> = Vec::new();
-    let mut flat = None;
-    for (k, price) in prices.iter().enumerate() {
-        let to = prices.get(k + 1).map_or(ends, |p| p.from);
-        let rate = dec(sent.low(price, 1))?;
-        let named = zones_in(sent, sheet, price.to, to);
-        if named.is_empty() && prices.len() == 1 {
-            flat = Some(rate);
-        } else if named.is_empty() {
-            return None;
-        }
-        for i in named {
-            let key = sent.raw_word(i);
-            if rates.iter().any(|(k, _)| k == key) {
-                return None;
-            }
-            rates.push((key.to_string(), rate));
-            sent.mark_words(i, i + 1);
-        }
-    }
-    if flat.is_none() && rates.len() != sheet.keys.len() {
-        return None;
-    }
-    // The weight the extra charge starts from, said one way or two.
-    let mut starts: Vec<i128> = Vec::new();
-    for hit in sent.takes(re!(
-        r"(?-u)\b(?:above|over|beyond|past|after|more than|exceeding|first|up to)(?: the)?(?: first)? (\d+(?:\.\d+)?) ?(?:kg|kgs|kilograms?|kilos?|lbs?|pounds?|grams?|ounces?|oz|tonnes?|tons?|litres?|liters?)\b"
-    )) {
-        starts.push(dec(sent.low(&hit, 1))?);
-    }
-    let threshold = starts.first().copied();
-    if starts.iter().any(|s| Some(*s) != threshold) {
-        return None;
-    }
-    let parts_count = !sent
-        .takes(re!(
-            r"(?-u)\b(?:or )?(?:any )?(?:part|fraction|portion)(?: of (?:a|an|one|a single)(?: (?:kg|kgs|kilograms?|kilos?|lbs?|pounds?|grams?|ounces?|oz|tonnes?|tons?|litres?|liters?))?| thereof)?\b|\brounded up\b"
-        ))
-        .is_empty();
-    // The charge is for each unit: the unit word must follow "each" or "every".
-    let per = sent.take(re!(
-        r"(?-u)\b(?:each|every|per)(?: extra| additional| further| added| whole| full)? (kg|kgs|kilograms?|kilos?|lbs?|pounds?|grams?|ounces?|oz|tonnes?|tons?|litres?|liters?)\b"
-    ))?;
-    let unit = sent.low(&per, 1).to_string();
-    sent.takes(re!(
-        r"(?-u)\b(?:extra|additional|further|beyond that|above that|over that)\b"
-    ));
-    for named in sent.columns(&sheet.table) {
-        sent.mark_named(&named);
-    }
-    if !sent.clean(&[], &[]) {
-        return None;
-    }
-    rules.unit.get_or_insert(unit);
-    set(
-        &mut rules.extra,
-        Extra {
-            threshold,
-            parts_count,
-            rates,
-            flat,
-            rule: sent.rule,
-        },
-    )
-}
-
-fn free(sent: &mut Sent, sheet: &Sheet, cols: &[Named], rules: &mut Rules) -> Option<()> {
-    let table = &sheet.table;
-    let cue = sent.take(re!(
-        r"(?-u)\b(?:for )?free\b|\bno (?:shipping |delivery |postage )?(?:charge|cost|fee)\b|\bwaived\b|\bcosts? nothing\b"
-    ))?;
-    let limits = bounds(sent)?;
-    let [(_, cmp, least)] = limits[..] else {
-        return None;
-    };
-    if !matches!(cmp, Cmp::Ge | Cmp::Gt) {
-        return None;
-    }
-    // The worth of the goods: a figure column that is not the weight.
-    let figures: Vec<usize> = (1..table.head.len())
-        .filter(|&c| table.is_number(c) && !table.is_flag(c) && Some(c) != weight_col(table, None))
-        .collect();
-    let named: Vec<usize> = cols
+pub(super) fn solve(page: &Page) -> Option<String> {
+    let [grid] = &page.grids[..] else { return None };
+    let cols = columns(grid)?;
+    let prose = prose_of(page)?;
+    if prose
+        .sents
         .iter()
-        .map(|n| n.col)
-        .filter(|c| figures.contains(c))
-        .collect();
-    let col = match (&named[..], &figures[..]) {
-        ([one], _) => *one,
-        ([], [one]) => {
-            // Named loosely: every word of the header appears somewhere.
-            let head = table.head.get(*one)?;
-            for part in head.split(' ') {
-                let at =
-                    (0..sent.len()).find(|&i| sent.free(i) && same_word(part, sent.word(i)))?;
-                sent.mark_words(at, at + 1);
-            }
-            *one
-        }
-        _ => return None,
-    };
-    // Conditions follow "only if" (all must hold) or "unless" (none may).
-    let after = |hit: &super::lex::Hit| hit.from > cue.from;
-    let unless = sent
-        .spots(re!(
-            r"(?-u)\b(?:unless|except (?:when|if|where|for)|but not (?:if|when|where|for)|excluding)\b"
-        ))
-        .into_iter()
-        .find(after);
-    let mut onlys = sent
-        .spots(re!(
-            r"(?-u)\b(?:but )?(?:only if|only when|provided(?: that)?|as long as|so long as|if|when)\b"
-        ))
-        .into_iter()
-        .filter(after);
-    let only = onlys.next();
-    // "free when A, provided B": a second such word adds to the first, as long
-    // as it opens a fresh clause.
-    for more in onlys {
-        let fresh = sent
-            .text()
-            .get(..more.from)
-            .is_some_and(|t| t.trim_end().ends_with([',', ';']) || t.ends_with(" and "));
-        if !fresh || unless.is_some() {
-            return None;
-        }
-        sent.mark(more.from, more.to);
-    }
-    let (tail, unless) = match (&unless, &only) {
-        (Some(hit), None) => (Some(hit), true),
-        (None, Some(hit)) => (Some(hit), false),
-        (None, None) => (None, false),
-        _ => return None,
-    };
-    let mut lits: Vec<(usize, usize, Lit)> = Vec::new();
-    // A flag or a zone anywhere else in the sentence would be a condition unread.
-    let tail_from = tail.map_or(sent.text().len(), |t| t.to);
-    if cols
-        .iter()
-        .any(|n| table.is_flag(n.col) && sent.at(n.first) < tail_from)
-        || !zones_in(sent, sheet, 0, tail_from).is_empty()
+        .map(|s| s.open(Kind::Money).len())
+        .sum::<usize>()
+        < 3
     {
         return None;
     }
-    if let Some(tail) = tail {
-        sent.mark(tail.from, tail.to);
-        let ends = sent.text().len();
-        // A denial counts for the condition it stands just before, and is then used up.
-        let denied = |first: usize, sent: &mut Sent| {
-            let at = (first.saturating_sub(3)..first).find(|&i| {
-                sent.at(i) >= tail.to
-                    && sent.free(i)
-                    && matches!(sent.word(i), "not" | "non" | "isn't" | "outside")
-            });
-            if let Some(i) = at {
-                sent.mark_words(i, i + 1);
+    head_count(&prose, &[grid.rows.len()]);
+    if !plain_money(&prose) {
+        return None;
+    }
+    if !totalled(&prose) {
+        return None;
+    }
+    let zones = grid.distinct(cols.zone);
+    let flag_head = grid.head.get(cols.express)?;
+    let flagged = |s: &Sent| -> Vec<(usize, usize)> {
+        let mut out = s.phrase(flag_head);
+        // "next day" is also written "next-day": the words are the same.
+        if out.is_empty() {
+            if let Some(word) = flag_head
+                .split(' ')
+                .next()
+                .filter(|w| w.len() >= 4 && !flag_head.contains(' '))
+            {
+                out = s.phrase(word);
             }
-            at.is_some()
-        };
-        for n in cols.iter().filter(|n| table.is_flag(n.col)) {
-            lits.push((n.first, n.end, Lit::Flag(n.col, !denied(n.first, sent))));
         }
-        let zones = zones_in(sent, sheet, tail.to, ends);
-        if let (Some(first), Some(last)) = (zones.first(), zones.last()) {
-            // Zone names side by side make one condition: "in zone A or B".
-            let joined = (*first..=*last).all(|i| {
-                zones.contains(&i)
-                    || matches!(sent.word(i), "or" | "and" | "the" | "zone" | "zones")
-            });
-            if !joined {
+        out
+    };
+    // "rules 1 and 2", "(A + B)": pointers to other lines, not figures.
+    let pointer = re!(
+        r"(?-u)\b(?:rules?|steps?|items?|lines?|points?|parts?|paragraphs?|clauses?) (?:\d|[a-d])\)?(?:(?:,| and| \+| plus| &) (?:\d|[a-d])\)?)*\b|\((?:\d|[a-d]) ?(?:\+|and|plus) ?(?:\d|[a-d])\)|\b\d\) (?:and|\+|plus) \d\)"
+    );
+    for s in &prose.sents {
+        s.takes(pointer);
+    }
+    let mut pointed: Vec<String> = Vec::new();
+    let mut labels: Vec<&str> = Vec::new();
+    // The free rule: a value at or above which nothing is charged.
+    let mut free: Option<(super::Cmp, i128, Vec<bool>)> = None;
+    for (i, s) in prose.sents.iter().enumerate() {
+        let nothing = re!(
+            r"(?-u)\b(?:free|waived?|waives|no charge|no \w+ (?:shall be|is|will be|are|is to be) (?:payable|charged|due|made|paid)|not charged|nothing|no postage|no shipping|at no cost|zero|without charge)\b"
+        );
+        // "the postage is $0" says the same with a figure.
+        let zero: Vec<_> = s
+            .open(Kind::Money)
+            .into_iter()
+            .filter(|n| n.value == 0)
+            .collect();
+        if !s.has(nothing) && zero.is_empty() {
+            continue;
+        }
+        for n in s.open(Kind::Money) {
+            if n.value == 0 {
+                continue;
+            }
+            let Some(cmp) = bound(s, n.from, n.to) else {
+                continue;
+            };
+            if !cmp.high() || free.is_some() {
                 return None;
             }
-            let keys = zones
-                .iter()
-                .map(|&i| sent.raw_word(i).to_string())
-                .collect();
-            lits.push((*first, *last + 1, Lit::Zone(keys, !denied(*first, sent))));
-            sent.mark_words(*first, *last + 1);
-        }
-        if lits.is_empty() {
-            return None;
-        }
-    }
-    lits.sort_by_key(|l| l.0);
-    let mut joins = Vec::new();
-    for pair in lits.windows(2) {
-        let [a, b] = pair else { return None };
-        let between: Vec<usize> = (a.1..b.0)
-            .filter(|&i| matches!(sent.word(i), "and" | "or" | "nor" | "but"))
-            .collect();
-        let [joint] = between[..] else { return None };
-        joins.push(sent.word(joint) == "or");
-        if !matches!(sent.word(joint), "and" | "or") {
-            return None;
-        }
-    }
-    let any = joins.first().copied().unwrap_or(false);
-    if joins.iter().any(|j| *j != any) {
-        return None;
-    }
-    for named in cols {
-        sent.mark_named(named);
-    }
-    if !sent.clean(&["when", "if", "whenever"], &[]) {
-        return None;
-    }
-    set(
-        &mut rules.free,
-        Free {
-            col,
-            cmp,
-            least,
-            lits: lits.into_iter().map(|l| l.2).collect(),
-            any,
-            unless,
-        },
-    )
-}
-
-fn read(sent: &mut Sent, sheet: &Sheet, rules: &mut Rules) -> Option<()> {
-    let table = &sheet.table;
-    let cols: Vec<Named> = sent.columns(table);
-    let flags: Vec<&Named> = cols.iter().filter(|n| table.is_flag(n.col)).collect();
-    if sent.ask {
-        if !totals(sent) || !flags.is_empty() {
-            return None;
-        }
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        rules.summed = true;
-        return sent.clean(&["much"], &[]).then_some(());
-    }
-    if money_form(sent) && sent.rule.is_none() {
-        money_reply(sent)?;
-        rules.summed |= totals(sent);
-        return (!std::mem::replace(&mut rules.form, true)).then_some(());
-    }
-    if sent.has(re!(r"(?-u)\bfree\b|\bwaived\b|\bno (?:shipping |delivery |postage )?(?:charge|cost|fee)\b|\bnothing\b")) {
-        return free(sent, sheet, &cols, rules);
-    }
-    let prices = sent.spots(re!(r"(?-u)\$(\d+(?:\.\d+)?)"));
-    if !prices.is_empty() {
-        let per_unit = re!(
-            r"(?-u)\b(?:each|every|per)(?: extra| additional| further| added| whole| full)? (?:kg|kgs|kilograms?|kilos?|lbs?|pounds?|grams?|ounces?|oz|tonnes?|tons?|litres?|liters?)\b"
-        );
-        if sent.has(amount_of_weight()) || sent.has(per_unit) {
-            return extra(sent, sheet, rules);
-        }
-        return base(sent, sheet, rules);
-    }
-    if let [marked] = flags[..] {
-        // A dearer service: so many times the ordinary charge.
-        let factor = match sent.take(re!(
-            r"(?-u)\b(\d+(?:\.\d+)?) times\b|\b(\d+(?:\.\d+)?)x\b|\bmultiplied by (\d+(?:\.\d+)?)\b"
-        )) {
-            Some(hit) => (1..=3).find_map(|g| dec(sent.low(&hit, g)))?,
-            None => {
-                let word = sent.take(re!(r"(?-u)\b(double|twice|triple)\b"))?;
-                if sent.low(&word, 1) == "triple" {
-                    3 * UNIT
-                } else {
-                    2 * UNIT
+            // "Express boxes and Remote boxes do not qualify" may stand alone.
+            let shut = prose.sents.iter().enumerate().find(|(at, t)| {
+                // "This does not apply to ..." is about the sentence before it.
+                let next = *at == i + 1 && t.has(re!(r"(?-u)^(?:but |though )?(?:this|that|it) (?:does not|doesn't|never) appl(?:y|ies) to\b"));
+                !flagged(t).is_empty()
+                    && t.nums.is_empty()
+                    && (t.has(re!(r"(?-u)\b(?:not|never|\w+n't) (?:qualif\w+|eligible|included|covered|free|get it)\b|\balways pay\b|\bexcluded\b"))
+                        | next)
+            }).map(|(_, t)| t);
+            let open = match shut.filter(|_| flagged(s).is_empty()) {
+                Some(t) => {
+                    let named: Vec<usize> = zones_in(t, &zones).iter().map(|z| z.2).collect();
+                    let own: Vec<usize> = zones_in(s, &zones).iter().map(|z| z.2).collect();
+                    let turned = re!(r"(?-u)\b(?:only|but|unless|except|while|whereas)\b");
+                    if t.has(turned) || s.has(turned) || named.is_empty() == own.is_empty() {
+                        return None;
+                    }
+                    for (from, to) in flagged(t)
+                        .into_iter()
+                        .chain(zones_in(t, &zones).iter().map(|z| (z.0, z.1)))
+                    {
+                        t.mark(from, to);
+                        t.turned_before(from);
+                    }
+                    t.takes(re!(r"(?-u)\b(?:excluded|free)\b"));
+                    if super::deny::turning().find_iter(&t.low).count() > 1 {
+                        return None;
+                    }
+                    t.touch(&[
+                        "not", "never", "don't", "doesn't", "aren't", "isn't", "always",
+                    ]);
+                    (0..zones.len())
+                        .map(|z| {
+                            if own.is_empty() {
+                                !named.contains(&z)
+                            } else {
+                                own.contains(&z)
+                            }
+                        })
+                        .collect()
+                }
+                None => open_to(s, &zones, &flagged(s))?,
+            };
+            // "Rush orders in Rural" is neither all rush orders nor all of Rural.
+            for t in std::iter::once(s).chain(shut) {
+                let mut named: Vec<(usize, usize, bool)> =
+                    flagged(t).into_iter().map(|(a, b)| (a, b, true)).collect();
+                named.extend(zones_in(t, &zones).iter().map(|z| (z.0, z.1, false)));
+                named.sort_unstable();
+                let joined = named.windows(2).all(|pair| match pair {
+                    [a, b] if a.2 != b.2 => re!(
+                        r"(?-u)\b(?:and|or|nor|if|unless|only|but|except|when|to|is|are)\b|[,;/&]"
+                    )
+                    .is_match(t.text(a.1, b.0.max(a.1))),
+                    _ => true,
+                });
+                if !joined {
+                    return None;
                 }
             }
-        };
-        let named = match sent.take(re!(
-            r"(?-u)\brules? (\d+) (?:and|plus|&|\+) (?:rule )?(\d+)\b"
+            s.use_num(&n);
+            for z in zones_in(s, &zones) {
+                s.mark(z.0, z.1);
+            }
+            // Whatever "unless" brings in must be something this reader knows.
+            let last = re!(r"(?-u)\b(?:unless|except|excluding|apart from|other than|barring)\b")
+                .find_iter(&s.low)
+                .last();
+            let known = |at: usize| {
+                flagged(s).iter().any(|f| f.0 > at) || zones_in(s, &zones).iter().any(|z| z.0 > at)
+            };
+            if last.is_some_and(|m| !known(m.start())) {
+                return None;
+            }
+            s.takes(nothing);
+            for z in &zero {
+                s.use_num(z);
+            }
+            s.takes(re!(
+                r"(?-u)\b(?:only|unless|except|excluding|apart from|other than|barring|but not|(?:with )?(?:two|one) exceptions?|as long as|excludes?|instead)\b"
+            ));
+            s.touch(&[
+                "not", "never", "no", "nor", "neither", "isn't", "aren't", "doesn't", "don't",
+                "outside", "provided",
+            ]);
+            free = Some((cmp, n.value, open));
+        }
+    }
+    let (free_cmp, free_from, open) = free?;
+    // The weight the base price covers: one figure, wherever kilos are counted.
+    let mut covered: Option<i128> = None;
+    let mut up = false;
+    for s in &prose.sents {
+        for n in s.open(Kind::Plain) {
+            let unit = s.text(n.from, n.to).ends_with("kg")
+                || re!(r"(?-u)^ ?(?:kg|kgs|kilos?|kilograms?)\b").is_match(s.after(n.to, 11))
+                // "kilos over 3"
+                || re!(r"(?-u)\b(?:kg|kilos?|kilograms?|weight) (?:over|above|beyond|past) $").is_match(s.before(n.from, 20));
+            if !unit {
+                continue;
+            }
+            if covered.is_some_and(|c| c != n.value) {
+                return None;
+            }
+            covered = Some(n.value);
+            // "Each kilo not above 5 kg", "not up to 5 kg".
+            let front = s.before(n.from, 28);
+            if re!(r"(?-u)\b(?:not|never|\w+n't)\b").is_match(front) {
+                let plain = re!(r"(?-u)\bnot (?:over|more than|above|exceeding|heavier than) $")
+                    .is_match(front);
+                let extra = s.has(re!(
+                    r"(?-u)\b(?:each|every|per|extra|further|additional|by the)\b"
+                ));
+                if !plain
+                    || extra
+                    || !s.has(re!(r"(?-u)\b(?:cover\w*|includ\w*|pays for|carr\w+)\b"))
+                {
+                    return None;
+                }
+            }
+            // "Up to 5 kg" is what the base covers, "over 5 kg" what it does not.
+            match bound(s, n.from, n.to) {
+                Some(Cmp::Lt | Cmp::Ge) => return None,
+                Some(Cmp::Le) if !s.has(re!(r"(?-u)\b(?:cover\w*|includ\w*|base|basic|flat|standard|start\w*|for|carr\w+)\b|\$")) => {
+                    return None;
+                }
+                _ => {}
+            }
+            s.use_num(&n);
+            up |= s.takes(re!(r"(?-u)\bround(?:s|ed|ing)? (?:[a-z]+ ){0,3}up\b")) > 0;
+            s.takes(re!(
+                r"(?-u)\b(?:as|so) long as (?:it|they) (?:weighs?|is|are)\b"
+            ));
+            s.takes(re!(
+                r"(?-u)\b(?:up to|in excess of|more than|at most|or less|or under)\b"
+            ));
+            s.touch(&[]);
+        }
+    }
+    let covered = covered?;
+    // Express: the whole charge times a factor.
+    let mut times: Option<i128> = None;
+    for s in &prose.sents {
+        s.takes(re!(r"(?-u)\b(?:the )?weights? (?:is|are) (?:all )?(?:given )?in (?:kg|kgs|kilos?|kilograms?)\b"));
+        if flagged(s).is_empty() {
+            continue;
+        }
+        // Told in one breath with the prices, it must come after them and
+        // name the whole charge.
+        if let Some(price) = s.nums.iter().rfind(|n| n.kind == Kind::Money) {
+            let tail = s.text(price.to, s.low.len());
+            let named = flagged(s).iter().any(|f| f.0 > price.to);
+            let all = re!(
+                r"(?-u)\b(?:whole|total|entire|full) (?:charge|cost|price|postage|amount|sum|lot)\b"
+            );
+            if !named
+                || !all.is_match(tail)
+                || s.open(Kind::Plain).iter().any(|n| n.from < price.to)
+            {
+                continue;
+            }
+        }
+        let Some(f) = factor(s) else { continue };
+        let sum = re!(
+            r"(?-u)\b(?:sum|combined|plus|together|both|whole|total|overall|entire|base-plus-\w+|everything|the lot)\b|\+"
+        );
+        // The factor is on the whole charge: said so, or said of no part of it.
+        let whole = s.has(sum)
+            || !s.has(re!(
+                r"(?-u)\b(?:base|basic|starting|start|flat|standing|weight|extra|additional|overweight|excess|kg|kilo\w*)\b"
+            ));
+        s.takes(sum);
+        s.takes(re!(r"(?-u)\bmultipl\w+"));
+        if times.is_some() || !whole {
+            return None;
+        }
+        times = Some(f);
+        // "The sum of rules 1 and 2": those must be the two price rules.
+        if let Some(m) = pointer.find(&s.low) {
+            pointed.extend(
+                re!(r"(?-u)\b(?:\d|[a-d])\b")
+                    .find_iter(m.as_str())
+                    .map(|m| m.as_str().to_string()),
+            );
+        }
+        for (from, to) in flagged(s) {
+            s.mark(from, to);
+        }
+        s.touch(&["times"]);
+    }
+    let times = times?;
+    // The price lists, in the order told: the base, then the further kilos.
+    let mut lists: Vec<Vec<Option<i128>>> = Vec::new();
+    let mut current: Vec<Option<i128>> = vec![None; zones.len()];
+    for s in &prose.sents {
+        if s.open(Kind::Money).is_empty() {
+            continue;
+        }
+        if !["", "-"].contains(&s.label.as_str()) && !labels.contains(&s.label.as_str()) {
+            labels.push(&s.label);
+        }
+        for p in priced(s, &zones)? {
+            let all: Vec<usize> = (0..zones.len()).collect();
+            let targets = if p.zones.is_empty() { &all } else { &p.zones };
+            if targets
+                .iter()
+                .any(|z| current.get(*z).is_some_and(|c| c.is_some()))
+            {
+                if current.contains(&None) {
+                    return None;
+                }
+                lists.push(std::mem::replace(&mut current, vec![None; zones.len()]));
+            }
+            for z in targets {
+                *current.get_mut(*z)? = Some(p.amount);
+            }
+        }
+        up |= s.takes(re!(
+            r"(?-u)\b(?:part|parts|fraction|fractions|started|begun|bit|portion|partial|rounds? up|rounded up|rounding up|round(?:ed)? (?:\w+ ){1,3}up|into the next|slightly)\b"
+        )) > 0;
+        // "If there is part of a kilogram left over, round it up."
+        if s.takes(re!(r"(?-u)\b(?:if|where|when) (?:there is|there's|you have) (?:a )?(?:part|bit|fraction) of a (?:kg|kilo\w*)(?: left(?: over)?)?,? (?:round|count|charge) (?:it|that) (?:up|as a (?:whole|full) (?:one|kg|kilo\w*))\b")) > 0 {
+            s.touch(&[]);
+        }
+        if s.has(re!(
+            r"(?-u)\b(?:round\w* down|complete|completed|full kilo\w* only|pro[- ]?rata)\b"
         )) {
-            Some(hit) => Some((
-                sent.low(&hit, 1).parse().ok()?,
-                sent.low(&hit, 2).parse().ok()?,
-            )),
-            None => {
-                // Without rule numbers it must be plain that the whole charge is meant.
-                sent.take(re!(
-                    r"(?-u)\b(?:normal|standard|usual|ordinary|regular|full|whole|combined|total|basic and extra|base and extra)\b"
-                ))?;
-                None
-            }
-        };
-        sent.mark_named(marked);
-        for named in cols.iter().filter(|n| n.col == 0) {
-            sent.mark_named(named);
-        }
-        if cols.iter().any(|n| n.col != 0 && n.col != marked.col)
-            || !sent.clean(&["combined", "together", "both", "whole", "total"], &[])
-        {
             return None;
         }
-        return set(&mut rules.express, (marked.col, factor, named));
+        s.touch(&["times"]);
     }
-    if let Some(hit) = sent.take(amount_of_weight()) {
-        // What the base charge already pays for.
-        sent.take(re!(
-            r"(?-u)\b(?:covers?|includes?|included|pays for|is for|allows?)\b"
-        ))?;
-        sent.takes(re!(r"(?-u)\b(?:the first|first|up to)\b"));
-        rules.unit.get_or_insert(sent.low(&hit, 2).to_string());
-        if !sent.clean(&[], &[]) {
-            return None;
-        }
-        return set(&mut rules.covers, dec(sent.low(&hit, 1))?);
+    if current.contains(&None) {
+        return None;
     }
-    if totals(sent) && flags.is_empty() {
-        for named in &cols {
-            sent.mark_named(named);
-        }
-        // "The four rules": the count is checked once every sentence is read.
-        if let Some(hit) = sent.spot(re!(r"(?-u)\b(\w+) rules\b")) {
-            if let Some(stated) = count(sent.low(&hit, 1)) {
-                sent.mark(hit.from, hit.to);
-                set(&mut rules.stated, stated)?;
-            }
-        }
-        rules.summed = true;
-        return sent.clean(&[], &[]).then_some(());
+    lists.push(current);
+    let fits =
+        labels.len() == pointed.len() && labels.iter().all(|l| pointed.iter().any(|p| p == l));
+    if !labels.is_empty() && !pointed.is_empty() && !fits {
+        return None;
     }
-    None
-}
-
-/// The weight column is the one figure column named for weight or for the unit.
-fn weight_col(table: &Table, unit: Option<&str>) -> Option<usize> {
-    let weighty = |w: &str| {
-        matches!(
-            w,
-            "weight" | "mass" | "kg" | "kgs" | "kilograms" | "kilos" | "lb" | "lbs"
-        ) || unit.is_some_and(|u| same_word(w, u))
+    let [base, extra] = &lists[..] else {
+        return None;
     };
-    let mut hits = (1..table.head.len()).filter(|&c| {
-        table.is_number(c)
-            && !table.is_flag(c)
-            && table.head.get(c).is_some_and(|h| h.split(' ').any(weighty))
+    for s in &prose.sents {
+        up |= s.takes(re!(
+            r"(?-u)\b(?:part|fraction|started|begun|partial) (?:of (?:a|one) )?(?:kg|kilo\w*)\b|\b(?:kg|kilo\w*) (?:rounds?|rounded|is rounded|are rounded) up\b|\bround(?:s|ed|ing)? (?:[a-z]+ ){0,4}up(?: to (?:a|one|the next) (?:full|whole) (?:one|kg|kilo\w*))?\b|\b(?:any |a |every )?(?:part|fraction|bit)(?: of (?:a|one) (?:kg|kilo\w*))? (?:counts?|is counted|is charged|charged|treated) as (?:a |one )?(?:full|whole)(?: (?:one|kg|kilo\w*))?\b"
+        )) > 0;
+    }
+    // "The mass column is in kilograms": the unit the rules are told in.
+    let other = prose.sents.iter().any(|s| {
+        s.has(re!(
+            r"(?-u)\b(?:lbs?|pounds?|ounces?|oz|grams?|g|tonnes?|tons?|stone)\b"
+        ))
     });
-    let first = hits.next()?;
-    hits.next().is_none().then_some(first)
-}
-
-pub(super) fn solve(task: &str, doc: &Doc) -> Option<String> {
-    let [block] = &doc.data[..] else { return None };
-    if !task.contains('$') || !task.contains("ecimal") {
-        return None;
-    }
-    let table = table(block)?;
-    // The zone column: words, each of which the wording names.
-    let prose: Vec<&str> = doc
-        .prose
-        .iter()
-        .flat_map(|s| s.text.split(|c: char| !c.is_ascii_alphanumeric()))
-        .collect();
-    let mut zones = Vec::new();
-    for col in 1..table.head.len() {
-        let mut keys: Vec<&str> = Vec::new();
-        for v in table.cells(col) {
-            if !keys.contains(&v) {
-                keys.push(v);
+    if !other {
+        for s in &prose.sents {
+            let unit = re!(
+                r"(?-u)\b(?:is|are|given|shown|stated|measured|recorded) in (?:kg|kilos|kilograms)$"
+            );
+            if s.nums.is_empty() && s.takes(unit) > 0 {
+                s.touch(&[]);
             }
         }
-        let plain = |k: &&str| {
-            !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric()) && prose.contains(k)
-        };
-        if !table.is_number(col) && !table.is_flag(col) && keys.iter().all(plain) {
-            zones.push((col, keys));
-        }
     }
-    let [(zone, keys)] = &zones[..] else {
-        return None;
-    };
-    let sheet = Sheet {
-        table,
-        zone: *zone,
-        keys: keys.clone(),
-    };
-    let table = &sheet.table;
-    let mut rules = Rules::default();
-    each(
-        &doc.prose,
-        &mut rules,
-        |sent, rules| read(sent, &sheet, rules),
-        |sent, first| idle(sent, keys, &[table], first, &[]),
-    )?;
-    let numbered = doc.prose.iter().filter_map(|s| s.rule).max().unwrap_or(0);
-    if rules
-        .stated
-        .is_some_and(|n| u32::try_from(n) != Ok(numbered))
-    {
+    let values: Vec<&str> = grid.cells(0).collect();
+    if prose.against(re!(
+        r"(?-u)\b(?:may|might|can|could|sometimes) (?:get|have|pay|be (?:charged|free|added))\b|\bnext (?:time|year|month|week|order|bill)\b|\b(?:order|parcel|weight|box|package|item|load|crate) of (?:over|above|more than) \d+ (?:kg|kilo\w*) (?:is|costs?|goes)\b|\b(?:carry|send|take) an? [a-z]+ of (?:over|above|more than)\b|\$[0-9.]+ ?(?:an?|per|each|every|for each|for every|for an?|/) ?(?:\w+ )?(?:week|weeks|fortnight|hour|hours|minute|pair|dozen|hundred|thousand|couple|two|three|four|five|ten|\d+|g|lb|parcel)\b|\b(?:hourly|fortnightly|quarterly|yearly|annual)\b|\b(?:cover\w*|includ\w*|pays for|weight of) (?:an? weight of )?(?:over|above|more than|at least|exactly)\b|\bplus (?:one|an?|two) (?:dollar|bit|little|extra)\b|\b(?:below|under|beneath|before) (?:that|those|this)\b|\bfor no [a-z]+\b"
+    )) {
         return None;
     }
-    let (base, base_rule) = rules.base?;
-    let extra = rules.extra?;
-    // The extra charge starts where the base charge stops covering.
-    let allowance = match (rules.covers, extra.threshold) {
-        (Some(a), Some(b)) if a == b => a,
-        (Some(a), None) | (None, Some(a)) => a,
-        _ => return None,
-    };
-    if !rules.summed || !rules.form {
+    if !prose.denials(re!(
+        r"(?-u)\b(?:at|makes?|for|there is|there's|is) (?:no|nothing)(?: (?:extra )?(?:charge|cost|fee|carriage|postage))?\b|\bno (?:charge|carriage|cost|fee|postage|shipping)\b|\b(?:doesn't|does not|don't|do not|doesnt|dont) (?:apply to|qualify)\b|\b(?:costs?|pays?) nothing\b|\b(?:and|times) a half\b|\bone and a half\b|\bdouble (?:the|that|this|what|its|their)\b|\btwice (?:the|that|this|what|its|their|as much)\b|\b(?:costs?|pays?|at|is|are|charged|goes? out at|be) (?:charged )?(?:double|twice|doubled|half as much again)\b"
+    )) {
         return None;
     }
-    let weight = weight_col(table, rules.unit.as_deref())?;
-    if let Some((_, factor, named)) = &rules.express {
-        let agrees = named.is_none_or(|(a, b)| {
-            base_rule != extra.rule
-                && ((Some(a), Some(b)) == (base_rule, extra.rule)
-                    || (Some(b), Some(a)) == (base_rule, extra.rule))
-        });
-        if !agrees || *factor < UNIT {
+    if !prose.settled(BASE, &refs(std::slice::from_ref(grid)), &values) {
+        return None;
+    }
+    // Free parcels go by the cheap routes: any other reading is a misreading.
+    let price = |list: &Vec<Option<i128>>, z: usize| list.get(z).copied().flatten();
+    for z in 0..zones.len() {
+        if price(base, z)? <= price(extra, z)? {
             return None;
         }
-    }
-    if rules.free.as_ref().is_some_and(|f| f.col == weight) {
-        return None;
+        for y in 0..zones.len() {
+            if open.get(z) == Some(&true)
+                && open.get(y) == Some(&false)
+                && price(base, z)? >= price(base, y)?
+            {
+                return None;
+            }
+        }
     }
     let mut total = 0i128;
-    for row in &table.rows {
-        let key = cell(row, sheet.zone);
-        let (_, base_rate) = base.iter().find(|(k, _)| k == key)?;
-        let over = dec(cell(row, weight))? - allowance;
-        let steps = if over <= 0 {
-            0
-        } else if extra.parts_count {
-            (over + UNIT - 1) / UNIT
-        } else if over % UNIT == 0 {
-            over / UNIT
-        } else {
-            // A part unit with no rule for it could be charged either way.
-            return None;
-        };
-        let rate = match extra.flat {
-            Some(rate) => rate,
-            None => extra.rates.iter().find(|(k, _)| k == key)?.1,
-        };
-        let plain = base_rate.checked_add(steps.checked_mul(rate)?)?;
-        let fast = match rules.express {
-            Some((col, factor, _)) if flag(cell(row, col))? => factor,
-            _ => UNIT,
-        };
-        let mut charge = plain.checked_mul(fast)?;
-        if let Some(free) = &rules.free {
-            let mut holds = Vec::new();
-            for lit in &free.lits {
-                holds.push(match lit {
-                    Lit::Flag(col, want) => flag(cell(row, *col))? == *want,
-                    Lit::Zone(keys, want) => keys.iter().any(|k| k == key) == *want,
-                });
-            }
-            let met = if holds.is_empty() {
-                !free.unless
-            } else if free.any {
-                holds.iter().any(|h| *h)
-            } else {
-                holds.iter().all(|h| *h)
-            };
-            if compare(dec(cell(row, free.col))?, free.cmp, free.least) && met != free.unless {
-                charge = 0;
-            }
+    for row in &grid.rows {
+        let z = zones
+            .iter()
+            .position(|zone| Some(zone) == row.get(cols.zone))?;
+        let express = flag(row.get(cols.express)?)?;
+        let (weight, value) = (dec(row.get(cols.weight)?)?, dec(row.get(cols.value)?)?);
+        if !express && open.get(z) == Some(&true) && free_cmp.holds(value, free_from) {
+            continue;
         }
-        if charge % (UNIT * UNIT / 100) != 0 {
+        let over = (weight - covered).max(0);
+        if over % UNIT != 0 && !up {
+            return None;
+        }
+        let kilos = (over + UNIT - 1) / UNIT;
+        let charge = price(base, z)?.checked_add(price(extra, z)?.checked_mul(kilos)?)?;
+        let charge = charge.checked_mul(if express { times } else { UNIT })?;
+        // No rounding is stated, so each charge must be whole cents.
+        if charge.checked_mul(100)? % (UNIT * UNIT) != 0 {
             return None;
         }
         total = total.checked_add(charge)?;
     }
-    money(total, UNIT * UNIT / 100)
+    money(total.checked_mul(100)?, UNIT * UNIT)
 }

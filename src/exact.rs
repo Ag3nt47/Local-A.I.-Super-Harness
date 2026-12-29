@@ -412,7 +412,7 @@ pub(super) fn ordinal(date: &str) -> Option<i32> {
 // Require a fraction contract and exact units. A non-terminating answer
 // keeps the same representation as a terminating one in this mode.
 fn fractions(task: &str) -> Option<String> {
-    use regex::Regex;
+    use crate::harness::pattern::Regex;
     use std::sync::LazyLock;
     static FORMAT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(

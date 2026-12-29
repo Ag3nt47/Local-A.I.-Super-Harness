@@ -2,6 +2,7 @@
 //! under conditions on which kinds stand together, apart or at the ends.
 //! Every pattern of kinds is listed and checked; each pattern stands for as
 //! many arrangements as there are orders within the kinds.
+use super::plain::aside;
 use super::rowrules::every;
 use super::text::{cap, cut, idle, loaded, named, opens, small, words, Reply};
 use super::Question;
@@ -329,23 +330,31 @@ pub(super) fn solve(question: &Question) -> Option<String> {
             if !idle(part, &["must", "should", "needs", "need"]) || named_kind(part) {
                 return None;
             }
-        } else if !(at < first && idle(part, &[]) && !named_kind(part)) {
+        } else if !(at < first && aside(part) && !named_kind(part)) {
             every(part, &shelf, &mut all)?;
         }
     }
     if all.is_empty() {
         return None;
     }
+    let sizes: Vec<usize> = shelf.kinds.iter().map(|(_, size)| *size).collect();
+    arrangements(&sizes, &all)
+}
+
+/// How many rows of different things, grouped into kinds of these sizes,
+/// meet every rule.
+pub(super) fn arrangements(sizes: &[usize], rules: &[Rule]) -> Option<String> {
+    let total: usize = sizes.iter().sum();
     // The number of patterns is a multinomial; refuse before listing too many.
     let mut within = 1u128;
-    for (_, size) in &shelf.kinds {
+    for size in sizes {
         within = within.checked_mul(factorial(*size)?)?;
     }
     if total > 14 || factorial(total)? / within > PATTERNS {
         return None;
     }
-    let mut left: Vec<usize> = shelf.kinds.iter().map(|(_, size)| *size).collect();
-    let fitting = patterns(&mut left, &mut Vec::new(), &all);
+    let mut left = sizes.to_vec();
+    let fitting = patterns(&mut left, &mut Vec::new(), rules);
     // No arrangement at all usually means a condition was misread.
     (fitting > 0).then_some(fitting.checked_mul(within)?.to_string())
 }

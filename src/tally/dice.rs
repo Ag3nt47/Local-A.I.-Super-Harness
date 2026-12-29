@@ -359,7 +359,7 @@ fn single(text: &str, dice: usize, sides: u64) -> Option<Event> {
 /// Fold other tenses and other words for "exactly" and "shows" into the
 /// wording the event patterns know.
 fn tidy(text: &str) -> String {
-    let swaps: [(&regex::Regex, &str); 11] = [
+    let swaps: [(&crate::harness::pattern::Regex, &str); 11] = [
         (re!(r"\bone or more\b"), "at least one"),
         (re!(r"\b(?:precisely|just)\b"), "exactly"),
         (re!(r"\bwas\b"), "is"),

@@ -1,552 +1,368 @@
-//! Totals per group where each record's price and group come from lookup tables.
+//! Totals per group from three tables: records that point at a price list
+//! and at a list of members, each member in a group.
 
-use super::exact::{dec, show, UNIT};
-use super::lex::{each, idle, Named, Sent};
-use super::text::{cell, same_word, set, table, Doc, Table};
+use super::exact::{dec, show};
+use super::join_states::counted;
+use super::{json_reply, leaves_out, names, prose_of, refs, same, Grid, Kind, Page, UNIT};
 
-/// A column in one of the tables.
-#[derive(Clone, Copy, PartialEq)]
-struct Place {
-    table: usize,
-    col: usize,
+/// Rule words that are part of any telling of this problem.
+const BASE: &[&str] = &[
+    "each", "every", "per", "then", "also", "too", "both", "whole", "same", "when", "if", "where",
+    "once", "total", "totals", "sum", "add", "adds", "added", "adding", "times", "count", "counts",
+    "counted", "counting", "but", "while", "still", "other", "another", "either", "first", "after",
+    "more", "since", "because", "though", "although", "however", "whereas", "yet", "before",
+    "between", "most",
+];
+
+struct Model<'a> {
+    records: &'a Grid<'a>,
+    prices: &'a Grid<'a>,
+    members: &'a Grid<'a>,
+    /// Columns of the records: price key, member key, quantity, state.
+    to_price: usize,
+    to_member: usize,
+    quantity: usize,
+    state: usize,
+    price: usize,
+    group: usize,
 }
 
-#[derive(Clone, Default)]
-struct Rules {
-    /// The two columns multiplied for a record's amount.
-    product: Option<(Place, Place)>,
-    /// (state as written in lower case, counted)
-    states: Vec<(String, bool)>,
-    /// States not mentioned do not count.
-    only: bool,
-    /// (whole numbers asked for, headers named in the reply)
-    form: Option<(bool, Vec<String>)>,
-    /// Groups with nothing to show are listed with zero (true) or left out.
-    empty: Option<bool>,
-    /// Headers used as the name of the amount worked out for a record.
-    result: Vec<String>,
-}
-
-struct Sheet<'a> {
-    tables: Vec<Table<'a>>,
-    records: usize,
-    /// (record column, linked table)
-    links: Vec<(usize, usize)>,
-}
-
-impl Sheet<'_> {
-    fn get(&self, place: Place) -> Option<&Table<'_>> {
-        self.tables.get(place.table)
-    }
-
-    fn numeric(&self, place: Place) -> bool {
-        self.get(place).is_some_and(|t| t.is_number(place.col))
-    }
-
-    fn linked(&self, table: usize) -> bool {
-        self.links.iter().any(|(_, t)| *t == table)
-    }
-
-    /// Columns that can be multiplied: figures in the records or in a linked table.
-    fn factors(&self) -> Vec<Place> {
-        let mut out = Vec::new();
-        for (t, table) in self.tables.iter().enumerate() {
-            for col in 1..table.head.len() {
-                let place = Place { table: t, col };
-                let link = t == self.records && self.links.iter().any(|(c, _)| *c == col);
-                if !link && self.numeric(place) {
-                    out.push(place);
-                }
-            }
-        }
-        out
-    }
-
-    /// Record columns of repeated words, which is where a state would be.
-    fn state_cols(&self) -> Vec<usize> {
-        let Some(records) = self.tables.get(self.records) else {
-            return Vec::new();
-        };
-        (1..records.head.len())
-            .filter(|&c| {
-                !self.links.iter().any(|(l, _)| *l == c)
-                    && !records.is_number(c)
-                    && records.cells(c).all(|v| {
-                        !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-')
-                    })
-            })
-            .collect()
-    }
-
-    fn states(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        if let Some(records) = self.tables.get(self.records) {
-            for c in self.state_cols() {
-                for v in records.cells(c) {
-                    let v = v.to_ascii_lowercase();
-                    if !out.contains(&v) {
-                        out.push(v);
-                    }
-                }
-            }
-        }
-        out
+/// The column of `from` whose every value is a key of `to`, if just one is.
+fn link(from: &Grid, to: &Grid) -> Option<usize> {
+    let keys: Vec<&str> = to.cells(0).collect();
+    let mut cols = (0..from.head.len()).filter(|&c| from.cells(c).all(|v| keys.contains(&v)));
+    match (cols.next(), cols.next()) {
+        (Some(c), None) => Some(c),
+        _ => None,
     }
 }
 
-/// Finds the record table: the one whose columns point at every other table's keys.
-fn sheet<'a>(tables: Vec<Table<'a>>) -> Option<Sheet<'a>> {
-    let unique = |t: &Table| {
-        t.cells(0)
-            .enumerate()
-            .all(|(i, k)| !k.is_empty() && !t.cells(0).skip(i + 1).any(|o| o == k))
-    };
+fn model<'a>(grids: &'a [Grid<'a>]) -> Option<Model<'a>> {
+    let keyed = |g: &Grid| g.distinct(0).len() == g.rows.len();
     let mut found = None;
-    for (r, records) in tables.iter().enumerate() {
-        let mut links = Vec::new();
-        let mut whole = true;
-        for (t, target) in tables.iter().enumerate() {
-            if t == r {
-                continue;
-            }
-            let mut cols = (1..records.head.len())
-                .filter(|&c| records.cells(c).all(|v| target.cells(0).any(|k| k == v)));
-            match (cols.next(), cols.next()) {
-                (Some(col), None) if unique(target) => links.push((col, t)),
-                _ => whole = false,
-            }
-        }
-        let distinct = links
+    for (r, records) in grids.iter().enumerate() {
+        let mut others = grids
             .iter()
             .enumerate()
-            .all(|(i, (c, _))| !links.iter().skip(i + 1).any(|(o, _)| o == c));
-        if whole && distinct && !links.is_empty() {
-            if found.is_some() {
-                return None;
-            }
-            found = Some((r, links));
+            .filter(|(i, _)| *i != r)
+            .map(|(_, g)| g);
+        let (Some(x), Some(y), None) = (others.next(), others.next(), others.next()) else {
+            return None;
+        };
+        let (Some(to_x), Some(to_y)) = (link(records, x), link(records, y)) else {
+            continue;
+        };
+        if to_x == to_y || !keyed(x) || !keyed(y) || found.is_some() {
+            return None;
         }
+        found = Some((records, x, to_x, y, to_y));
     }
-    let (records, links) = found?;
-    Some(Sheet {
-        tables,
+    let (records, x, to_x, y, to_y) = found?;
+    let figures =
+        |g: &Grid| -> Vec<usize> { (1..g.head.len()).filter(|&c| g.is_number(c)).collect() };
+    let (prices, to_price, members, to_member, price) = match (&figures(x)[..], &figures(y)[..]) {
+        ([p], []) => (x, to_x, y, to_y, *p),
+        ([], [p]) => (y, to_y, x, to_x, *p),
+        _ => return None,
+    };
+    let rest: Vec<usize> = (0..records.head.len())
+        .filter(|c| *c != to_price && *c != to_member)
+        .collect();
+    let whole: Vec<usize> = rest
+        .iter()
+        .copied()
+        .filter(|&c| records.is_whole(c))
+        .collect();
+    let states: Vec<usize> = rest
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let kinds = records.distinct(c);
+            records.is_text(c) && (2..=6).contains(&kinds.len()) && kinds.len() < records.rows.len()
+        })
+        .collect();
+    let ([quantity], [state]) = (&whole[..], &states[..]) else {
+        return None;
+    };
+    // Besides these there may be one column that numbers the records.
+    let spare = rest
+        .iter()
+        .filter(|c| *c != quantity && *c != state)
+        .count();
+    if spare > 1
+        || rest.iter().any(|&c| {
+            c != *quantity && c != *state && records.distinct(c).len() != records.rows.len()
+        })
+    {
+        return None;
+    }
+    // The group is the members' column whose values repeat.
+    let texts: Vec<usize> = (1..members.head.len())
+        .filter(|&c| members.is_text(c))
+        .collect();
+    let repeated: Vec<usize> = texts
+        .iter()
+        .copied()
+        .filter(|&c| members.distinct(c).len() < members.rows.len())
+        .collect();
+    let group = match (&repeated[..], &texts[..]) {
+        ([g], _) => *g,
+        ([], [g]) => *g,
+        _ => return None,
+    };
+    Some(Model {
         records,
-        links,
+        prices,
+        members,
+        to_price,
+        to_member,
+        quantity: *quantity,
+        state: *state,
+        price,
+        group,
     })
 }
 
-fn states(sent: &mut Sent, all: &[String], rules: &mut Rules) -> Option<()> {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Mark {
-        State(usize),
-        Counted(bool),
-    }
-    let mut marks: Vec<(usize, Mark)> = Vec::new();
-    for i in 0..sent.len() {
-        if let Some(s) = all.iter().position(|s| s == sent.word(i)) {
-            marks.push((sent.at(i), Mark::State(s)));
-            sent.mark_words(i, i + 1);
-        }
-    }
-    if marks.is_empty() {
+pub(super) fn solve(page: &Page) -> Option<String> {
+    if page.grids.len() != 3 {
         return None;
     }
-    for hit in sent.takes(re!(
-        r"(?-u)\b(?:do not|don't|does not|doesn't|are not|aren't|is not|isn't|never|not|no longer|must not|should not)(?: be| to be)?(?: counted| count| included| include| used| use| kept| keep| considered| consider)?\b|\b(?:ignor\w+|skip\w*|exclud\w+|drop\w*|omit\w*|disregard\w*|discard\w*|leave out|left out|leaving out)\b"
-    )) {
-        marks.push((hit.from, Mark::Counted(false)));
+    let m = model(&page.grids)?;
+    let prose = prose_of(page)?;
+    if !json_reply(&prose, false) {
+        return None;
     }
-    for hit in sent.takes(re!(
-        r"(?-u)\b(?:both )?(?:counts?|counted|includ\w+|keep|kept|consider\w*|qualif\w+|are valid|is valid|are eligible)\b"
-    )) {
-        marks.push((hit.from, Mark::Counted(true)));
-    }
-    // "a don't count, but b do": the closing word stands for the verb denied before.
-    let denied =
-        re!(r"(?-u)\b(?:do not|don't|does not|doesn't) (?:count|qualify)\b").is_match(sent.text());
-    if denied {
-        if let Some(hit) = sent.take(re!(r"(?-u)\b(?:do|does)$")) {
-            marks.push((hit.from, Mark::Counted(true)));
-        }
-    }
-    let only = sent.take(re!(r"(?-u)\bonly\b")).is_some();
-    // In "a and b", both must be states: a misspelt one would otherwise go unseen.
-    for i in 0..sent.len() {
-        let state = |k: usize| all.iter().any(|s| s == sent.word(k));
-        if state(i) && matches!(sent.word(i + 1), "and" | "or") && sent.free(i + 2) {
+    for s in &prose.sents {
+        if s.has(re!(r"(?-u)\b(?:decimals?|d\.p|cents|pence|rounded|nearest|thousands?|average|mean|median|largest|smallest|highest|lowest|top|(?:the|which|whose|who|did) best|best[- ][a-z]+ing)\b")) {
             return None;
         }
-        if i >= 2
-            && state(i)
-            && matches!(sent.word(i - 1), "and" | "or")
-            && sent.free(i - 2)
-            && !(i >= 3 && state(i - 3))
+        // "the fee from the second list"
+        s.takes(re!(
+            r"(?-u)\b(?:first|second|third|1st|2nd|3rd|last) (?:list|table|sheet|block)\b"
+        ));
+        // "Three tables: one of pupils, one of books and one of loans."
+        if s.has(re!(r"(?-u)\b(?:three|3) (?:tables|lists|sheets|blocks)\b")) {
+            s.takes(re!(r"(?-u)\b(?:one|another|the other|the third) (?:of|for|with|lists?|is|has|gives|shows)\b"));
+        }
+        // "the three tables"
+        for n in s
+            .nums
+            .iter()
+            .filter(|n| n.kind == Kind::Word && n.value == 3)
         {
-            return None;
+            if re!(r"(?-u)^ (?:\w+ )?(?:tables|lists|sheets|files|blocks|sets|schedules|tabs|extracts)\b").is_match(s.after(n.to, 20)) {
+                s.use_num(n);
+            }
         }
     }
-    marks.sort_by_key(|m| m.0);
-    // A cue before its states governs what follows; one after them, what came before.
-    let mut found: Vec<(usize, bool)> = Vec::new();
-    let mut waiting: Vec<usize> = Vec::new();
-    let mut current: Option<bool> = None;
-    let mut governed = true;
-    for (_, mark) in &marks {
-        match *mark {
-            Mark::State(s) => match current {
-                Some(counted) => {
-                    found.push((s, counted));
-                    governed = true;
+    // A record is worth its quantity times the price: this must be said.
+    let mut multiplied = false;
+    for s in &prose.sents {
+        if s.takes(re!(r"(?-u)\btimes\b|\bmultipl\w+|\bproduct\b| x | \* ")) > 0 {
+            multiplied = true;
+            s.touch(&[]);
+        }
+    }
+    // "a 3 hour hire of a craft with fee 5 is worth 15": the product shown.
+    for s in &prose.sents {
+        if let [a, b, c] = s.open(Kind::Plain)[..] {
+            let product = a.value.checked_mul(b.value) == c.value.checked_mul(UNIT);
+            if product
+                && a.value > UNIT
+                && b.value > UNIT
+                && s.has(re!(r"(?-u)\b(?:worth|costs?|comes? to|is|brings? in|=)\b"))
+            {
+                multiplied = true;
+                s.takes(re!(r"(?-u)\bper (?:day|week|hour)\b"));
+                for n in [a, b, c] {
+                    s.use_num(&n);
                 }
-                None => waiting.push(s),
-            },
-            Mark::Counted(counted) => {
-                if !governed {
+                s.touch(&[]);
+            }
+        }
+    }
+    if !multiplied {
+        return None;
+    }
+    // Totals are asked per group, not per anything else the tables name.
+    let group_head = m.members.head.get(m.group)?;
+    let mut others: Vec<&String> = Vec::new();
+    others.extend(
+        m.prices
+            .head
+            .iter()
+            .enumerate()
+            .filter(|(c, _)| *c != m.price)
+            .map(|(_, h)| h),
+    );
+    others.extend(
+        m.members
+            .head
+            .iter()
+            .enumerate()
+            .filter(|(c, _)| *c != m.group)
+            .map(|(_, h)| h),
+    );
+    others.extend(m.records.head.iter());
+    let m_price = m
+        .prices
+        .head
+        .get(m.price)
+        .map_or(String::new(), |h| h.to_ascii_lowercase());
+    for s in &prose.sents {
+        for m in re!(
+            r"(?-u)\b(?:per|by|for each|for every|broken down by|split by|grouped by)(?: (?:the|its|their|a|an))? (\w+)\b"
+        )
+        .captures_iter(&s.low)
+        {
+            let word = m.get(1).map_or("", |w| w.as_str());
+            if !same(group_head, word) && others.iter().any(|h| same(h, word)) && word != "id" {
+                // "price per seat" names what one unit is, not a grouping.
+                let unit = s.before(m.get(0).map_or(0, |a| a.start()), 24);
+                // "Runs by drivers based there" says whose the runs are.
+                let owner = re!(r"(?-u)^s? (?:who (?:are|live|were) )?(?:based|living|registered|enrolled|from|in|at)? ?(?:there|(?:in|at) it)\b")
+                    .is_match(s.after(m.get(0).map_or(0, |a| a.end()), 40));
+                // "The takings per session": the price column under its own name.
+                let priced = m_price.split(' ').any(|w| unit.trim_end().ends_with(w) && w.len() > 2);
+                // "Buys apples by the crate": how the price is set.
+                let sold = re!(r"(?-u)\b(?:buys?|sells?|sold|bought|paid|pays?|charges?|charged|priced|hires?|rents?|lets?)(?: [a-z]+){0,2} $").is_match(unit);
+                if !owner && !priced && !sold && !re!(r"(?-u)(?:price|fee|rate|cost|charge|(?:price|fee|rate|cost|charge|amount) is|multipl\w+|divid\w+|worth|paid|pay|pays) $").is_match(unit) {
                     return None;
                 }
-                if waiting.is_empty() {
-                    current = Some(counted);
-                    governed = false;
-                } else {
-                    found.extend(waiting.drain(..).map(|s| (s, counted)));
-                    current = None;
-                }
             }
         }
     }
-    if !waiting.is_empty() || !governed || found.is_empty() {
-        return None;
-    }
-    if !sent.clean(&["but", "while", "whereas", "if", "when", "where"], &[]) {
-        return None;
-    }
-    for (s, counted) in found {
-        let state = all.get(s)?;
-        if rules.states.iter().any(|(known, _)| known == state) {
-            return None;
+    // "The town of a hire is its paddler's town", "town total = the sum of
+    // its hires": what the group is, or what its total is.
+    let member_heads = [m.records.head.get(m.to_member)?, &m.members.title];
+    for s in &prose.sents {
+        let member = member_heads.iter().any(|h| !s.phrase(h).is_empty());
+        let sum = s.has(re!(r"(?-u)\b(?:sum|totals?|add\w*)\b"));
+        if !s.phrase(group_head).is_empty() && (member || sum) {
+            // "... from the paddler, not from the craft".
+            for h in [&m.prices.title, m.prices.head.get(1)?] {
+                for (from, to) in s.phrase(h) {
+                    let lead = s.before(from, 16);
+                    if let Some(m) =
+                        re!(r"(?-u)\b(?:and )?not (?:from |of |by |on )?(?:the |its )?$").find(lead)
+                    {
+                        s.mark(from - (lead.len() - m.start()), to);
+                    }
+                }
+            }
+            s.touch(&[]);
         }
-        rules.states.push((state.clone(), counted));
     }
-    rules.only |= only;
-    Some(())
-}
-
-fn read(sent: &mut Sent, sheet: &Sheet, states_known: &[String], rules: &mut Rules) -> Option<()> {
-    let heads: Vec<(usize, &str)> = sheet
-        .tables
-        .iter()
-        .enumerate()
-        .flat_map(|(t, table)| {
-            table
-                .head
-                .iter()
-                .enumerate()
-                .map(move |(c, h)| (t * 100 + c, h.as_str()))
-        })
-        .collect();
-    let named: Vec<Named> = sent.named(&heads);
-    let place = |n: &Named| Place {
-        table: n.col / 100,
-        col: n.col % 100,
-    };
-    let state_names: Vec<&str> = states_known.iter().map(String::as_str).collect();
-    if sent.ask {
-        // A question that only says what is wanted; the reply sentence says how.
-        sent.take(re!(r"(?-u)\bhow much\b"))?;
-        sent.period();
-        let figures = sheet.factors();
-        if named.iter().any(|n| figures.contains(&place(n))) {
-            return None;
-        }
-        for n in &named {
-            sent.mark_named(n);
-        }
-        return sent.clean(&[], &state_names).then_some(());
-    }
-    if sent.replies() && sent.has(re!(r"(?-u)\bjson\b")) {
-        sent.take(re!(r"(?-u)\bjson (?:object|dictionary|map)\b"))?;
-        sent.bare();
-        let whole = sent
-            .take(re!(
-                r"(?-u)\b(?:whole numbers?|integers?|whole (?:dollars|pounds|euros|units))\b"
+    let states = m.records.distinct(m.state);
+    let ways = counted(&prose, &states)?;
+    // Groups that took nothing: listed with a zero, or left out.
+    let mut zeros: Option<bool> = None;
+    for s in &prose.sents {
+        let zero = s.nums.iter().any(|n| n.kind == Kind::Plain && n.value == 0)
+            || s.has(re!(
+                r"(?-u)\b(?:zero|nothing|nil|none|no (?:income|money|takings|revenue|sales|total|earnings|records|\w+ at all))\b"
             ))
-            .is_some();
-        let mut words = Vec::new();
-        for n in &named {
-            let head = sheet.get(place(n))?.head.get(n.col % 100)?;
-            words.push(head.clone());
-            sent.mark_named(n);
+            || !s.phrase(group_head).is_empty() && s.has(re!(r"(?-u)\bwithout (?:any )?[a-z]+\b"));
+        if !zero || states.iter().any(|state| names(s, state)) {
+            continue;
         }
-        const ALLOW: [&str; 11] = [
-            "only", "just", "nothing", "else", "but", "other", "should", "alone", "solely",
-            "simply", "where",
-        ];
-        if !sent.clean(&ALLOW, &state_names) {
-            return None;
-        }
-        return set(&mut rules.form, (whole, words));
-    }
-    if states(&mut Sent::new_like(sent), states_known, rules).is_some() {
-        return Some(());
-    }
-    if sent
-        .take(re!(
-            r"(?-u)\b(?:times|multiplied by|multiply|multiplying|product of)\b|\*"
-        ))
-        .is_some()
-    {
-        let all = sheet.factors();
-        let mut used: Vec<Place> = Vec::new();
-        // "The fee for a loan is kits times fee": the first "fee" is the name of
-        // the result, which the reply may then use, and not one of the factors.
-        let is = sent
-            .find(&["is", "are", "equals", "equal", "means"])
-            .first()
-            .map_or(0, |&i| i);
-        for n in &named {
-            if n.end <= is {
-                if let Some(head) = sheet.get(place(n)).and_then(|t| t.head.get(n.col % 100)) {
-                    rules.result.push(head.clone());
-                }
-                sent.mark_named(n);
-                continue;
-            }
-            let p = place(n);
-            if all.contains(&p) && !used.contains(&p) {
-                used.push(p);
-            }
-            sent.mark_named(n);
-        }
-        // With only two figures to choose from, naming one of them is enough.
-        let pair = match (&used[..], &all[..]) {
-            ([a, b], _) => (*a, *b),
-            ([_], [a, b]) => (*a, *b),
-            _ => return None,
-        };
-        if !sent.clean(&["per", "by", "together"], &state_names) {
-            return None;
-        }
-        return set(&mut rules.product, pair);
-    }
-    let zero = sent.takes(re!(r"(?-u)\b(?:0|zero)\b"));
-    let none = sent.takes(re!(r"(?-u)\b(?:no|nothing|none|without|not any|empty)\b"));
-    if !zero.is_empty() || !none.is_empty() {
-        // What to do with a group that has nothing to show.
-        let omit = sent.takes(re!(
-            r"(?-u)\b(?:leave out|left out|leave off|omit\w*|skip\w*|drop\w*|exclud\w+|(?:do not|don't|should not|must not|need not|not)(?: be)? (?:include|included|list|listed|show|shown|report|reported|appear|mention|mentioned))\b"
+        let drop = s.has(leaves_out());
+        let kept = leaves_out().find_iter(&s.low).any(|m| {
+            re!(r"(?-u)\b(?:not|never|\w+n't|rather than|instead of)(?: \w+)? $")
+                .is_match(s.text(0, m.start()))
+        });
+        let shown = s.has(re!(
+            r"(?-u)\b(?:appears?|list|listed|includ\w+|still|show|shown|shows|report|reported|present|in the (?:answer|reply|output|result|object)|see it|keep|kept|has to be|have to be|must be|must|too|as well|even|(?:with|gets?|give|gives|given|have|has|having|at|of|write|put|as|enter|record|use|is|be)(?: (?:a|an|the|value|total|of|figure|down)){0,3} (?:0|zero))\b"
         ));
-        let show = sent.takes(re!(
-            r"(?-u)\b(?:appears?|listed|list|included?|shown?|present|kept|keep|reported|report|given?|stays?|remains?|gets?|output)\b"
-        ));
-        let shown = match (omit.is_empty(), show.is_empty(), zero.is_empty()) {
-            (false, true, true) => false,
-            (true, false, false) => true,
-            _ => return None,
+        let way = match (drop, kept, shown) {
+            (true, true, _) | (false, _, true) => true,
+            (true, false, false) => false,
+            _ => continue,
         };
-        // "Without a 0" and the like would turn the rule round.
-        if none.is_empty() && !shown || shown && sent.text().contains("without") {
+        if zeros.is_some_and(|z| z != way) {
             return None;
         }
-        for n in &named {
-            sent.mark_named(n);
-        }
-        if !sent.clean(
-            &[
-                "but", "should", "where", "when", "whenever", "if", "though", "although",
-            ],
-            &state_names,
-        ) {
-            return None;
-        }
-        return set(&mut rules.empty, shown);
-    }
-    // A sentence that says which table supplies what, in words alone.
-    let link = named.iter().any(|n| {
-        let p = place(n);
-        p.table == sheet.records && sheet.links.iter().any(|(c, _)| *c == p.col)
-    });
-    // Or one that speaks of the records as such: "every order points to both".
-    let title = sheet.tables.get(sheet.records).map(|t| t.title.as_str());
-    let about = (0..sent.len()).any(|i| title.is_some_and(|t| same_word(t, sent.word(i))));
-    for n in &named {
-        sent.mark_named(n);
-    }
-    ((link || about && named.is_empty()) && sent.clean(&["two", "three"], &state_names))
-        .then_some(())
-}
-
-pub(super) fn solve(task: &str, doc: &Doc) -> Option<String> {
-    if !task.contains("JSON") || !(2..=3).contains(&doc.data.len()) {
-        return None;
-    }
-    let tables: Vec<Table> = doc.data.iter().map(|b| table(b)).collect::<Option<_>>()?;
-    let sheet = sheet(tables)?;
-    let known = sheet.states();
-    let names: Vec<&str> = known.iter().map(String::as_str).collect();
-    let refs: Vec<&Table> = sheet.tables.iter().collect();
-    let mut rules = Rules::default();
-    each(
-        &doc.prose,
-        &mut rules,
-        |sent, rules| read(sent, &sheet, &known, rules),
-        |sent, first| idle(sent, &names, &refs, first, &[]),
-    )?;
-    let (whole, reply_heads) = rules.form?;
-    let (first, second) = rules.product?;
-    let records = sheet.tables.get(sheet.records)?;
-    // A factor outside the records must sit in a table the records point at.
-    if first == second
-        || [first, second]
+        zeros = Some(way);
+        for n in s
+            .nums
             .iter()
-            .any(|p| p.table != sheet.records && !sheet.linked(p.table))
+            .filter(|n| n.kind == Kind::Plain && n.value == 0)
+        {
+            s.use_num(n);
+        }
+        s.takes(leaves_out());
+        s.takes(re!(
+            r"(?-u)\b(?:at least one|only|no (?:\w+ )?(?:at all)?)\b"
+        ));
+        s.touch(&[
+            "not", "no", "never", "nothing", "none", "without", "don't", "doesn't", "isn't",
+            "aren't", "didn't", "even", "nil", "instead",
+        ]);
+    }
+    // No sentence may single out a member, a group or a priced thing.
+    let mut values: Vec<&str> = Vec::new();
+    for grid in [m.members, m.prices] {
+        for c in 0..grid.head.len() {
+            if !grid.is_number(c) {
+                values.extend(grid.cells(c));
+            }
+        }
+    }
+    if prose
+        .sents
+        .iter()
+        .any(|s| values.iter().any(|v| names(s, v)))
     {
         return None;
     }
-    // The group is a column of words in a linked table: the one the reply names,
-    // or failing that the only one whose values repeat.
-    let mut groups: Vec<Place> = Vec::new();
-    for (_, t) in &sheet.links {
-        let target = sheet.tables.get(*t)?;
-        for col in 1..target.head.len() {
-            if !target.is_number(col) {
-                groups.push(Place { table: *t, col });
-            }
-        }
-    }
-    let head = |p: &Place| sheet.get(*p).and_then(|t| t.head.get(p.col));
-    let asked: Vec<Place> = groups
-        .iter()
-        .filter(|p| head(p).is_some_and(|h| reply_heads.contains(h)))
-        .copied()
-        .collect();
-    let repeats = |p: &&Place| {
-        sheet.get(**p).is_some_and(|t| {
-            t.cells(p.col)
-                .enumerate()
-                .any(|(i, a)| t.cells(p.col).skip(i + 1).any(|b| a == b))
-        })
-    };
-    let group = match &asked[..] {
-        [one] => *one,
-        [] => {
-            let mut loose = groups.iter().filter(repeats);
-            let (one, None) = (loose.next()?, loose.next()) else {
-                return None;
-            };
-            *one
-        }
-        _ => return None,
-    };
-    // The reply may name the group's column and nothing else from the tables.
-    let group_head = head(&group)?;
-    if reply_heads
-        .iter()
-        .any(|h| !same_word(h, group_head) && !rules.result.contains(h))
-    {
+    if prose.against(re!(r"(?-u)\bobject with an? (?:[a-z]+ )?total\b|\b(?:at|by) (?:the |an? )?(?:old|new|other|half|reduced|full|lower|higher|usual|normal) (?:rate|price|fee)\b|\b(?:dash|blank|null|n/a|minus)\b|\bits total to each\b|\bnegative\b|\b(?:cross out|drop|ignore|skip|exclude|omit|remove|leave out) no\b")) {
         return None;
     }
-    if [first, second].iter().any(|p| p.table == group.table) && group.table != sheet.records {
-        // A table that prices the record cannot also name its group.
+    if !prose.denials(re!(
+        r"(?-u)\b(?:has|have|had|with|but|made|took|take|takes|brought|bring|brings|earned|earns|is|there's|without|if|for which) (?:in )?(?:no|nothing|none)\b|\bwithout (?:sales|any|income|takings|revenue)\b|\bnot from the [a-z]+$|\bwas no\b|\bnobody (?:paid|pays) for (?:those|them|these)\b|\b(?:don't|dont|do not) (?:just )?leave (?:the |any |them |it )?(?:[a-z]+ )?(?:off|out)\b"
+    )) {
         return None;
     }
-    let places = sheet.tables.get(group.table)?;
-    // The state column is the one the keep and drop words are drawn from.
-    let state = if rules.states.is_empty() {
-        None
-    } else {
-        let mentions = |c: usize| {
-            rules
-                .states
-                .iter()
-                .all(|(w, _)| records.cells(c).any(|v| w.eq_ignore_ascii_case(v)))
-        };
-        let cols = sheet.state_cols();
-        let mut cols = cols.iter().filter(|&&c| mentions(c));
-        let (col, None) = (*cols.next()?, cols.next()) else {
-            return None;
-        };
-        if [first, second].contains(&Place {
-            table: sheet.records,
-            col,
-        }) {
-            return None;
+    if !prose.settled(BASE, &refs(&page.grids), &values) {
+        return None;
+    }
+    let groups = m.members.distinct(m.group);
+    let mut sums: Vec<i128> = vec![0; groups.len()];
+    for row in &m.records.rows {
+        let state = row.get(m.state)?;
+        if !ways.iter().find(|(k, _)| k == state)?.1 {
+            continue;
         }
-        Some(col)
+        let member = m
+            .members
+            .rows
+            .iter()
+            .find(|r| r.first() == row.get(m.to_member))?;
+        let priced = m
+            .prices
+            .rows
+            .iter()
+            .find(|r| r.first() == row.get(m.to_price))?;
+        let at = groups.iter().position(|g| Some(g) == member.get(m.group))?;
+        let worth = dec(row.get(m.quantity)?)?.checked_mul(dec(priced.get(m.price)?)?)? / UNIT;
+        let slot = sums.get_mut(at)?;
+        *slot = slot.checked_add(worth)?;
+    }
+    let has_zero = sums.contains(&0);
+    let keep_zeros = match (zeros, has_zero) {
+        (Some(way), _) => way,
+        (None, false) => true,
+        (None, true) => return None,
     };
-    let keeps = rules.states.iter().any(|(_, counted)| *counted);
-    let mut names: Vec<&str> = Vec::new();
-    for place in places.cells(group.col) {
-        if place.is_empty() {
-            return None;
-        }
-        if !names.contains(&place) {
-            names.push(place);
-        }
-    }
-    let mut totals = vec![0i128; names.len()];
-    let mut counted_any = false;
-    for row in &records.rows {
-        if let Some(col) = state {
-            let value = cell(row, col).to_ascii_lowercase();
-            let counted = match rules.states.iter().find(|(w, _)| *w == value) {
-                Some((_, counted)) => *counted,
-                // A state the rules never mention is only settled by "only"
-                // or by a list of nothing but states to leave out.
-                None if rules.only && keeps => false,
-                None if !keeps => true,
-                None => return None,
-            };
-            if !counted {
-                continue;
-            }
-        }
-        let linked = |t: usize| -> Option<&Vec<&str>> {
-            let (col, _) = sheet.links.iter().find(|(_, target)| *target == t)?;
-            let key = cell(row, *col);
-            sheet
-                .tables
-                .get(t)?
-                .rows
-                .iter()
-                .find(|r| r.first() == Some(&key))
-        };
-        let value = |p: Place| -> Option<i128> {
-            if p.table == sheet.records {
-                dec(cell(row, p.col))
-            } else {
-                dec(linked(p.table)?.get(p.col)?)
-            }
-        };
-        counted_any = true;
-        let amount = value(first)?.checked_mul(value(second)?)?;
-        let name = linked(group.table)?.get(group.col)?;
-        let slot = totals.get_mut(names.iter().position(|n| n == name)?)?;
-        *slot = slot.checked_add(amount)?;
-    }
-    // Rules that leave no record at all were most likely misread.
-    if !counted_any {
-        return None;
-    }
     let mut out = serde_json::Map::new();
-    for (name, total) in names.iter().zip(totals) {
-        if total == 0 {
-            match rules.empty {
-                Some(true) => {}
-                Some(false) => continue,
-                None => return None,
-            }
-        }
-        // Totals carry two decimal scales; a whole-number reply must come out whole.
-        let exact = if whole { UNIT * UNIT } else { UNIT };
-        if total % exact != 0 {
+    for (group, sum) in groups.iter().zip(sums) {
+        // Totals are whole numbers of money here.
+        if sum % UNIT != 0 {
             return None;
         }
-        let shown = if whole {
-            (total / exact).to_string()
-        } else {
-            show(total / UNIT)
-        };
-        out.insert((*name).to_string(), serde_json::from_str(&shown).ok()?);
+        if sum != 0 || keep_zeros {
+            out.insert(group.to_string(), serde_json::from_str(&show(sum)).ok()?);
+        }
     }
     serde_json::to_string(&serde_json::Value::Object(out)).ok()
 }

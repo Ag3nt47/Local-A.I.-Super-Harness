@@ -5,6 +5,13 @@
 use super::*;
 use vm::{Language, Output};
 
+#[path = "settle.rs"]
+mod settle;
+
+/// Errors that plain data produces. A candidate that raises one on a stated
+/// example does not meet it.
+const DATA_ERRORS: &str = "(KeyError, IndexError, ZeroDivisionError, ValueError, OverflowError)";
+
 /// A program for one candidate and the output that accepts or rejects it.
 struct Check {
     lang: Language,
@@ -16,37 +23,28 @@ struct Check {
 /// Whether a candidate's output meets the check, if the output decides it.
 type Verdict = Box<dyn Fn(&str) -> Option<bool>>;
 
-/// A program with a gap and a closing list of lettered candidates for it,
-/// with the gap written as `___`. Other common ways of marking a gap are
-/// accepted when the candidates are there.
-pub(super) fn blanked(code: &str) -> Option<String> {
-    let last = code.lines().rev().find(|line| !line.trim().is_empty())?;
-    if !option().is_match(last) {
-        return code.contains("___").then(|| code.to_owned());
-    }
-    let marked = re!(r"_{3,}").replace_all(code, "___");
-    if marked.contains("___") {
-        return Some(marked.into_owned());
-    }
-    let other = re!(r"\?{3,}|(?i:<\s*blank\s*>|\[\s*blank\s*\]|\{\{\s*blank\s*\}\})|\bBLANK\b");
-    other
-        .is_match(code)
-        .then(|| other.replace_all(code, "___").into_owned())
-}
-
-fn option() -> &'static regex::Regex {
-    re!(r"(?m)^(?:\(([A-Za-z])\)|([A-Za-z])[.):])[ \t]+([^\r\n]+)$")
+fn option() -> &'static crate::harness::pattern::Regex {
+    re!(r"(?m)^(?:\(([A-Za-z0-9])\)|([A-Za-z0-9])[.):])[ \t]+([^\r\n]+)$")
 }
 
 pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     let h = header.to_ascii_lowercase();
     // The reply is the letter of a candidate, so the question must ask for one.
-    if !re!(r"\bletters?\b|\b[a-d],?\s+(?:or\s+)?[b-e]\b").is_match(&h) {
+    let last = code.lines().last()?.trim_start_matches('(');
+    let asked = if last.starts_with(|c: char| c.is_ascii_digit()) {
+        re!(r"\bnumber\b|\bdigit\b|\b[1-4],?\s+(?:or\s+)?[2-5]\b").is_match(&h)
+    } else {
+        re!(r"\bletters?\b|\b[a-d],?\s+(?:or\s+)?[b-e]\b").is_match(&h)
+    };
+    if !asked {
         return None;
     }
     let matcher = option();
     let first = matcher.find(code)?.start();
     let template = code[..first].trim_end();
+    // A heading over the candidates is no code.
+    let heading = re!(r"(?i)\n\s*(?:the\s+)?(?:options|choices|candidates|answers)\s*:?$");
+    let template = &template[..heading.find(template).map_or(template.len(), |m| m.start())];
     let suffix = &code[first..];
     let mut seen = BTreeSet::new();
     let mut labels = Vec::new();
@@ -55,7 +53,7 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     for c in matcher.captures_iter(suffix) {
         let span = c.get(0)?;
         let label = c.get(1).or(c.get(2))?.as_str();
-        let option = c.get(3)?.as_str().trim();
+        let option = c.get(3)?.as_str().trim().trim_end_matches(';').trim_end();
         if !suffix[cursor..span.start()].trim().is_empty()
             || !seen.insert(label)
             || seen.len() > 8
@@ -73,6 +71,15 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     if !suffix[cursor..].trim().is_empty() || seen.len() < 2 {
         return None;
     }
+    // Candidates may be written as code between backticks.
+    let ticked = |o: &&str| {
+        o.len() > 2 && o.matches('`').count() == 2 && o.starts_with('`') && o.ends_with('`')
+    };
+    if options.iter().all(ticked) {
+        for option in &mut options {
+            *option = option[1..option.len() - 1].trim();
+        }
+    }
     // One kind of check judges every candidate. A known family has its own
     // generated cases. Otherwise the examples the question states decide.
     let family = options
@@ -85,35 +92,52 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
         })
         .collect::<Option<Vec<_>>>();
     let stated = family.is_none();
-    let mut checks = match family {
+    let mut open = None;
+    let checks = match family {
         Some(checks) => checks,
         None => {
             let examples = examples(lang, header, template)?;
             let integral = lang == "python" && integers_only(&h);
-            options
+            let checks = options
                 .iter()
                 .map(|option| {
                     // A candidate that breaks a stated limit fails outright.
-                    if integral && floating(option) {
+                    if integral && floating(option) || unusable(lang, template, option) {
                         check_python("False".into())
                     } else {
                         by_example(lang, &examples, template, option)
                     }
                 })
-                .collect::<Option<Vec<_>>>()?
+                .collect::<Option<Vec<_>>>()?;
+            open = Some(examples);
+            checks
         }
     };
-    // Every candidate must reach a verdict before any of them is trusted.
-    let jobs = checks
-        .iter_mut()
-        .map(|c| (c.lang, std::mem::take(&mut c.source), c.mode))
-        .collect::<Vec<_>>();
-    let mut valid = Vec::new();
-    for ((label, check), output) in labels.into_iter().zip(&checks).zip(vm::together(&jobs)?) {
-        if (check.verdict)(&output?)? {
-            valid.push(label);
+    let mut met = verdicts(checks)?;
+    if let (Some(Examples::Values(values)), "python") = (&open, lang) {
+        // One that stopped may have combined types that Python does not.
+        let silent = (0..met.len())
+            .filter(|i| met[*i].is_none())
+            .collect::<Vec<_>>();
+        if !silent.is_empty() {
+            let probes = silent
+                .iter()
+                .map(|i| mistyped(values, template, options[*i]));
+            for (i, wrong) in silent.iter().zip(verdicts(probes.collect())?) {
+                met[*i] = wrong.filter(|w| *w).map(|_| false);
+            }
         }
     }
+    // Every candidate must reach a verdict before any of them is trusted.
+    let met = met.into_iter().collect::<Option<Vec<_>>>()?;
+    let mut valid = (0..labels.len()).filter(|i| met[*i]).collect::<Vec<_>>();
+    // Several candidates can meet the examples. The words may still tell
+    // them apart.
+    if let (Some(examples), true) = (&open, valid.len() > 1 && !h.contains("json")) {
+        let left = valid.iter().map(|i| options[*i]).collect::<Vec<_>>();
+        valid = vec![valid[settle::decide(lang, &h, examples, template, &left)?]];
+    }
+    let mut valid = valid.into_iter().map(|i| labels[i]).collect::<Vec<_>>();
     if valid.is_empty() {
         return None;
     }
@@ -127,10 +151,131 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
         return None;
     }
     // Stated examples single out a candidate only when the others fail them.
-    if stated && !re!(r"(?i)\b(?:which|what|pick|choose|select|only one)\b").is_match(header) {
+    if stated && !re!(r"(?x)\b(?:which|what|pick|choose|select|identify|name\s+it|(?:only|exactly|just)\s+one|one\s+of
+          |fill|complete|blank|gap|hole|missing|replaces?|(?:correct|right)\s+(?:letter|option|choice|answer))\b").is_match(&h) {
+        return None;
+    }
+    // A question after the candidate that does not work.
+    if stated && re!(r"(?x)\b(?:which|what|one|options?|choices?|candidates?|letter|expressions?|replacements?)\b[^.?!:]{0,60}
+          (?:\b(?:not|wrong\w*|incorrect\w*|fail\w*|break\w*|broken|bug\w*|invalid|faulty|worst|odd)\b|n't\b)
+        | \b(?:which|what)\s+(?:is\s+)?(?:the\s+)?(?:option|choice|candidate|letter|one|slowest|fastest)\b[^.?!:]{0,30}\b(?:never|option|caus\w+)\b
+        | \ball\s+but\s+one\b | \bexcept(?:ion)?\b | \bodd\s+one\s+out\b | \bletter\s+(?:after|before|next)\b").is_match(&h) {
         return None;
     }
     Some(valid[0].into())
+}
+
+/// Run the checks side by side. `None` for one that decides nothing.
+fn verdicts(mut checks: Vec<Check>) -> Option<Vec<Option<bool>>> {
+    let jobs = checks
+        .iter_mut()
+        .map(|c| (c.lang, std::mem::take(&mut c.source), c.mode))
+        .collect::<Vec<_>>();
+    let outputs = vm::together(&jobs)?;
+    let judged = checks.iter().zip(outputs);
+    Some(
+        judged
+            .map(|(check, output)| (check.verdict)(&output?))
+            .collect(),
+    )
+}
+
+/// Whether a candidate cannot work in any implementation of its language:
+/// it reads a name nothing defines, puts an SQL clause where none may be,
+/// or sorts by true and false.
+fn unusable(lang: &str, template: &str, option: &str) -> bool {
+    if lang == "sqlite" {
+        let patched = template.replace("___", option);
+        return re!(r"(?i)\bNATURAL\s[^;()]*?\bJOIN\s+\w+(?:\s+(?:AS\s+)?\w+)?\s+(?:ON|USING)\b")
+            .is_match(&patched)
+            // An aggregate has no place in WHERE, nor WHERE after GROUP BY.
+            || re!(r"(?i)\bWHERE\s+(?:COUNT|SUM|AVG|TOTAL)\s*\(").is_match(&patched)
+            || re!(r"(?i)\bGROUP\s+BY\s+[\w.,\s]*\bWHERE\b").is_match(&patched);
+    }
+    if lang == "javascript"
+        && re!(r"\.sort\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*___").is_match(template)
+        && re!(r"^[^?:&|]*[^=<>?:&|][<>]=?[^=<>?:&|][^?:&|]*$").is_match(option)
+    {
+        return true;
+    }
+    // Text in quotes is no name, and neither is an attribute or a letter
+    // of a pattern between slashes.
+    if option.contains(['`', '{'])
+        || lang == "javascript" && option.contains('/')
+        || re!(r#"\b[fF]['"]"#).is_match(option)
+    {
+        return false;
+    }
+    let bare = re!(r#"'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\.\s*[A-Za-z_$][\w$]*"#)
+        .replace_all(option, " ");
+    let known = |name: &str| {
+        // Bound by the candidate itself, or anywhere in the program.
+        let used = crate::harness::pattern::Regex::new(&format!(r"\b{}\b", regex::escape(name)));
+        used.is_ok_and(|r| r.is_match(template) || r.find_iter(&bare).count() > 1)
+            || ["if", "in", "is", "or", "do", "of", "as"].contains(&name)
+    };
+    // Only a name of a letter or two, such as a loop index the program does
+    // not have. A longer one could be a function that is missing here.
+    re!(r"\b[A-Za-z_][\w$]*")
+        .find_iter(&bare)
+        .any(|name| name.len() <= 2 && !known(name.as_str()))
+}
+
+/// Stop a loop that no longer gets anywhere. The stated examples are small,
+/// so a candidate that goes round thousands of times never ends.
+fn bounded(lang: &str, program: &str) -> String {
+    if !re!(r"\bwhile\b").is_match(program) || re!(r"\d{4}").is_match(program) {
+        return program.to_owned();
+    }
+    if lang != "python" {
+        let counted =
+            re!(r"(?m)^(\s*while\s*\(.*\)\s*\{)[ \t]*$").replace_all(program, "$1 __sbTick();");
+        return format!("let __sbTicks = 0;\nconst __sbTick = () => {{ if (++__sbTicks > 3000) throw new RangeError('loop'); }};\n{counted}");
+    }
+    let mut text = String::from(
+        "__sb_n = [0]\ndef __sb_tick():\n    __sb_n[0] += 1\n    if __sb_n[0] > 3000:\n        raise OverflowError('loop')\n",
+    );
+    let mut lines = program.lines().peekable();
+    while let Some(line) = lines.next() {
+        text.push_str(line);
+        text.push('\n');
+        if !re!(r"^\s*while\b[^#]*:\s*(?:#.*)?$").is_match(line) {
+            continue;
+        }
+        if let Some(next) = lines.peek().filter(|l| !l.trim().is_empty()) {
+            let indent = &next[..next.len() - next.trim_start().len()];
+            text.push_str(&format!("{indent}__sb_tick()\n"));
+        }
+    }
+    text
+}
+
+/// Whether a candidate stops on a stated example because it combines types
+/// that Python does not combine, such as `None + 1`. The interpreter's own
+/// words say which types those were.
+fn mistyped(values: &[(String, String)], template: &str, option: &str) -> Check {
+    let calls = values
+        .iter()
+        .map(|(got, _)| got.as_str())
+        .collect::<Vec<_>>();
+    Check {
+        lang: Language::Python,
+        source: format!(
+            "{}\ndef __sb_why():\n    try:\n        [{}]\n    except TypeError as e:\n        return str(e)\n    return ''\n__sb_why()",
+            bounded("python", &template.replace("___", option)),
+            calls.join(", ")
+        ),
+        mode: Output::Value as i32,
+        verdict: Box::new(|said| {
+            let genuine = re!(r"(?x)^(?:
+                  unsupported\ operand\ type\(s\)\ for\ .*(?:'NoneType'|'(?:int|str|list)'\ and\ '(?:int|str|list)')
+                | '(?:NoneType|int)'\ object\ is\ not\ (?:subscriptable|iterable|callable)
+                | '[<>]=?'\ not\ supported\ between\ instances\ of\ '(?:int|float|str|list|tuple|dict|NoneType)'
+                  \ and\ '(?:int|float|str|list|tuple|dict|NoneType)'
+                | can\ only\ concatenate\ )");
+            Some(genuine.is_match(said))
+        }),
+    }
 }
 
 /// A requirement that the result is exact for integers of any size, or
@@ -180,7 +325,7 @@ fn verb(text: &str, firm: bool) -> Option<&str> {
               |is\s+(?:expected|supposed|meant|required)\s+to)\s+
             (?:then\s+|always\s+|still\s+|correctly\s+|now\s+|in\s+turn\s+)?
             (?:be|equal|return|give|yield|produce|output|evaluate\s+to|come\s+out\s+as|come\s+back\s+as
-              |come\s+to|result\s+in|make|deliver|hand\s+back|give\s+back|work\s+out\s+to)\s+
+              |come\s+to|result\s+in|make|deliver|get|see|hand\s+back|give\s+back|work\s+out\s+to)\s+
         | \s*(?:===?|->|=>|-->)\s*
         )");
     let plain = re!(r"(?x)^(?:
@@ -238,15 +383,22 @@ fn examples(lang: &str, header: &str, template: &str) -> Option<Examples> {
         .collect::<Vec<_>>();
     // Words that describe what the code does now, before the repair. With
     // them present only a requirement counts as an example.
-    let marked = re!(
+    let strong = re!(
         r"(?xi)\b(?:currently|right\s+now|at\s+the\s+moment|at\s+present|presently|today|for\s+now
           |so\s+far|wrong\w*|incorrect\w*|mistak\w*|bug\w*|broken|breaks?|fail\w*|instead|actually
-          |unfortunately|as\s+written|as\s+it\s+stands|as\s+is|still|but|yet|although|though
-          |whereas|fix\w*|repair\w*|problem|issue|rather\s+than|keeps?|used\s+to
-          |(?:makes?|making|gets?|getting)\s+(?:it|this|that|the\s+\w+)\s+
+          |unfortunately|as\s+written|as\s+it\s+stands|as\s+is|fix\w*|repair\w*|problem|issue
+          |rather\s+than|used\s+to|(?:makes?|making|gets?|getting)\s+(?:it|this|that|the\s+\w+)\s+
           |so\s+(?:that\s+)?(?:it|this|that)\s+)\b"
     )
     .is_match(header);
+    // A contrast matters only where an example is given.
+    let marked = strong
+        || super::read::sentences(header).into_iter().any(|sentence| {
+            re!(r"(?i)\b(?:still|but|yet|although|though|whereas|keeps?)\b").is_match(sentence)
+                && functions
+                    .iter()
+                    .any(|(name, _)| sentence.contains(&format!("{name}(")))
+        });
     let mut found = Vec::new();
     // "name(arguments) must be VALUE"
     let names = functions.iter().map(|f| f.0).collect::<Vec<_>>();
@@ -263,9 +415,32 @@ fn examples(lang: &str, header: &str, template: &str) -> Option<Examples> {
                         .is_some_and(|gap| gap.trim().is_empty())
                 })
             });
+    // Calls that share the value stated after the last of them.
+    let mut alike = Vec::new();
     for (start, call) in quoted {
         let rest = &header[start + call.len()..];
-        let Some(after) = verb(rest, firm) else {
+        // "leap(2024) and leap(2000) should be True": one value for both.
+        if re!(r"^(?:,\s*(?:and\s+)?|\s+and\s+)[A-Za-z_$][\w$]*\(").is_match(rest) {
+            alike.push(call);
+            continue;
+        }
+        let alike = std::mem::take(&mut alike);
+        // "f(125) has to be 2 and f(100) as 1": the verb is not repeated.
+        if !found.is_empty() && re!(r"\band\s+$").is_match(&header[..start]) {
+            if let Some(m) = re!(r"^\s+(?:as|to|into)\s+").find(rest) {
+                if let Some(value) = stated(&rest[m.end()..]) {
+                    found.push((call.to_owned(), value.to_owned()));
+                    continue;
+                }
+            }
+        }
+        // "With f(3) the result has to be 9", "for f(3) you should get 9".
+        let subject = re!(r"^,?\s+(?:the\s+(?:(?:right|correct|expected)\s+)?(?:result|answer|output|value)|it|you|we|one|i)\b")
+            .find(rest)
+            .map_or(0, |m| m.end());
+        // "f(8) is 2" sets the value straight unless a fault is spoken of.
+        let equals = !marked && re!(r"^\s+(?:is|equals)\s").is_match(rest);
+        let Some(after) = verb(&rest[subject..], firm && !equals) else {
             continue;
         };
         // "must give the size values 2, 0 and 7": one field of each
@@ -292,6 +467,8 @@ fn examples(lang: &str, header: &str, template: &str) -> Option<Examples> {
             found.push((projected, format!("[{}]", values.join(", "))));
         } else if let Some(value) = stated(after) {
             found.push((call.to_owned(), value.to_owned()));
+            let shared = alike.into_iter().map(|c| (c.to_owned(), value.to_owned()));
+            found.extend(shared);
         }
     }
     // "must return VALUE for name(arguments)", or for the one argument.
@@ -341,7 +518,7 @@ fn examples(lang: &str, header: &str, template: &str) -> Option<Examples> {
             // "that is 12" names the value just asked for, whatever else
             // the question requires. "it returns 12" can describe a fault.
             let subject = re!(
-                r"^,?\s+(?:(it|this|the\s+(?:output|function))|(the\s+(?:result|value|total|count|sum))|that|the\s+answer)\b"
+                r"^,?\s+(?:(it|this|the\s+(?:output|function))|(the\s+(?:result|value|total|count|sum))|that|the\s+(?:(?:right|correct|expected|desired|proper|wanted)\s+)?(?:answer|result|value|output|total|count|sum))\b"
             );
             for lead in lead.find_iter(header) {
                 let Some(input) = literal(&header[lead.end()..]) else {
@@ -425,6 +602,8 @@ fn rows(header: &str) -> Option<Vec<String>> {
         r"(?xi)\b(?:(?:must|should|has\s+to|have\s+to|needs?\s+to|ought\s+to|will|shall
           |is\s+(?:expected|supposed|meant|required)\s+to)\s+(?:then\s+|always\s+)?
           (?:return|be|give|produce|yield|output|list|show|contain|read|come\s+out\s+as|come\s+back\s+as)
+        | (?:makes?|making|lets?|letting|gets?|has|have)\s+(?:it|(?:the|this|that)\s+(?:\w+\s+)?(?:query|statement|select|report))\s+
+          (?:to\s+)?(?:return|give|produce|yield|output|list|show)
         | returns|gives|produces|yields|outputs|lists)\s+"
     );
     let filler = re!(
@@ -433,6 +612,13 @@ fn rows(header: &str) -> Option<Vec<String>> {
     let ordered = re!(
         r"(?i),?\s+in\s+(?:exactly\s+|precisely\s+)?(?:that|this|the\s+same|the\s+given|the\s+stated|the\s+listed)\s+(?:order|sequence)\b"
     );
+    // "For the data below that is just Oslo": one row, given as a word.
+    let word = re!(
+        r"(?i)\b(?:for|with|on)\s+(?:the|this|these)\s+(?:\w+\s+)?(?:data|rows|table|sample|values)(?:\s+(?:below|above|here|shown))?,?\s+(?:that|this|it|the\s+(?:answer|result))\s+(?:is|means|gives)\s+(?:just\s+|only\s+|exactly\s+)?([\w-]+)\s*(?:[.;:!?]|$)"
+    );
+    if let (Some(c), None) = (word.captures(header), ordered.find(header)) {
+        return Some(vec![c[1].to_owned()]);
+    }
     let list = match ordered.find(header) {
         Some(order) => {
             let before = &header[..order.start()];
@@ -477,7 +663,7 @@ fn rows(header: &str) -> Option<Vec<String>> {
 /// zero, does not meet them. One that stops in any other way reaches no
 /// verdict, so the question stays undecided.
 fn by_example(lang: &str, examples: &Examples, template: &str, option: &str) -> Option<Check> {
-    let patched = template.replace("___", option);
+    let patched = bounded(lang, &template.replace("___", option));
     match (lang, examples) {
         ("python", Examples::Values(values)) => {
             let tests = values
@@ -485,7 +671,7 @@ fn by_example(lang: &str, examples: &Examples, template: &str, option: &str) -> 
                 .map(|(got, want)| format!("({got}) == ({want})"))
                 .collect::<Vec<_>>();
             let mut check = check_python(format!(
-                "{patched}\ndef __sb_met():\n    try:\n        return bool({})\n    except (KeyError, IndexError, ZeroDivisionError):\n        return False\n__sb_met()",
+                "{patched}\ndef __sb_met():\n    try:\n        return bool({})\n    except {DATA_ERRORS}:\n        return False\n__sb_met()",
                 tests.join(" and ")
             ))?;
             // The answer rests on what the candidates return, so each must

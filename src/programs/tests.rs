@@ -130,7 +130,7 @@ fn set_up_statements_and_reply_notes() {
 fn questions_asked_in_other_words() {
     // The asker's aim in a first sentence, and a note on writing the sign.
     answer("I want to see how floor division treats negatives before I rely on it. Which integer does this Python 3 code print? Answer with that integer alone, including a leading minus sign if it has one.\nprint(-9 // 4 - 1)", "-4");
-    answer("Each parcel is weighed twice. What integer comes out when this Python 3 code runs? Reply with just that integer.\nw = [3, 8, 5]\nprint(sum(w) * 2)", "32");
+    answer("Each parcel is weighed on two scales. What integer comes out when this Python 3 code runs? Reply with just that integer.\nw = [3, 8, 5]\nprint(sum(w) * 2)", "32");
     // The program works the question out and prints only that.
     answer("A stair climber takes 1 or 3 steps at a time. According to this Python 3 program, how many ways are there to climb 9 steps? Digits only.\ndef ways(n):\n    return 1 if n == 0 else sum(ways(n - s) for s in (1, 3) if s <= n)\nprint(ways(9))", "19");
     answer("What value does kept have once this JavaScript has run? Answer with a JSON array only.\nconst kept = [5, 12, 7].filter(v => v > 6);", "[12,7]");
@@ -157,7 +157,7 @@ fn a_story_does_not_change_what_is_asked() {
         // The story uses words that would be conditions, forms or output
         // verbs if they stood in the question.
         ("A walker halves even numbers and triples odd ones before each step is recorded. Which two integers does this Python 3 script display? Give only the two integers separated by one space.", walk, "8 16"),
-        ("Print jobs pile up while integers are halved. What ends up in peak once this Python snippet has run? Answer with the integer only.", walk, "16"),
+        ("Print jobs pile up at the copy shop. What ends up in peak once this Python snippet has run? Answer with the integer only.", walk, "16"),
         ("What is written to stdout by this Python code when it is run? Just the output line, nothing else.", walk, "8 16"),
         ("In this Python snippet, what is the list low once every statement has run? Reply with a JSON array only.", stock, "[\"bolt\", \"gear\"]"),
         ("What does stock hold at the end of this Python code? Give it as a JSON object only.", stock, "{\"nut\": 7, \"bolt\": 5, \"gear\": 2}"),
@@ -362,5 +362,312 @@ fn requirements_stated_in_other_ways() {
         ("This Python 3 function scales its input: clamp_all([1], 0, 9) must be 4 times shorter. Which expression fills the ___? Reply with the letter only.", clamp),
     ] {
         assert_eq!(ask(header, code), None, "{header}");
+    }
+}
+
+fn ask(header: &str, code: &str) -> Option<String> {
+    let before = solve(&format!("{header}\n{code}")).map(|p| p.1);
+    let after = solve(&format!("{code}\n\n{header}")).map(|p| p.1);
+    // The place of the program says nothing about the question.
+    assert_eq!(before, after, "{header}");
+    before
+}
+
+const JARS: &str =
+    "jars = [40, 15, 22]\njars.sort()\nfor i, ml in enumerate(jars):\n    jars[i] = ml + i * 10";
+const TILES: &str = "wide = 0\nfor side in (6, 2, 9):\n    wide += side\nprint(wide, side)";
+const CREW: &str = "WITH crew(who, watch) AS (VALUES ('Ida', 2), ('Gus', 4), ('Lea', 3))\nSELECT who FROM crew WHERE watch > 2 ORDER BY watch;";
+
+#[test]
+fn a_program_anywhere_in_the_prompt() {
+    let pump = "const flow = [4, 1, 3];\nconst peak = flow.map(f => f * f);\npeak.reverse();";
+    for (task, expected) in [
+        (format!("```python\n{JARS}\n```\n\nWhat is in jars at the end? JSON array only."), "[15, 32, 60]"),
+        (format!("Three jars stand on a shelf (Python 3).\n\n{JARS}\n\nOnce the loop has ended, what does jars look like? Only a JSON array, please."), "[15, 32, 60]"),
+        (format!("Q: python 3, exact output?\n\n    {}\n\nThanks!", TILES.replace('\n', "\n    ")), "17 9"),
+        (format!("Hi all \u{2014} what array does peak refer to when this JavaScript is done? JSON, nothing else.\n{pump}"), "[9,1,16]"),
+        (format!("{CREW}\n\nThat is SQLite. Who comes back, in order? A JSON array of strings."), "[\"Lea\",\"Gus\"]"),
+        // Characters outside ASCII, in the program and around it.
+        ("Which text does this Python 3 program print? Exact line only.\nprint('na\u{ef}ve'.upper()[:2], len('d\u{e9}j\u{e0}'))".to_owned(), "NA 4"),
+    ] {
+        assert_eq!(solve(&task).map(|p| p.1).as_deref(), Some(expected), "{task}");
+    }
+    for task in [
+        // Two programs, and nothing that says which one is meant.
+        format!("```python\n{JARS}\n```\n\n```python\n{TILES}\n```\n\nWhat does this print? Exact output only."),
+        // The program ends in the middle of a statement.
+        "What does this Python 3 program print? Exact output only.\nprint(sum([1, 2,".to_owned(),
+    ] {
+        assert_eq!(solve(&task), None, "{task}");
+    }
+}
+
+#[test]
+fn varied_requests_for_the_same_result() {
+    for header in [
+        "Work through this Python 3 program and write down the line it prints.",
+        "You are given a Python 3 program. State its output.",
+        "Floor tiles, laid by hand. Which two numbers appear on the screen? Python 3, just the numbers.",
+        "I maintain this Python 3 script for my aunt. What will she see when she runs it? Only the exact line, please.",
+        "How wide is the floor and what was the last side? The Python 3 program prints both on one line; send that line only.",
+        "Think about when a loop variable stays alive. What does this Python 3 code print? Answer with the printed line only.",
+    ] {
+        assert_eq!(ask(header, TILES).as_deref(), Some("17 9"), "{header}");
+    }
+    for header in [
+        "Show me the end state of jars for this Python 3 snippet, as a JSON array and without commentary.",
+        "A list called jars is updated in place by this Python 3 snippet. What is it in the end? JSON array only.",
+        "What does this Python 3 snippet leave in jars? Reply with a JSON array.",
+        "For exercise 12 of my workbook I need jars once this Python 3 code has finished. JSON array, no spare words.",
+    ] {
+        let found = ask(header, JARS);
+        let expected = (!header.contains("spare")).then_some("[15, 32, 60]");
+        assert_eq!(found.as_deref(), expected, "{header}");
+    }
+    for header in [
+        "Give the names as a JSON array. SQLite.",
+        "Send the rows of this SQLite query back as a JSON array of strings, same order as the query.",
+    ] {
+        assert_eq!(ask(header, CREW).as_deref(), Some("[\"Lea\",\"Gus\"]"), "{header}");
+    }
+    let halve = "def halve(n):\n    return [n // 2, n - n // 2]";
+    for header in [
+        "halve(9) returns a list. Which one? Python 3, JSON array only.",
+        "What comes back from halve(9) in Python 3? A JSON array only.",
+    ] {
+        assert_eq!(ask(header, halve).as_deref(), Some("[4, 5]"), "{header}");
+    }
+    // An expression over the variables is evaluated as it is written.
+    assert_eq!(
+        ask(
+            "What is the value of `len(jars) + jars[0]` after this Python 3 code? Integer only.",
+            JARS
+        )
+        .as_deref(),
+        Some("18")
+    );
+}
+
+#[test]
+fn requests_that_want_more_than_the_program_gives() {
+    for (code, headers) in [
+        (TILES, &[
+            // Other data, or another program.
+            "What does this Python 3 program print if the 2 is a 3? Exact output only.",
+            "The last side is really 5. What does this Python 3 program print? Exact output only.",
+            "Someone took out the 2. What does this Python 3 program print, that 2 being gone? Exact output only.",
+            "wide starts out at 100. What does this Python 3 program print? Exact output only.",
+            "What does this Python 3 program print? wide was already ten. Exact output only.",
+            "What does this Python 3 program print once \"side\" goes? Exact output only.",
+            // Another moment of the run.
+            "What is wide after two rounds of the loop in this Python 3 program? Integer only.",
+            // A further step with the result, or a part of it.
+            "What does this Python 3 program print, backwards? Exact output only.",
+            "What does this Python 3 program print? Round to tens. Exact output only.",
+            "What does this Python 3 program print? Put the numbers in brackets. Nothing else.",
+            "What do the two numbers printed by this Python 3 program add up to? Integer only.",
+            "What gap lies between the two numbers this Python 3 program prints? Integer only.",
+            "What does this Python 3 program print? Reply with one more than that. Integer only.",
+            "What is the longest number this Python 3 program prints? Integer only.",
+            // The text of the program.
+            "Which line of this Python 3 program prints? Just the number.",
+            "What name does the loop variable of this Python 3 program have? One word only.",
+        ][..]),
+        (JARS, &[
+            "What is jars after this Python 3 code, without the smallest? JSON array only.",
+            "What was jars like prior to the loop in this Python 3 code? JSON array only.",
+            "What is jars in this Python 3 code for jars = [1]? JSON array only.",
+            "What is jars after this Python 3 code? Leave out the first. JSON array only.",
+            "What are the indexes of jars after this Python 3 code? JSON array only.",
+            "What is the value of jars[0] + ml after this Python 3 code, plus 1? Integer only.",
+        ][..]),
+        (CREW, &[
+            "SQLite. Give the names sorted by length, as a JSON array.",
+            "SQLite. Give the columns it returns as a JSON array.",
+            "SQLite. Which names come back once Ida has watch 9? JSON array only.",
+            "SQLite. Give the names that do not come back as a JSON array.",
+        ][..]),
+    ] {
+        for header in headers {
+            assert_eq!(ask(header, code), None, "{header}");
+        }
+    }
+}
+
+#[test]
+fn choices_that_words_or_errors_decide() {
+    let fits = "def fits(boxes, room):\n    return ___\n\n1) sum(boxes) <= room\n2) sum(boxes) < room\n3) sum(boxes) + b <= room\n4) len(boxes) <= room";
+    let round = "def crates(eggs):\n    return ___\n\nOptions:\nA) `eggs // 12`\nB) `-(-eggs // 12)`\nC) `round(eggs / 12)`\nD) `eggs // 12 + 1`";
+    let odd = "def odd(n):\n    return ___\n\nA) n % 2 == 1\nB) n % 2 == 0\nC) n > 2";
+    let late = "def late(jobs):\n    clock = worst = 0\n    for need, due in sorted(jobs, key=___):\n        clock += need\n        worst = max(worst, clock - due)\n    return worst\n\nA) lambda j: j[0]\nB) lambda j: j[1]\nC) lambda j: -j[0]";
+    for (header, code, expected) in [
+        // Digits as labels, and a candidate with a name nothing defines.
+        ("fits([2, 3], 5) must be True and fits([4, 3], 5) must be False. Which number belongs in the blank of this Python 3 function? Reply with that number only.", fits, Some("1")),
+        // One value stated for two calls.
+        ("odd(3) and odd(7) should be True, odd(4) should be False. Which option fills the gap? Python 3, letter only.", odd, Some("A")),
+        // The words name the task where the example fits two candidates.
+        ("Eggs go into crates of 12 and every egg needs a place, so the number of crates is rounded up: crates(30) must be 3. Which option is right for this Python 3 function? Letter only.", round, None),
+        ("late(jobs) must return the smallest worst overrun any order of the jobs can have; late([(3, 9), (2, 2)]) must be 0. Which sort key does that for every list? Python 3, letter only.", late, Some("B")),
+        // A question for the candidate that does not work, or for another letter.
+        ("odd(3) must be True. Which option is never correct? Python 3, letter only.", odd, None),
+        ("odd(3) must be True and odd(4) must be False. What is the letter after the right option? Python 3, letter only.", odd, None),
+        ("odd(3) should be True but the result is False. Which option causes that? Python 3, letter only.", odd, None),
+    ] {
+        assert_eq!(ask(header, code).as_deref(), expected, "{header}");
+    }
+}
+
+#[test]
+fn output_the_guest_and_cpython_write_differently() {
+    let header = "What does this Python 3 program print? Exact output only.";
+    // Output without a closing line break is complete.
+    assert_eq!(
+        ask(header, "for n in (3, 1):\n    print(n * 2, end='')").as_deref(),
+        Some("62")
+    );
+    for code in [
+        // A list that holds itself.
+        "ring = [1]\nring.append(ring)\nprint(ring)",
+        // A dictionary keyed by a set, written out.
+        "print({frozenset({'b', 'a'}): 1})",
+        // Two lines are no single answer.
+        "print(1)\nprint(2, end='')",
+    ] {
+        assert_eq!(ask(header, code), None, "{code}");
+    }
+}
+
+const SHELF: &str = "def tally(n):\n    return ___\n\nA) n * 2\nB) n * 3\nC) n + 2";
+
+/// A question of each kind in two halves: what stands before the request, and
+/// the request. The program comes last.
+const TASKS: [(&str, &str, &str, &str); 4] = [
+    (
+        "",
+        "What does this Python 3 program print? Exact output only.",
+        TILES,
+        "17 9",
+    ),
+    (
+        "Three jars stand on a shelf.",
+        "What is jars after this Python 3 code? JSON array only.",
+        JARS,
+        "[15, 32, 60]",
+    ),
+    (
+        "",
+        "Which names does this SQLite query return, in order? JSON array only.",
+        CREW,
+        "[\"Lea\",\"Gus\"]",
+    ),
+    (
+        "tally(5) must be 15.",
+        "Which option fills the blank of this Python 3 function? Letter only.",
+        SHELF,
+        "B",
+    ),
+];
+
+#[test]
+fn a_sentence_that_changes_the_task_is_never_skipped() {
+    for note in [
+        // An order that is neither the request nor a note on the reply.
+        "Triple whatever comes out.",
+        "Take six off it.",
+        "Cube the outcome.",
+        "Put a hash in front.",
+        "Begin with fifty.",
+        "Leave out whichever is smallest.",
+        "Kindly supply the one after it.",
+        // A statement about a part of the task or of its result.
+        "The final one is a dummy.",
+        "Two more turn up at the close.",
+        "Each of them weighs double.",
+        "It is off by three.",
+        "That is only a half of it.",
+        "All of this happens twice.",
+        "The last step never runs.",
+        "The opening value should have been four.",
+        // The same with things of a story.
+        "A spare one was put aside and has to be deducted.",
+        "The clerk typed a nine for a one.",
+        "Every price goes up by a tenth tomorrow.",
+        "My boss wants the figure with tax.",
+        "Half the parcels came back.",
+        "Each parcel is weighed twice.",
+        "Print jobs pile up while integers are halved.",
+        // A further question, or a part of the result.
+        "What would the next one be?",
+        "How many digits does it have?",
+        "Tell me what comes after that.",
+        "I need the square of it.",
+    ] {
+        for (before, request, code, _) in TASKS {
+            for task in [
+                format!("{note} {before} {request}\n{code}"),
+                format!("{before} {note} {request}\n{code}"),
+                format!("{before} {request} {note}\n\n{code}"),
+                format!("{before} {request}\n\n{code}\n\n{note}"),
+            ] {
+                assert_eq!(solve(&task), None, "{task}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_clause_joined_to_the_request_is_never_skipped() {
+    for clause in [
+        ", then triple it",
+        ", and take six off",
+        " and tack a zero on",
+        ", less two",
+        ", or its mirror image",
+        " with a hundred knocked off",
+        ", in base three",
+        ", but backwards",
+        " once you leave out the smallest",
+        "; the first one does not count",
+        " (minus one)",
+        " and by how much does it miss fifty",
+    ] {
+        for (before, request, code, _) in TASKS {
+            let joined = request.replacen('?', &format!("{clause}?"), 1);
+            let task = format!("{before} {joined}\n{code}");
+            assert_eq!(solve(&task), None, "{task}");
+        }
+    }
+}
+
+#[test]
+fn harmless_remarks_leave_the_question_as_it_is() {
+    for remark in [
+        "Hello there!",
+        "A carpenter cuts planks for garden sheds.",
+        "Hikers sign a book at the hut.",
+        "My cousin keeps bees and logs the honey per hive.",
+        "I found this in an old notebook.",
+        "This is for a workshop on scoping.",
+        "Our intern wrote this during lunch.",
+        "Exercise 7.",
+    ] {
+        for (before, request, code, expected) in TASKS {
+            let task = format!("{remark} {before} {request}\n{code}");
+            assert_eq!(
+                solve(&task).map(|p| p.1).as_deref(),
+                Some(expected),
+                "{task}"
+            );
+        }
+    }
+    for remark in ["Thanks!", "Thanks in advance.", "Nothing else, please."] {
+        for (before, request, code, expected) in TASKS {
+            let task = format!("{before} {request} {remark}\n{code}");
+            assert_eq!(
+                solve(&task).map(|p| p.1).as_deref(),
+                Some(expected),
+                "{task}"
+            );
+        }
     }
 }

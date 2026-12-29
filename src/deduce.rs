@@ -6,8 +6,8 @@
 /// Several literal pieces are joined, so shared sub-patterns can be reused.
 macro_rules! re {
     ($($piece:expr),+ $(,)?) => {{
-        static PATTERN: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new(concat!($($piece),+)).unwrap());
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> =
+            std::sync::LazyLock::new(|| crate::harness::pattern::Regex::new(concat!($($piece),+)).unwrap());
         warmable!(PATTERN);
         &*PATTERN
     }};
@@ -19,6 +19,22 @@ mod claim;
 mod clause;
 #[path = "deduce/culprit.rs"]
 mod culprit;
+#[path = "deduce/gist.rs"]
+mod gist;
+#[path = "deduce/gist_ask.rs"]
+mod gist_ask;
+#[path = "deduce/gist_grid.rs"]
+mod gist_grid;
+#[path = "deduce/gist_league.rs"]
+mod gist_league;
+#[path = "deduce/gist_order.rs"]
+mod gist_order;
+#[path = "deduce/gist_ring.rs"]
+mod gist_ring;
+#[path = "deduce/gist_row.rs"]
+mod gist_row;
+#[path = "deduce/gist_said.rs"]
+mod gist_said;
 #[path = "deduce/grid.rs"]
 mod grid;
 #[path = "deduce/league.rs"]
@@ -46,6 +62,65 @@ pub(super) fn solve(task: &str) -> Option<String> {
     if task.len() > 4096 {
         return None;
     }
+    // The second reading weighs every sentence itself; the first leaves
+    // that to `grounded`.
+    first(task)
+        .filter(|_| gist::grounded(task))
+        .or_else(|| second(task))
+        .filter(|_| !gist::upset(task) && gist_ask::plainly(task))
+}
+
+type Second = fn(&[gist::Stmt], &[String]) -> Option<String>;
+
+// The tolerant reading, for wording and layouts the first reading declines.
+fn second(task: &str) -> Option<String> {
+    let has = |word: &str| task.contains(word);
+    let said = has("\"") || has(": ");
+    let gates: [(bool, Second); 7] = [
+        (
+            said && (has(" one") || has("One") || has(" 1 ")),
+            gist_said::culprit,
+        ),
+        (said, gist_said::kinds),
+        (
+            has(" point") || has("Point") || has(" draw"),
+            gist_league::league,
+        ),
+        (
+            has("clockwise") || has("opposite") || has("round") || has("circ"),
+            gist_ring::ring,
+        ),
+        (
+            has("number") || has("label") || has("left to right"),
+            gist_row::row,
+        ),
+        (has("bject") || has("map") || has("dict"), gist_grid::grid),
+        (
+            [
+                "finish", "race", "place", "ahead", "behind", "beat", "rank", " order", "fast",
+            ]
+            .iter()
+            .any(|word| has(word)),
+            gist_order::race,
+        ),
+    ];
+    if !gates.iter().any(|(open, _)| *open) {
+        return None;
+    }
+    let mut stmts = gist::layout(task)?;
+    let names = gist::names(&stmts);
+    if gist::related(&stmts, &names) || gist::run_on(&stmts) {
+        return None;
+    }
+    gist::chatter(&mut stmts, &names);
+    gist::mark(&mut stmts, &names);
+    gates
+        .iter()
+        .filter(|(open, _)| *open)
+        .find_map(|(_, tool)| tool(&stmts, &names))
+}
+
+fn first(task: &str) -> Option<String> {
     let has = |word: &str| task.contains(word);
     // Each tool is tried only when its tell-tale words are present.
     let gates: [(bool, Tool); 7] = [
@@ -105,6 +180,9 @@ pub(super) fn solve(task: &str) -> Option<String> {
         .find_map(|(_, tool)| tool(&sentences))
 }
 
+#[cfg(test)]
+#[path = "deduce/fresh.rs"]
+mod fresh;
 #[cfg(test)]
 #[path = "deduce/reworded.rs"]
 mod reworded;

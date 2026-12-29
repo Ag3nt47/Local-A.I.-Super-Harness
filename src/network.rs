@@ -1,6 +1,6 @@
 //! Exact shortest paths and project schedules on small explicit graphs.
 //! Keep identifiers case-sensitive even when recognizing prose.
-use regex::Regex;
+use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
 const NODES: usize = 64;

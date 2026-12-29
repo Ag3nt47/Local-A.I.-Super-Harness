@@ -1,5 +1,6 @@
 //! Remainders: a count known only by what is left over when it is grouped
 //! several ways, and the remainder of a sum of large powers.
+use super::plain::{aside, mere};
 use super::text::{cap, cut, idle, loaded, named, number, plural, words, Reply};
 use super::Question;
 
@@ -155,9 +156,10 @@ fn asked(ask: &str) -> Option<&str> {
     )
     .captures(ask)?;
     let rest = ["rest", "tail", "more", "last"].map(|group| named(&found, group));
-    let fine = rest
-        .iter()
-        .all(|rest| idle(rest, &["there", "all", "total", "exactly", "must", "were"]));
+    let fine = rest.iter().all(|rest| {
+        idle(rest, &["there", "all", "total", "exactly", "must", "were"])
+            && mere(rest, &["contain", "hold", "own", "attend", "attends"])
+    });
     fine.then(|| {
         found
             .name("w")
@@ -289,7 +291,7 @@ pub(super) fn together(question: &Question) -> Option<String> {
         let fine = if *touched {
             idle(fact, &joiners)
         } else {
-            idle(fact, &["some"])
+            aside(fact)
         };
         if !fine {
             return None;

@@ -87,7 +87,6 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let mut clues = vec![Clue::At(Who::Person(0), 1)];
     let mut nouns: Vec<String> = Vec::new();
     let mut round = false;
-    let mut lead = text::Lead::default();
     for line in &doc.body {
         let said = reader(&CLUES).read(&line.words);
         // "A's seat" and "A's" are where A sits.
@@ -122,7 +121,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
         let said = re!(r"^(@\d) adj bef (@\d) (cw|acw)$")
             .replace(&said, "$2 adj $3 $1")
             .into_owned();
-        if !lead.admits(&said, &[]) {
+        if !text::speaks(&said, &[]) {
             return None;
         }
         if let (Some(clue), None) = (text::compound(&said, None, 4, &read), &line.quote) {
@@ -157,7 +156,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     }
     // Everybody in turn: the question and the instruction between them
     // name one person to start from and one direction.
-    let (stated, order) = text::array_reply(&reply)?;
+    let (stated, order) = text::array_reply(&reply, &nouns)?;
     let order = order.as_str();
     let (mut from, mut clockwise) = (None, None);
     for token in question

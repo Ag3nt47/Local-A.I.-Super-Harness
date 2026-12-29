@@ -6,8 +6,8 @@
 /// The parts are joined, so shared fragments can be spliced in.
 macro_rules! re {
     ($($part:expr),+ $(,)?) => {{
-        static PATTERN: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new(concat!($($part),+)).unwrap());
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> =
+            std::sync::LazyLock::new(|| crate::harness::pattern::Regex::new(concat!($($part),+)).unwrap());
         warmable!(PATTERN);
         &*PATTERN
     }};
@@ -72,6 +72,8 @@ macro_rules! rule {
     };
 }
 
+#[path = "tally/blots.rs"]
+mod blots;
 #[path = "tally/chance.rs"]
 mod chance;
 #[path = "tally/clauses.rs"]
@@ -82,12 +84,34 @@ mod codes;
 mod cond;
 #[path = "tally/dice.rs"]
 mod dice;
+#[path = "tally/divide.rs"]
+mod divide;
 #[path = "tally/draws.rs"]
 mod draws;
+#[path = "tally/figures.rs"]
+mod figures;
+#[path = "tally/form.rs"]
+mod form;
+#[path = "tally/heaps.rs"]
+mod heaps;
+#[path = "tally/idiom.rs"]
+mod idiom;
+#[path = "tally/layout.rs"]
+mod layout;
+#[path = "tally/locks.rs"]
+mod locks;
+#[path = "tally/luck.rs"]
+mod luck;
 #[path = "tally/masks.rs"]
 mod masks;
+#[path = "tally/mods.rs"]
+mod mods;
+#[path = "tally/plain.rs"]
+mod plain;
 #[path = "tally/powers.rs"]
 mod powers;
+#[path = "tally/queue.rs"]
+mod queue;
 #[path = "tally/ranges.rs"]
 mod ranges;
 #[path = "tally/residues.rs"]
@@ -98,8 +122,14 @@ mod rolls;
 mod rowrules;
 #[path = "tally/rows.rs"]
 mod rows;
+#[path = "tally/scan.rs"]
+mod scan;
+#[path = "tally/sift.rs"]
+mod sift;
 #[path = "tally/text.rs"]
 mod text;
+#[path = "tally/throws.rs"]
+mod throws;
 
 /// A question with its reply sentence taken off.
 struct Question<'a> {
@@ -112,16 +142,20 @@ struct Question<'a> {
 
 pub(super) fn solve(task: &str) -> Option<String> {
     // A cheap test first: every family names one of these.
-    const TOPICS: [&str; 9] = [
+    const TOPICS: [&str; 13] = [
         "how many",
         "count",
-        "probability",
+        "probab",
+        " p(",
         "chance",
         "remainder",
         "digit",
         " mod ",
         "modulo",
         "number of",
+        "likel",
+        "divid",
+        "arrange",
     ];
     if task.len() > 4096 {
         return None;
@@ -131,7 +165,27 @@ pub(super) fn solve(task: &str) -> Option<String> {
         return None;
     }
     let task = text::fold(task)?;
-    let mut raw = text::sentences(&task);
+    // The strict readers first; the loose ones only where those decline.
+    strict(&task).or_else(|| {
+        let scan = scan::scan(&task)?;
+        let tools: [fn(&scan::Scan) -> Option<String>; 8] = [
+            throws::solve,
+            luck::solve,
+            blots::solve,
+            mods::solve,
+            locks::solve,
+            heaps::solve,
+            queue::solve,
+            sift::solve,
+        ];
+        tools.iter().find_map(|tool| tool(&scan))
+    })
+}
+
+/// Read the question sentence by sentence, each against the forms a tool
+/// knows.
+fn strict(task: &str) -> Option<String> {
+    let mut raw = text::sentences(task);
     // The closing sentences may say how to reply; two of them must agree.
     let mut reply = None;
     for _ in 0..2 {
@@ -184,6 +238,9 @@ pub(super) fn solve(task: &str) -> Option<String> {
     tools.iter().find_map(|tool| tool(&question))
 }
 
+#[cfg(test)]
+#[path = "tally/loose_tests.rs"]
+mod loose_tests;
 #[cfg(test)]
 #[path = "tally/tests.rs"]
 mod tests;
