@@ -56,8 +56,11 @@ the default HTTP loopback server. Redirects and environment proxies are off.
 
 No native model tool calling is required. The proxy preserves requests with
 tool protocols, constrained response formats, multiple choices and non-text
-final messages. System instructions, history, token limits, stop sequences
-and stream options can suppress direct answers. Use a plain text string with /python or /python literal on
+final messages. System instructions, history, stop sequences and stream
+options can suppress direct answers. An exact answer is returned whole even
+when it is longer than max_tokens, because a model stopped at that limit
+could only return part of it. Start with --strict-limit to send such
+requests to the model. Use a plain text string with /python or /python literal on
 its own first line to keep that command local. Inline text, attachments
 and message content arrays can be sent to the upstream service.
 The proxy does not implement the Responses API or the native Ollama API.

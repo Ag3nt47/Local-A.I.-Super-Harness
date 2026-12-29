@@ -30,6 +30,9 @@ pub struct Server {
     pub budget: usize,
     pub skills: HashMap<String, String>,
     pub lean: bool,
+    /// Hand a request to the model when a tool's answer is longer than the
+    /// request's output limit, counted in bytes.
+    pub strict_limit: bool,
 }
 
 type Shared = Arc<Server>;
@@ -117,6 +120,7 @@ impl Server {
             budget: 720,
             skills: HashMap::new(),
             lean: false,
+            strict_limit: false,
         })
     }
 
@@ -190,13 +194,17 @@ impl Server {
             .and_then(|v| v["content"].as_str())
             .expect("validated user");
         if let Some(answer) = &plan.answer {
-            // A system prompt, history or output constraint can change even a simple math task.
+            // A system prompt, history or stop sequence can change even a simple math task.
+            // An output limit bounds what the model may generate. A computed answer
+            // generates nothing, and a model cut off at the limit could only return
+            // part of it, so the answer goes back whole unless the limit is strict.
             let bytes = answer.len() as u64;
             if messages.len() != 1
-                || ["max_tokens", "max_completion_tokens"].iter().any(|k| {
-                    body.get(*k)
-                        .is_some_and(|v| v.as_u64().unwrap_or_default() < bytes)
-                })
+                || self.strict_limit
+                    && ["max_tokens", "max_completion_tokens"].iter().any(|k| {
+                        body.get(*k)
+                            .is_some_and(|v| v.as_u64().unwrap_or_default() < bytes)
+                    })
                 || ["stop", "stream_options"]
                     .iter()
                     .any(|k| body.get(*k).is_some_and(|v| !v.is_null()))
@@ -440,12 +448,23 @@ mod tests {
             ("tools", json!([])),
             ("response_format", json!({"type":"json_object"})),
             ("n", json!(2)),
-            ("max_tokens", json!(1)),
             ("stop", json!("2")),
         ] {
             let mut b = request("22+23");
             b[key] = value;
             assert!(s.prepare(&mut b).answer.is_none());
+        }
+        // A computed answer comes back whole under an output limit, unless
+        // the server was started with a strict limit.
+        for key in ["max_tokens", "max_completion_tokens"] {
+            let mut b = request("22+23");
+            b[key] = json!(1);
+            assert_eq!(s.prepare(&mut b).answer.as_deref(), Some("45"));
+            s.strict_limit = true;
+            assert!(s.prepare(&mut b).answer.is_none());
+            b[key] = json!(2);
+            assert_eq!(s.prepare(&mut b).answer.as_deref(), Some("45"));
+            s.strict_limit = false;
         }
         let mut b = request("22+23");
         b["messages"]

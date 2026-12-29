@@ -39,6 +39,9 @@ struct Args {
     /// Disable skill hints and retrieval, keep exact shortcuts
     #[arg(long, global = true)]
     lean: bool,
+    /// Ask the model when a tool's answer is longer than the request's max_tokens
+    #[arg(long, global = true)]
+    strict_limit: bool,
 }
 
 #[derive(Subcommand)]
@@ -171,6 +174,7 @@ async fn main() -> Result<()> {
     state.index = index;
     state.budget = args.context_chars.min(8192);
     state.lean = args.lean;
+    state.strict_limit = args.strict_limit;
     if let Some(path) = args.skills {
         if path.metadata()?.len() > 65536 {
             return Err("Skills file exceeds 64 KiB".into());

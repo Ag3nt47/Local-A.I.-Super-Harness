@@ -156,7 +156,7 @@ For the larger comparison, see [the frozen 100-task suite, results and replay in
 
 The first command isolates warm routing. The second compares the running proxy and upstream on the same 12 tasks with separate results for shortcuts and generated answers. See [the development run](BENCHMARK.md) and [12 fresh tasks](HOLDOUT.md). A small test is useful for spotting regressions. It cannot establish frontier parity, universal speedups or changes to model weights.
 
-Direct answers are conservative. History, system messages, stop sequences and restrictive output options can require inference. Tool requests, structured response formats and non-text final messages pass through. Use the native model server for other APIs. To contribute, run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`.
+Direct answers are conservative. History, system messages and stop sequences can require inference. An exact answer is returned whole even when it is longer than the request's `max_tokens`; start with `--strict-limit` to send those requests to the model. Tool requests, structured response formats and non-text final messages pass through. Use the native model server for other APIs. To contribute, run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`.
 
 ## Artwork
 

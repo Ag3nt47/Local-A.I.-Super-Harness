@@ -26,9 +26,15 @@ def collect(base, model, suite, output):
         raise FileExistsError(output)
     cases = compare.read_suite(HERE / suite)
     compare.ask(base, model, "Reply only OK.")
+    # An interrupted run continues from the replies it already saved.
     partial = output.with_name(output.name + ".partial")
-    with partial.open("w", encoding="utf-8") as out:
+    done = set()
+    if partial.exists():
+        done = {json.loads(line)["id"] for line in partial.read_text(encoding="utf-8").splitlines()}
+    with partial.open("a", encoding="utf-8") as out:
         for n, case in enumerate(cases, 1):
+            if case["id"] in done:
+                continue
             row = compare.ask(base, model, case["prompt"])
             row.pop("request", None)
             row.update(id=case["id"], passed=compare.score(case, row["answer"]))
