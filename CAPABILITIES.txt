@@ -1,4 +1,4 @@
-SwitchBlade 0.5.0
+SwitchBlade 0.6.0
 Free local AI harness | Windows, macOS and Linux
 https://github.com/Ag3nt47/Local-A.I.-Super-Harness
 
@@ -7,7 +7,8 @@ WHAT IT DOES
 SwitchBlade sits between a local chat client and a model. On a supported
 request it computes the answer locally. Otherwise it can add a short skill,
 reference or project excerpt before forwarding one request. Ordinary chat
-uses zero or one model calls. No extra model is loaded for planning.
+uses zero or one model calls. Only lash work, the agent, makes more.
+No extra model is loaded for planning.
 
 The harness does not change weights or train on feedback. A correct tool
 answer measures the combined system. Accuracy and speed depend on the
@@ -26,6 +27,8 @@ Standalone
   lash stats
   lash bench
   lash licenses
+  lash work --model MODEL --check "python3 -m pytest -q" "Fix the rounding"
+  lash runs | show | apply | undo | tell | profile | lesson | cases | map | bus
 
 Use lash --help or lash COMMAND --help for full syntax. Each multiline
 example below is a complete prompt. Paste it in chat or pass it as one
@@ -91,8 +94,8 @@ The proxy does not implement the Responses API or the native Ollama API.
   when part of it is not understood. Since 0.5.0 they find quantities,
   names and rules by clause, in any sentence order, and decline when an
   unread word could carry meaning. They cover the wordings they were
-  built from and little beyond: on 100 questions by new authors they
-  answered 7, none wrongly. Families:
+  built from and some beyond: on 100 questions by new authors they
+  answered 17, none wrongly. Families:
     Figures   integer systems with stated totals, chained percentages,
               draw-off-and-replace mixtures, worded sequences, trip costs
               and changing ratios.
@@ -117,7 +120,7 @@ The proxy does not implement the Responses API or the native Ollama API.
               directories, filled-in notices, working days, lockouts,
               knockout brackets and league tables.
   They match the wording they were built from. A question of the same kind
-  in other words usually goes to the model. See evals/rewrites/README.md.
+  in other words usually goes to the model. See evals/fourth/README.md.
 
 04  ROUTES AND PROJECT SCHEDULES
 
@@ -270,7 +273,28 @@ Blue,pending,4
   Skill routes include code, trace, repair, concise, recall, reference,
   review, debug, test, sql, reason, compare, plan, write, summary and pass.
 
-08  PRIVACY, FEEDBACK AND PERFORMANCE
+08  WORK ON A PROJECT WITH A SMALL MODEL
+
+  lash work changes a project in a copy and proves it with your checks.
+  AGENT.md lists each capability with its code, and what is missing.
+  Replies     schema-bound, repaired when nearly right, or code blocks
+              merged by function for models that break JSON.
+  Context     the server's real window, short logs with the full text on
+              disk, at most five tools, fresh files and checklist each turn.
+  Control     plan on disk, loop detection, retry limits, a bigger model for
+              one stuck step.
+  Proof       syntax and checks after every change. Tests are read-only.
+  Safety      sandbox without network, secrets left out, named hosts only,
+              a person for risky or unproven changes, apply and undo.
+  Thinking    several replies compared by the checks, plans judged by a
+              separate pass, a reviewer that sees only goal and diff.
+  Memory      tiered AGENTS.md rules, lessons, replayed fixes, tool notes,
+              training pairs as JSON lines.
+  Fitting     eleven short questions per new model set the loop.
+  Clients     lash tell, or lash bus with JSON-RPC and an event stream.
+  Regression  lash cases keeps runs and repeats them for a new model.
+
+09  PRIVACY, FEEDBACK AND PERFORMANCE
 
   The standalone server listens on IPv4 loopback and rejects browser Origin
   headers. Set LASH_TOKEN for local bearer authentication. It is required
@@ -292,7 +316,7 @@ Blue,pending,4
   settings. Its work log can include message and response snippets.
   Benchmark JSONL and HTML reports intentionally include benchmark answers.
 
-09  FRAMEWORKS, TESTS AND DISTRIBUTION
+10  FRAMEWORKS, TESTS AND DISTRIBUTION
 
   Main implementation     Rust, Cargo, Clap, Tokio, Axum, Reqwest, Futures,
                           regex and serde_json

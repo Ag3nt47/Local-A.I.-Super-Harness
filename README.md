@@ -6,12 +6,15 @@
 
 SwitchBlade is a free helper that sits between your chat app and an AI model running on your own computer. Small local models are fast and private, but they often get arithmetic, dates, logic puzzles and code output wrong. SwitchBlade catches the questions that have one computable answer and works them out itself, exactly, in a few milliseconds. Everything else goes to your model as usual, sometimes with one short hint added.
 
+It can also [change a project with a small model](AGENT.md): the harness keeps the plan, the sandbox, the checks and the memory, and a change counts as done only when your tests say so.
+
 ### What it is used for
 
 - **Getting right answers from a small model.** Arithmetic, percentages, dates and time zones, schedules, routes, logic puzzles, counting, probability and totals over small tables are computed, not guessed.
 - **Knowing what code really does.** Short Python, JavaScript and SQLite snippets run in a locked sandbox, and you get the actual output.
 - **Making a modest computer useful for AI.** A computed answer needs no model call, no GPU and no internet. The [speed adapter](#speed-adapter) fits the sandbox to your machine.
 - **Asking about your own code or notes.** It can search a folder in memory and hand the model the lines that matter.
+- **Letting a small model edit code safely.** `lash work` works in a copy, runs your tests after every change and shows a diff. Your files change only when you apply it.
 - **Keeping it private.** It listens only on your own computer and talks only to a model on your own computer.
 
 ### How it works
@@ -22,33 +25,36 @@ SwitchBlade is a free helper that sits between your chat app and an AI model run
 
 ### What it is not
 
-It does not make the model itself smarter, and it does not recognize every way of asking. On [questions written by authors it had never seen](evals/restated/README.md) its tools answered 7 of 100 and were never wrong, and the model handled the rest as it would alone.
+It does not make the model itself smarter, and it does not recognize every way of asking. On [questions written by authors it had never seen](evals/fourth/README.md) its tools answered 17 of 100 and were never wrong. The model handled the rest as it would alone.
 
-SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ollama, LM Studio, llama.cpp and other OpenAI-compatible servers, and a Rust library. A chat request makes **zero or one** model calls. No planner model, vector database, paid API or GPU is required.
+SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ollama, LM Studio, llama.cpp and other OpenAI-compatible servers, and a Rust library. A chat request makes **zero or one** model calls. `lash work` makes as many as its limits allow. No planner model, vector database, paid API or GPU is required.
 
-[AI contributor requirements](llms.txt) · [Capabilities, frameworks and tools (.txt)](CAPABILITIES.txt) · [Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
+[Work on a project](AGENT.md) · [AI contributor requirements](llms.txt) · [Capabilities, frameworks and tools (.txt)](CAPABILITIES.txt) · [Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
 
 ## Measured on a half-billion-parameter model
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
-### 0.5.0 · current results
+### 0.6.0 · current results
 
-[SwitchBlade 0.5.0](evals/UPDATES.md#current-candidate) was measured against 0.4.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first four rows are **development workloads**: the tools were built or widened with those questions in view.
+[SwitchBlade 0.6.0](evals/UPDATES.md#current-candidate) was measured against 0.5.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first five rows are **development workloads**: the tools were built or widened with those questions in view.
 
-| Workload | 0.4.0 | 0.5.0 | Total time |
+| Workload | 0.5.0 | 0.6.0 | Total time |
 |---|---:|---:|---:|
-| [Rewrites of the harder tasks](evals/rewrites/README.md) | 32/100 | 100/100 | 126.506 s → 0.493 s (−99.6%) |
-| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.451 s → 0.524 s (+16.1%) |
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.196 s → 0.201 s (+2.4%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.152 s → 0.159 s (+4.8%) |
-| [A third wording, at first sight](evals/restated/README.md) | 6/100 | 7/100 | 204.499 s → 201.566 s (−1.4%) |
+| [Third wording of the harder tasks](evals/restated/README.md) | 7/100 | 100/100 | 205.372 s → 0.816 s (−99.6%) |
+| [Rewrites of the harder tasks](evals/rewrites/README.md) | 100/100 | 100/100 | 0.435 s → 0.591 s (+35.7%) |
+| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.556 s → 0.680 s (+22.4%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.221 s → 0.277 s (+25.3%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.179 s → 0.182 s (+1.5%) |
+| [A fourth wording, at first sight](evals/fourth/README.md) | 2/100 | 18/100 | 203.638 s → 179.299 s (−12.0%) |
 
-On the first four workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/reworded-full.jsonl) passed 800/800 in 1.178 seconds.
+On the first five workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/voiced-full.jsonl) passed 800/800 in 1.120 seconds.
 
-**The last row is the one to read before trusting the others.** Passing the rewrites took a new reader in every tool family, one that finds quantities and rules by clause instead of matching whole sentences. To learn whether that carries over, a third group of authors wrote each question again, and nobody working on the tools saw their text. The new readers answered 7 of those 100, against 6 for 0.4.0, and gave no wrong answer. So the tools are exact and careful, they now cover two wordings of each problem, and they still decline almost everything a new author writes. That [third wording](evals/restated/README.md) is the open level.
+**The last row is the one to read before trusting the others.** A new group of authors wrote each question a fourth time, and nobody working on the tools saw their text. The tools answered 17 of those 100, all correctly, where 0.5.0 answered 1. That is real progress on new wording, and it still leaves 83 of 100 to the model. That [fourth wording](evals/fourth/README.md) is the open level.
 
-The [readiness check](evals/UPDATES.md#release-readiness) requires all 1,100 distinct answers on the completed workloads to pass, and at least 50% less time on the level being completed. See [llms.txt](llms.txt) for the update rules and [earlier rounds](evals/UPDATES.md#harder-level-engine) for the history.
+**Reading got slower on questions 0.5.0 already knew**, by one to two milliseconds each. The tools now account for every sentence before they answer. We put 6,743 altered questions to this round's tools, each with one added sentence that changes the task. The tools declined all but ten. In those ten the sentence had landed inside a letter template, so copying it was right.
+
+The [readiness check](evals/UPDATES.md#release-readiness) requires all 1,200 distinct answers on the completed workloads to pass, and at least 50% less time on the level being completed. See [llms.txt](llms.txt) for the update rules and [earlier rounds](evals/UPDATES.md#rewritten-level-engine) for the history.
 
 ## Three models, with and without the harness
 
@@ -57,34 +63,58 @@ Each model answered the same questions twice: once on its own, and once with Swi
 <!-- models:start -->
 | Model | Test | Alone | With SwitchBlade | Change | Seconds alone | Seconds with |
 |---|---|---:|---:|---:|---:|---:|
-| Qwen2.5-Coder 0.5B | Harder tasks | 2/100 | 100/100 | +4,900% | 217.1 | 0.5 |
+| Qwen2.5-Coder 0.5B | Harder tasks | 2/100 | 100/100 | +4,900% | 217.1 | 0.6 |
 | Qwen2.5-Coder 0.5B | Mixed tasks | 2/100 | 100/100 | +4,900% | 175.1 | 0.2 |
 | Qwen2.5-Coder 0.5B | Python functions | 0/100 | 100/100 | from 0 | 296.7 | 0.1 |
-| Qwen2.5-Coder 0.5B | Rewritten harder tasks | 1/100 | 100/100 | +9,900% | 229.5 | 0.4 |
-| Qwen2.5-Coder 0.5B | Restated harder tasks | 0/100 | 7/100 | from 0 | 273.2 | 205.3 |
-| **Qwen2.5-Coder 0.5B** | **All 500** | **5/500** | **407/500** | **+8,040%** | **1,191.6** | **206.4** |
-| Phi-3 mini 3.8B | Harder tasks | 0/100 | 100/100 | from 0 | 1,432.3 | 0.6 |
+| Qwen2.5-Coder 0.5B | Rewritten harder tasks | 1/100 | 100/100 | +9,900% | 229.5 | 0.5 |
+| Qwen2.5-Coder 0.5B | Restated harder tasks | 0/100 | 100/100 | from 0 | 273.2 | 0.6 |
+| **Qwen2.5-Coder 0.5B** | **All 500** | **5/500** | **500/500** | **+9,900%** | **1,191.6** | **2.0** |
+| Phi-3 mini 3.8B | Harder tasks | 0/100 | 100/100 | from 0 | 1,432.3 | 0.7 |
 | Phi-3 mini 3.8B | Mixed tasks | 6/100 | 100/100 | +1,567% | 1,013.8 | 0.2 |
 | Phi-3 mini 3.8B | Python functions | 5/100 | 100/100 | +1,900% | 885.5 | 0.2 |
-| Phi-3 mini 3.8B | Rewritten harder tasks | 0/100 | 100/100 | from 0 | 1,149.6 | 0.4 |
-| Phi-3 mini 3.8B | Restated harder tasks | 0/100 | 7/100 | from 0 | 1,301.4 | 1,274.3 |
-| **Phi-3 mini 3.8B** | **All 500** | **11/500** | **407/500** | **+3,600%** | **5,782.6** | **1,275.7** |
+| Phi-3 mini 3.8B | Rewritten harder tasks | 0/100 | 100/100 | from 0 | 1,149.6 | 0.5 |
+| Phi-3 mini 3.8B | Restated harder tasks | 0/100 | 100/100 | from 0 | 1,301.4 | 0.6 |
+| **Phi-3 mini 3.8B** | **All 500** | **11/500** | **500/500** | **+4,445%** | **5,782.6** | **2.2** |
 | Llama 3.2 3B | Harder tasks | 2/100 | 100/100 | +4,900% | 759.5 | 0.6 |
 | Llama 3.2 3B | Mixed tasks | 7/100 | 100/100 | +1,329% | 605.7 | 0.2 |
-| Llama 3.2 3B | Python functions | 4/100 | 100/100 | +2,400% | 268.0 | 0.2 |
-| Llama 3.2 3B | Rewritten harder tasks | 2/100 | 100/100 | +4,900% | 807.5 | 0.4 |
-| Llama 3.2 3B | Restated harder tasks | 1/100 | 8/100 | +700% | 923.5 | 890.5 |
-| **Llama 3.2 3B** | **All 500** | **16/500** | **408/500** | **+2,450%** | **3,364.3** | **891.8** |
+| Llama 3.2 3B | Python functions | 4/100 | 100/100 | +2,400% | 268.0 | 0.1 |
+| Llama 3.2 3B | Rewritten harder tasks | 2/100 | 100/100 | +4,900% | 807.5 | 0.5 |
+| Llama 3.2 3B | Restated harder tasks | 1/100 | 100/100 | +9,900% | 923.5 | 0.6 |
+| **Llama 3.2 3B** | **All 500** | **16/500** | **500/500** | **+3,025%** | **3,364.3** | **2.0** |
 <!-- models:end -->
 
 How to read it:
 
-- **The harness answers; it does not make the model smarter.** On the first four tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
-- **Those four tests are the ones the tools were built on.** The restated test is the fair one: the same kinds of question, written by authors whose text the tools had never seen. There the tools answered 7 of 100, all correctly. Each model answered the other 93 and got at most one right. On new wording the harness adds little today, and it adds nothing wrong.
+- **The harness answers; it does not make the model smarter.** On these five tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
+- **All five tests are ones the tools were built on**, so 500/500 is a development result. The fair test is a [fourth wording](evals/fourth/README.md) that nobody working on the tools had seen. There the tools answered 17 of 100, all correctly, and the 0.5B model behind them got 1 of the other 83.
 - **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. Between 188 and 320 of each model's 500 replies alone were cut off. A model can score far better in ordinary chat than in the "alone" column.
 - **Times are sums over a test** on a shared four-core CPU with three model threads. Runs alone and with the harness were not interleaved.
 
 Method, model files and saved replies are in [evals/models](evals/models/README.md). Rebuild the table with `python3 -B evals/models.py chart`.
+
+## Work on a project
+
+~~~sh
+lash work --model qwen2.5-coder:7b --check "python3 -m pytest -q" "Fix the rounding in the invoice total"
+lash show      # every prompt, reply, change and check of the run
+lash apply     # bring the change into your files, or: lash undo
+~~~
+
+`lash work` is an agent loop built for models of about 3B to 14B. It does not trust the model with anything code can do:
+
+| Layer | What the harness does |
+|---|---|
+| Replies | Holds them to a schema, repairs near misses, and switches to plain code blocks for models that break JSON |
+| Context | Asks the server for its real window, trims logs to the failing lines, and offers at most five tools at a time |
+| Control | Keeps the plan on disk, notices loops, limits retries, and can hand one step to a bigger model |
+| Proof | Runs your checks after every change. The model cannot edit tests or declare itself finished |
+| Safety | Works in a copy, inside a sandbox without network. Secrets stay out, and risky changes wait for you |
+| Extra thinking | Compares several replies with the checks, judges plans in a separate pass, and reviews diffs with fresh eyes |
+| Memory | Keeps rules, lessons and proven fixes, and writes training pairs |
+| Fitting | Measures a new model with eleven short questions and sets the loop to match |
+| Clients | Can be followed, paused, steered and stopped from other programs |
+
+[AGENT.md](AGENT.md) lists every capability with the code behind it, and what is missing. <!-- agent:result -->
 
 ## Speed adapter
 

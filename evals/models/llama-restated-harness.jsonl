@@ -1,100 +1,100 @@
-{"seconds": 0.016802, "answer": "261053", "finish": "stop", "tokens": 0, "id": "code-w01", "passed": true}
-{"seconds": 0.00309, "answer": "17 10 18", "finish": "stop", "tokens": 0, "id": "code-w02", "passed": true}
-{"seconds": 11.554351, "answer": "```python\nprint(*[sum(seats), gone[0], max(gone[-8:])])\n```\n\nThis code does the same thing as your original code, but it uses Python's built-in `*` operator to unpack the list into separate arguments for the print function.", "finish": "stop", "tokens": 57, "id": "code-w03", "passed": false}
-{"seconds": 13.60307, "answer": "```python\nimport heapq\nimport json\n\ndef assign_calls(calls, num_agents):\n    \"\"\"\n    Assign incoming calls to agents based on their availability.\n\n    Args:\n        calls (list): List of call durations in minutes.\n        num_agents (int): Number of agents available.\n\n    Returns:\n        list: Summary", "finish": "length", "tokens": 64, "id": "code-w04", "passed": false}
-{"seconds": 4.553523, "answer": "{'sum': 45, 'len': 3}", "finish": "stop", "tokens": 12, "id": "code-w05", "passed": false}
-{"seconds": 13.556538, "answer": "```json\n[\n  2,\n  8,\n  3,\n  7,\n  11,\n  -6\n]\n```\n\nHere's the code with edge cases checked:\n\n```python\ndef meter(rate, readings=None):\n    if readings is None:\n        readings = []\n    \n    owed =", "finish": "length", "tokens": 64, "id": "code-w06", "passed": false}
-{"seconds": 2.589318, "answer": "adze", "finish": "stop", "tokens": 2, "id": "code-w07", "passed": false}
-{"seconds": 0.006935, "answer": "raeg tlob 56", "finish": "stop", "tokens": 0, "id": "code-w08", "passed": true}
-{"seconds": 4.417165, "answer": "The output of the given Python 3 loop is -11.", "finish": "stop", "tokens": 13, "id": "code-w09", "passed": false}
-{"seconds": 12.641179, "answer": "```python\ndef bit_twiddle(sig):\n    \"\"\"\n    Bit-twiddling loop to calculate decimal number.\n    \n    Parameters:\n    sig (int): Initial decimal number.\n    \n    Returns:\n    int: Decimal number after the loop.\n    \"\"\"\n    for i in range(1, 3001):\n        #", "finish": "length", "tokens": 64, "id": "code-w10", "passed": false}
-{"seconds": 12.78076, "answer": "```json\n{\n    \"on\": 10,\n    \"no\": 7,\n    \"noon\": 4,\n    \"one\": 3,\n    \"eon\": 3,\n    \"neon\": 5,\n    \"none\": 4,\n    \"nee\": 2,\n    \"net", "finish": "length", "tokens": 64, "id": "code-w11", "passed": false}
-{"seconds": 13.413356, "answer": "```python\nimport json\n\ndef calculate_out():\n    faces = [1, 4, 6, 9]\n    totals = sorted(a * b + c for a, b, c in product(faces, repeat=3) if a < b)\n    \n    # Edge case: If no combinations are", "finish": "length", "tokens": 64, "id": "code-w12", "passed": false}
-{"seconds": 3.161409, "answer": "85", "finish": "stop", "tokens": 1, "id": "code-w13", "passed": false}
-{"seconds": 2.235338, "answer": "lighsht", "finish": "stop", "tokens": 4, "id": "code-w14", "passed": false}
-{"seconds": 0.017489, "answer": "137 11 12", "finish": "stop", "tokens": 0, "id": "code-w15", "passed": true}
-{"seconds": 15.735923, "answer": "```python\nfrom collections import deque\n\ndef find_cheese_and_walkable_distance(plan):\n    \"\"\"\n    This function finds the distance from the mouse to the cheese and calculates the walkable distance.\n    \n    Args:\n        plan (list): A 2D list representing the map. '#' represents an obstacle, 'M", "finish": "length", "tokens": 64, "id": "code-w16", "passed": false}
-{"seconds": 7.921644, "answer": "[0, 3, 2, 30, -28, 6, 8, 0, 120]", "finish": "stop", "tokens": 27, "id": "code-w17", "passed": false}
-{"seconds": 10.843105, "answer": "[\n    3, \n    [9, 10, 11, 12], \n    [-1, -2, -3, -4], \n    [-7, -6, -5, -4]\n]", "finish": "stop", "tokens": 48, "id": "code-w18", "passed": false}
-{"seconds": 3.975582, "answer": "0#okV#okok", "finish": "stop", "tokens": 7, "id": "code-w19", "passed": false}
-{"seconds": 5.400724, "answer": "1071 1 10", "finish": "stop", "tokens": 6, "id": "code-w20", "passed": false}
-{"seconds": 3.282196, "answer": "48 0 2500", "finish": "stop", "tokens": 6, "id": "code-w21", "passed": false}
-{"seconds": 12.100481, "answer": "```python\ndef bij3(n):\n    out = ''\n    while n > 0:\n        n, r = divmod(n, 3)\n        if r == 0:\n            n, r = n - 1, 3\n        out = str(r) + out\n    return out\n\n", "finish": "length", "tokens": 64, "id": "code-w22", "passed": false}
-{"seconds": 14.036986, "answer": "The correct answer is A) lambda o: o[1].\n\nThis is because the key function should sort the orders based on their due times, so that the order with the earliest due time comes first. By using `o[1]`, we are sorting the orders based on their second element (the due time),", "finish": "length", "tokens": 64, "id": "code-w23", "passed": false}
-{"seconds": 13.349821, "answer": "The correct answer is D.\n\nHere's why:\n\n- The function should return the first value in the list (i.e., `i == 0`) because it always qualifies.\n- It should also be greater than all values before it (`x > xs[i - 1]`).\n- This condition works in place", "finish": "length", "tokens": 64, "id": "code-w24", "passed": false}
-{"seconds": 0.011553, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-w25", "passed": true}
-{"seconds": 2.800315, "answer": "D", "finish": "stop", "tokens": 1, "id": "code-w26", "passed": false}
-{"seconds": 11.852586, "answer": "```json\n[\n  1,\n  \"11\",\n  2,\n  0,\n  -1,\n  3,\n  \"12\",\n  4,\n  5\n]\n```\n\nThis array is the result of evaluating the expressions in the script.", "finish": "stop", "tokens": 56, "id": "code-w27", "passed": false}
-{"seconds": 12.355691, "answer": "```\n[\n  \"function wire() {\",\n  \"  const taps = [\",\n  \"    function tap0() { pool += gain; return pool * 10 + i++; }\",\n  \"    function tap1() { pool += gain; return pool * 10 + i++; }\",\n  \"", "finish": "length", "tokens": 64, "id": "code-w28", "passed": false}
-{"seconds": 12.920864, "answer": "```json\n[\n  20, \n  29, \n  49, \n  58, \n  1, \n  59, \n  28, \n  57, \n  48, \n  56, \n  2, \n  60, \n", "finish": "length", "tokens": 64, "id": "code-w29", "passed": false}
-{"seconds": 14.563929, "answer": "Here's a breakdown of the provided JavaScript code:\n\n### Object Destructuring\n\n```javascript\nconst {id: key, dims: {w, h = w + key, d = h * 2}, tags: [t1, t2 = t1.length, ...more], meta = 'm',\n", "finish": "length", "tokens": 64, "id": "code-w30", "passed": false}
-{"seconds": 8.732548, "answer": "Here's the array expression evaluated to on the last two lines:\n\n```\n[\n  8,\n  21,\n  22,\n  4\n]\n```", "finish": "stop", "tokens": 34, "id": "code-w31", "passed": false}
-{"seconds": 10.802292, "answer": "[\n  \"bb3b2b1\",\n  \"ac\",\n  false,\n  \"dstop\",\n  true,\n  \"undefined\",\n  4,\n  \"abcd\"\n]", "finish": "stop", "tokens": 38, "id": "code-w32", "passed": false}
-{"seconds": 14.218957, "answer": "Based on the provided JavaScript code, here's a breakdown of what happens:\n\n1. The variable `h` is initialized with the value 97.\n2. A for loop iterates over each character in the string 'third-wording-set'. For each iteration:\n   - `ch.charCodeAt(0)` gets the ASCII", "finish": "length", "tokens": 64, "id": "code-w33", "passed": false}
-{"seconds": 2.681991, "answer": "D", "finish": "stop", "tokens": 1, "id": "code-w34", "passed": false}
-{"seconds": 15.8567, "answer": "[\n\"bike/wheel/2/400\",\n\"bike/wheel/2/400\",\n\"bike/frame/1/2100\",\n\"bike/spoke/32/1920\",\n\"bike/tyre/1/650\",\n\"bike/bolt/6/720\",\n\"bike/saddle/1/", "finish": "length", "tokens": 64, "id": "code-w35", "passed": false}
-{"seconds": 15.601172, "answer": "Here's the SQL query to solve this problem in SQLite:\n\n```sql\nWITH rain(town, day, mm) AS (VALUES \n  ('Ayr',1,4),('Ayr',2,0),('Ayr',3,7),('Ayr',4,2),('Ayr", "finish": "length", "tokens": 64, "id": "code-w36", "passed": false}
-{"seconds": 0.003087, "answer": "[4,4,3,7,134,51]", "finish": "stop", "tokens": 0, "id": "code-w37", "passed": true}
-{"seconds": 11.967067, "answer": "[\n  \"Hale\",\n  \"Ives\",\n  \"Jung\",\n  \"Kerr\",\n  \"Lowe\",\n  \"Moss\",\n  \"Nash\"\n]", "finish": "stop", "tokens": 37, "id": "code-w38", "passed": false}
-{"seconds": 7.443015, "answer": "[\n  12, \n  11, \n  9, \n  8, \n  7", "finish": "stop", "tokens": 24, "id": "code-w39", "passed": false}
-{"seconds": 15.51368, "answer": "The correct answer is B) DENSE_RANK().\n\nHere's why:\n\n- ROW_NUMBER() would assign a unique number to each row, but it wouldn't skip gaps between rows with the same value. So, for example, 'opera' on day 3 would have seat 'a1' as 2", "finish": "length", "tokens": 64, "id": "code-w40", "passed": false}
-{"seconds": 11.941752, "answer": "To solve this problem, we can start by setting up equations based on the given information.\n\nLet's denote the number of foot passengers as F, cyclists as C, and cars as A. We know that:\n\n1. The total number of fares is 130: F + C + A = 130\n2.", "finish": "length", "tokens": 64, "id": "reason-w01", "passed": false}
-{"seconds": 12.676138, "answer": "To solve this problem, let's use algebra. \n\nLet x be the number of 3 kg crates.\nLet y be the number of 8 kg crates.\nLet z be the number of 14 kg crates.\n\nWe know that:\nx + y + z = 36 (total number of crates)\n3x", "finish": "length", "tokens": 64, "id": "reason-w02", "passed": false}
-{"seconds": 13.074339, "answer": "To solve this problem, we need to calculate the net rate of filling/emptying the pool at each stage and then determine when the pool is full.\n\n1. The red hose fills the pool in 8 hours, so its rate is 1/8 of the pool per hour.\n2. The green hose fills", "finish": "length", "tokens": 64, "id": "reason-w03", "passed": false}
-{"seconds": 3.111317, "answer": "14:30", "finish": "stop", "tokens": 3, "id": "reason-w04", "passed": false}
-{"seconds": 13.258694, "answer": "To find the time in Imbray, we need to calculate Priya's arrival time at Imbray.\n\n1. First, convert Calder Point departure time to Vostro time: 22:40 + 6 hours = 04:40 (next day) on Monday.\n2. Add flight duration to", "finish": "length", "tokens": 64, "id": "reason-w05", "passed": false}
-{"seconds": 2.606462, "answer": "20:50", "finish": "stop", "tokens": 3, "id": "reason-w06", "passed": false}
-{"seconds": 2.204153, "answer": "2044-10-26", "finish": "stop", "tokens": 6, "id": "reason-w07", "passed": false}
-{"seconds": 2.478462, "answer": "2030-04-20", "finish": "stop", "tokens": 6, "id": "reason-w08", "passed": false}
-{"seconds": 11.815411, "answer": "Let's break down the problem step by step:\n\n1. Let x be the original price paid by the shop.\n2. The tag price is 25% more than what the shop paid, so it's 1.25x.\n3. During the promotion, the tag price comes down by 30%, making", "finish": "length", "tokens": 64, "id": "reason-w09", "passed": false}
-{"seconds": 11.667859, "answer": "To solve this problem, we need to calculate the amount of concentrate in the final mixture.\n\nInitially, there are 80 litres of punch. \n24% is fruit concentrate and 76% is water.\nConcentrate = 0.24 * 80 = 19.2 litres\nWater = 0.", "finish": "length", "tokens": 64, "id": "reason-w10", "passed": false}
-{"seconds": 9.496303, "answer": "{\"Amara\": \"goldfish\", \"Felix\": \"parrot\", \"Hester\": \"tortoise\", \"Joss\": \"ferret\", \"Tariq\": \"rabbit\"}", "finish": "stop", "tokens": 41, "id": "reason-w11", "passed": false}
-{"seconds": 7.269126, "answer": "[\n  \"Corin\",\n  \"Devi\",\n  \"Farah\",\n  \"Lukas\",\n  \"Odile\"\n]", "finish": "stop", "tokens": 28, "id": "reason-w12", "passed": false}
-{"seconds": 11.586605, "answer": "Based on the given facts, we can deduce the following:\n\n1. Chidi beat Wren.\n2. There is exactly one paddler between Edda and Wren in the results.\n3. There is exactly one paddler between Sunil and Wren in the results.\n4. Between Chidi and Mare", "finish": "length", "tokens": 64, "id": "reason-w13", "passed": false}
-{"seconds": 11.5432, "answer": "To solve this problem, we can analyze each statement and its implications.\n\n1. Uma: \"Xavi is honest.\"\n   - If Uma is honest, then Xavi must be honest.\n   - If Uma is a liar, then Xavi must be a liar.\n\n2. Viggo: \"Zelda and W", "finish": "length", "tokens": 64, "id": "reason-w14", "passed": false}
-{"seconds": 3.807931, "answer": "The person who dropped the tray is Renata.", "finish": "stop", "tokens": 10, "id": "reason-w15", "passed": false}
-{"seconds": 5.420126, "answer": "{\"any\": 16, \"washed_out\": 22}", "finish": "stop", "tokens": 14, "id": "reason-w16", "passed": false}
-{"seconds": 4.861421, "answer": "{\"days\": 11, \"spare\": 2}", "finish": "stop", "tokens": 13, "id": "reason-w17", "passed": false}
-{"seconds": 12.017412, "answer": "To solve this problem, we need to analyze the dependencies between jobs and find a feasible order for them.\n\n1. Job A can be done by either technician.\n2. Jobs B and C require both A and B to be finished. Since job B takes 6 hours, it will take at least 6 hours after", "finish": "length", "tokens": 64, "id": "reason-w18", "passed": false}
-{"seconds": 13.140401, "answer": "To find the minimum total price, we can use a graph theory approach. We'll represent each station as a node and the links between them as edges with weights representing their prices.\n\nSince the Amber-Coral link is already signed, we start by adding it to our graph. The resulting graph has 8 nodes (Am", "finish": "length", "tokens": 64, "id": "reason-w19", "passed": false}
-{"seconds": 1.275698, "answer": "216", "finish": "stop", "tokens": 1, "id": "reason-w20", "passed": false}
-{"seconds": 11.060523, "answer": "To solve this problem, we can use the principle of inclusion-exclusion.\n\nFirst, let's count the numbers that are divisible by 10, 14 or 35:\n\n- Divisible by 10: 1400/10 = 140\n- Divisible by 14: 1400/14 =", "finish": "length", "tokens": 64, "id": "reason-w21", "passed": false}
-{"seconds": 3.04115, "answer": "The number of bulbs is 3001.", "finish": "stop", "tokens": 9, "id": "reason-w22", "passed": false}
-{"seconds": 0.000938, "answer": "18", "finish": "stop", "tokens": 0, "id": "reason-w23", "passed": true}
-{"seconds": 2.637252, "answer": "1, 5, 0, 2", "finish": "stop", "tokens": 10, "id": "reason-w24", "passed": false}
-{"seconds": 10.563435, "answer": "To restore the number, we need to find values of X and Y that make 72 divide the six-digit number exactly.\n\nSince 72 = 2^3 * 3^2, we can analyze the given digits:\n\n- The sum of the digits in 4X517Y is: 4 + X", "finish": "length", "tokens": 64, "id": "reason-w25", "passed": false}
-{"seconds": 10.244691, "answer": "(5*3*6 + 5*3*1 + 5*2*6 + 5*2*1 + 4*3*6 + 4*3*1 + 4*2*6 + 4*2*1)/(14*13*12)", "finish": "stop", "tokens": 62, "id": "reason-w26", "passed": false}
-{"seconds": 1.537863, "answer": "1/3", "finish": "stop", "tokens": 3, "id": "reason-w27", "passed": false}
-{"seconds": 6.939211, "answer": "9, 4, 13, 6, 11, 7, 18, 5, 8, 17, 4, 10, 9, 19", "finish": "stop", "tokens": 40, "id": "reason-w28", "passed": false}
-{"seconds": 10.18907, "answer": "To find the minimum number of tapes needed, we need to divide the total time of all plays by the capacity of each tape.\n\nTotal time = 53 + 51 + 43 + 42 + 31 + 29 + 28 + 26 + 24 + 16 = 383 minutes\n\nCapacity", "finish": "length", "tokens": 64, "id": "reason-w29", "passed": false}
-{"seconds": 5.135362, "answer": "[\n 30, \n 30, \n 20 is not available so we use 13 twice\n 13,\n 13", "finish": "stop", "tokens": 26, "id": "reason-w30", "passed": false}
-{"seconds": 1.830967, "answer": "2145", "finish": "stop", "tokens": 2, "id": "reason-w31", "passed": false}
-{"seconds": 2.257867, "answer": "09:42", "finish": "stop", "tokens": 3, "id": "reason-w32", "passed": false}
-{"seconds": 1.520812, "answer": "240", "finish": "stop", "tokens": 1, "id": "reason-w33", "passed": false}
-{"seconds": 6.433158, "answer": "[\"Aldo\", \"Eamon\", \"Cai\", \"Freya\", \"Goran\", \"Hilde\", \"Dunya\", \"Britt\"]", "finish": "stop", "tokens": 33, "id": "reason-w34", "passed": false}
-{"seconds": 12.051921, "answer": "To find the earliest possible arrival time at Tidewell, we need to analyze each leg of the journey.\n\nLeg 1: \n- Departure from Marlow Cross coach stop is not available yet (08:20), so we wait for the first departure at 06:40.\n- Journey takes 37", "finish": "length", "tokens": 64, "id": "reason-w35", "passed": false}
-{"seconds": 1.596331, "answer": "342", "finish": "stop", "tokens": 1, "id": "reason-w36", "passed": false}
-{"seconds": 1.377055, "answer": "384", "finish": "stop", "tokens": 1, "id": "reason-w37", "passed": false}
-{"seconds": 1.757778, "answer": "Draw.", "finish": "stop", "tokens": 2, "id": "reason-w38", "passed": true}
-{"seconds": 1.593249, "answer": "9", "finish": "stop", "tokens": 1, "id": "reason-w39", "passed": false}
-{"seconds": 4.91755, "answer": "[\"axe\", \"boots\", \"cooker\", \"dinghy\", \"flares\"]", "finish": "stop", "tokens": 19, "id": "reason-w40", "passed": false}
-{"seconds": 16.351362, "answer": "```json\n{\n  \"Aberlyn\": 0,\n  \"Coldwater\": 0,\n  \"Penhale\": 0,\n  \"Strand End\": 0,\n  \"Wickham Sands\": 0\n}\n```\n\nThis is the result because there were no hires that resulted in", "finish": "length", "tokens": 64, "id": "general-w01", "passed": false}
-{"seconds": 15.510152, "answer": "```json\n[\n  \"Nikolai\",\n  \"Katya\",\n  \"Fabrizio\",\n  \"Gunnhild\",\n  \"Dorje\",\n  \"Pim\"\n]\n```\n\nExplanation:\n\n1. Nikolai has the most trips led (51) and a fitness score of 95", "finish": "length", "tokens": 64, "id": "general-w02", "passed": false}
-{"seconds": 14.827269, "answer": "To find the best depot, we need to follow these steps:\n\n1. Filter out routes with fewer than 25 replies.\n2. Calculate the weighted average for each depot.\n3. Find the depot with the highest weighted average.\n\nLet's start by filtering out routes with fewer than 25 replies:\n\n- R31:", "finish": "length", "tokens": 64, "id": "general-w03", "passed": false}
-{"seconds": 13.1308, "answer": "To find the total minutes of unattended time and the number of distinct spells, we need to analyze each entry.\n\n1. Tobias 13:05-14:00: This is within the session.\n2. Wes 19:50-20:50: This is within the session.\n3. Noor ", "finish": "length", "tokens": 64, "id": "general-w04", "passed": false}
-{"seconds": 5.037715, "answer": "The total is: 1068.84", "finish": "stop", "tokens": 9, "id": "general-w05", "passed": false}
-{"seconds": 14.869821, "answer": "To calculate the postage for each order, we need to determine the delivery band and weight.\n\n1. T01: Town, 4.2 kg, $64\n   Since 4.2 kg is less than 5 kg, the flat rate is $3.50.\n   Postage = $3.", "finish": "length", "tokens": 64, "id": "general-w06", "passed": false}
-{"seconds": 15.914081, "answer": "To calculate the total penalty, we need to calculate the penalty for each invoice and then sum them up.\n\nFor A01:\nDays overdue = (2026-04-10) - (2026-04-10) = 0\nPenalty = $2.50 * 0 = $0\n\nFor", "finish": "length", "tokens": 64, "id": "general-w07", "passed": false}
-{"seconds": 13.964614, "answer": "```\n{\n    \"Calista\": 341,\n    \"Dov\": 77.5,\n    \"Henrike\": 186,\n    \"Ignace\": 77.5,\n    \"Lowri\": 186 + (24 - 10) * 77.5 / 31,\n    \"", "finish": "length", "tokens": 64, "id": "general-w08", "passed": false}
-{"seconds": 16.159161, "answer": "To find the differences between the shelf check and stock book, we need to compare each item's quantity. Here is a Python script that calculates these differences:\n\n```python\ndef calculate_differences(stock_book, shelf_check):\n    differences = {}\n    \n    for item in stock_book:\n        if item not in shelf_check:\n", "finish": "length", "tokens": 64, "id": "general-w09", "passed": false}
-{"seconds": 18.606405, "answer": "To solve this problem, we need to find the distinct buyers and their corresponding ticket numbers. We can do this by comparing the email addresses and phone numbers of each pair of tickets.\n\nHere is a Python solution for the problem:\n\n```python\nimport re\n\n# Define the data\ndata = [\n    {\"ticket\": ", "finish": "length", "tokens": 64, "id": "general-w10", "passed": false}
-{"seconds": 14.827582, "answer": "```json\n{\n    \"copper pipe\": 360000,\n    \"oak trim\": 95000,\n    \"steel rod\": 450000,\n    \"pvc conduit\": 432000,\n    \"copper pipe\": 914000,\n    \"oak trim\": 6750,\n   ", "finish": "length", "tokens": 64, "id": "general-w11", "passed": false}
-{"seconds": 15.435758, "answer": "To determine the first login to be blocked and the time of the entry that triggered the block, we need to find a sequence of three WRONG entries within six minutes of each other.\n\nLooking at the extract, there are several sequences of three WRONG entries. However, one such sequence is:\n\n11:46:10 imre", "finish": "length", "tokens": 64, "id": "general-w12", "passed": false}
-{"seconds": 14.567189, "answer": "```json\n{\n  \"Mill Race\": [\n    {\"holder\": \"Szabo\", \"plot\": 31},\n    {\"holder\": \"Rosenthal\", \"plot\": 9},\n    {\"holder\": \"Vasquez\", \"plot\": 4}\n  ],\n  \"Glebe Field\": [\n   ", "finish": "length", "tokens": 64, "id": "general-w13", "passed": false}
-{"seconds": 14.094486, "answer": "To calculate the number of days for each contract, we need to first determine which days are weekdays and exclude the three building closure dates.\n\n```python\nimport json\n\n# Define the contracts with their start and end dates\ncontracts = {\n    \"K1\": {\"from\": \"2027-10-04\", \"", "finish": "length", "tokens": 64, "id": "general-w14", "passed": false}
-{"seconds": 14.755984, "answer": "Here is a Python script that will rename the files according to your specifications and return them as a JSON array sorted by date:\n\n```python\nimport json\nfrom datetime import datetime\n\ndef rename_files(file_list):\n    # Define the mapping of file extensions to lowercase\n    extension_mapping = {\n        'CSV': 'csv", "finish": "length", "tokens": 64, "id": "general-w15", "passed": false}
-{"seconds": 11.199367, "answer": "{first name}, the {lens} you borrowed should have come back on 18 Aug 2027; that was 3 days ago. You currently owe $1.35.", "finish": "stop", "tokens": 38, "id": "general-w16", "passed": false}
-{"seconds": 14.869132, "answer": "To determine the champion, we need to simulate the knockout tournament.\n\nRound 1:\n- Rank 2 (Kwabena) vs. Rank 7 (Torvald): Kwabena wins with 38 points.\n- Rank 3 (Isidore) vs. Rank 6 (Makena", "finish": "length", "tokens": 64, "id": "general-w17", "passed": false}
-{"seconds": 15.25207, "answer": "```python\n# Define the matches and their results\nmatches = [\n    [\"Marlins\", \"Gannets\", 2, 3],\n    [\"Gannets\", \"Plovers\", 1, 3],\n    [\"Gannets\", \"Marlins\", 1, 0", "finish": "length", "tokens": 64, "id": "general-w18", "passed": false}
-{"seconds": 15.518621, "answer": "```\n{\n  \"Aroha\": -10,\n  \"Bertrand\": 213,\n  \"Chiamaka\": 101,\n  \"Dusan\": 66,\n  \"Eilidh\": 123,\n  \"Faisal\": 42,\n  \"Greetje\": 72\n", "finish": "length", "tokens": 64, "id": "general-w19", "passed": false}
-{"seconds": 15.180759, "answer": "{\"Bronagh\": 1061.2, \"Cyprian\": 1368.75, \"Leilani\": 1249.6, \"Thibault\": 1034.5, \"Zofia\": 1433.25}", "finish": "stop", "tokens": 54, "id": "general-w20", "passed": false}
+{"seconds": 0.016923, "answer": "261053", "finish": "stop", "tokens": 0, "id": "code-w01", "passed": true}
+{"seconds": 0.004761, "answer": "17 10 18", "finish": "stop", "tokens": 0, "id": "code-w02", "passed": true}
+{"seconds": 0.00587, "answer": "266 357 265", "finish": "stop", "tokens": 0, "id": "code-w03", "passed": true}
+{"seconds": 0.036987, "answer": "[233, 3, 13, 31, 29, 28]", "finish": "stop", "tokens": 0, "id": "code-w04", "passed": true}
+{"seconds": 0.006546, "answer": "[15, 13, 67, 5, 58, 45]", "finish": "stop", "tokens": 0, "id": "code-w05", "passed": true}
+{"seconds": 0.004169, "answer": "[6, 4, 68, 0, 4, 66]", "finish": "stop", "tokens": 0, "id": "code-w06", "passed": true}
+{"seconds": 0.003647, "answer": "dz-la-ev-la-ic-ou", "finish": "stop", "tokens": 0, "id": "code-w07", "passed": true}
+{"seconds": 0.005845, "answer": "raeg tlob 56", "finish": "stop", "tokens": 0, "id": "code-w08", "passed": true}
+{"seconds": 0.003422, "answer": "-23", "finish": "stop", "tokens": 0, "id": "code-w09", "passed": true}
+{"seconds": 0.057651, "answer": "12838", "finish": "stop", "tokens": 0, "id": "code-w10", "passed": true}
+{"seconds": 0.007483, "answer": "{\"on\": 24, \"one\": 34, \"tent\": 36}", "finish": "stop", "tokens": 0, "id": "code-w11", "passed": true}
+{"seconds": 0.005772, "answer": "[9, 22, 44, 7, 2]", "finish": "stop", "tokens": 0, "id": "code-w12", "passed": true}
+{"seconds": 0.004593, "answer": "116", "finish": "stop", "tokens": 0, "id": "code-w13", "passed": true}
+{"seconds": 0.004036, "answer": "oTlltOUSooligO", "finish": "stop", "tokens": 0, "id": "code-w14", "passed": true}
+{"seconds": 0.016991, "answer": "137 11 12", "finish": "stop", "tokens": 0, "id": "code-w15", "passed": true}
+{"seconds": 0.012904, "answer": "15 3", "finish": "stop", "tokens": 0, "id": "code-w16", "passed": true}
+{"seconds": 0.008125, "answer": "[3, 3, 23, 43, 4, 213, 4, 186, 0]", "finish": "stop", "tokens": 0, "id": "code-w17", "passed": true}
+{"seconds": 0.005192, "answer": "[4, 12, -22, -18, 18, -22]", "finish": "stop", "tokens": 0, "id": "code-w18", "passed": true}
+{"seconds": 0.006838, "answer": "45 ok4Z0V-25#", "finish": "stop", "tokens": 0, "id": "code-w19", "passed": true}
+{"seconds": 0.009298, "answer": "21 231 56", "finish": "stop", "tokens": 0, "id": "code-w20", "passed": true}
+{"seconds": 0.009038, "answer": "50 27 121 1936", "finish": "stop", "tokens": 0, "id": "code-w21", "passed": true}
+{"seconds": 0.017058, "answer": "333 13332 852", "finish": "stop", "tokens": 0, "id": "code-w22", "passed": true}
+{"seconds": 0.030767, "answer": "A", "finish": "stop", "tokens": 0, "id": "code-w23", "passed": true}
+{"seconds": 0.015379, "answer": "B", "finish": "stop", "tokens": 0, "id": "code-w24", "passed": true}
+{"seconds": 0.011316, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-w25", "passed": true}
+{"seconds": 0.014725, "answer": "C", "finish": "stop", "tokens": 0, "id": "code-w26", "passed": true}
+{"seconds": 0.007452, "answer": "[43,\"0NaN21NaN\",10,60,\"numbertruefalse\",\"38\",true]", "finish": "stop", "tokens": 0, "id": "code-w27", "passed": true}
+{"seconds": 0.006513, "answer": "[165,176,187,278,319,30,71,62,23]", "finish": "stop", "tokens": 0, "id": "code-w28", "passed": true}
+{"seconds": 0.006914, "answer": "[-12,-15,-18,-20,11,9,3,8,1,7]", "finish": "stop", "tokens": 0, "id": "code-w29", "passed": true}
+{"seconds": 0.00708, "answer": "[7,9,18,3,\"big+old\",null,2,5,0,\"spare\",1,3]", "finish": "stop", "tokens": 0, "id": "code-w30", "passed": true}
+{"seconds": 0.029133, "answer": "[8,8,17,4,3]", "finish": "stop", "tokens": 0, "id": "code-w31", "passed": true}
+{"seconds": 0.00803, "answer": "[\"b1b2\",\"c1c3\",true,\"halt\",true,\"undefined\",2,\"bcda\"]", "finish": "stop", "tokens": 0, "id": "code-w32", "passed": true}
+{"seconds": 0.007425, "answer": "[-969378150,49,\"232\",2,27,-1,4,-2]", "finish": "stop", "tokens": 0, "id": "code-w33", "passed": true}
+{"seconds": 0.022323, "answer": "C", "finish": "stop", "tokens": 0, "id": "code-w34", "passed": true}
+{"seconds": 0.005075, "answer": "[\"frame/3/10/2552\",\"wheel/3/70/2534\",\"lamp/2/8/258\",\"chain/2/111/500\"]", "finish": "stop", "tokens": 0, "id": "code-w35", "passed": true}
+{"seconds": 0.005411, "answer": "[\"Eyam:1+3=11\",\"Ayr:6+1=9\",\"Ayr:3+2=9\",\"Deal:4+1=8\",\"Bude:1+2=6\"]", "finish": "stop", "tokens": 0, "id": "code-w36", "passed": true}
+{"seconds": 0.004162, "answer": "[4,4,3,7,134,51]", "finish": "stop", "tokens": 0, "id": "code-w37", "passed": true}
+{"seconds": 0.005617, "answer": "[\"Jung\",\"Hale\",\"Nash\",\"Lowe\",\"Ives\"]", "finish": "stop", "tokens": 0, "id": "code-w38", "passed": true}
+{"seconds": 0.005117, "answer": "[721,1111,611,321,930,540,1040]", "finish": "stop", "tokens": 0, "id": "code-w39", "passed": true}
+{"seconds": 0.005232, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-w40", "passed": true}
+{"seconds": 0.001612, "answer": "{\"foot\":50,\"cyclist\":63,\"car\":17}", "finish": "stop", "tokens": 0, "id": "reason-w01", "passed": true}
+{"seconds": 0.001159, "answer": "16", "finish": "stop", "tokens": 0, "id": "reason-w02", "passed": true}
+{"seconds": 0.002401, "answer": "11:47", "finish": "stop", "tokens": 0, "id": "reason-w03", "passed": true}
+{"seconds": 0.002042, "answer": "13:21", "finish": "stop", "tokens": 0, "id": "reason-w04", "passed": true}
+{"seconds": 0.001642, "answer": "Tuesday 01:05", "finish": "stop", "tokens": 0, "id": "reason-w05", "passed": true}
+{"seconds": 0.00216, "answer": "20:45", "finish": "stop", "tokens": 0, "id": "reason-w06", "passed": true}
+{"seconds": 0.001079, "answer": "2044-10-27", "finish": "stop", "tokens": 0, "id": "reason-w07", "passed": true}
+{"seconds": 0.00154, "answer": "2030-05-09", "finish": "stop", "tokens": 0, "id": "reason-w08", "passed": true}
+{"seconds": 0.001204, "answer": "260", "finish": "stop", "tokens": 0, "id": "reason-w09", "passed": true}
+{"seconds": 0.001177, "answer": "36", "finish": "stop", "tokens": 0, "id": "reason-w10", "passed": true}
+{"seconds": 0.011357, "answer": "{\"Amara\":\"rabbit\",\"Felix\":\"tortoise\",\"Hester\":\"parrot\",\"Joss\":\"goldfish\",\"Tariq\":\"ferret\"}", "finish": "stop", "tokens": 0, "id": "reason-w11", "passed": true}
+{"seconds": 0.00354, "answer": "[\"Lukas\",\"Farah\",\"Devi\",\"Odile\",\"Corin\"]", "finish": "stop", "tokens": 0, "id": "reason-w12", "passed": true}
+{"seconds": 0.002486, "answer": "[\"Chidi\",\"Edda\",\"Bea\",\"Wren\",\"Marek\",\"Sunil\"]", "finish": "stop", "tokens": 0, "id": "reason-w13", "passed": true}
+{"seconds": 0.002527, "answer": "[\"Uma\",\"Wanda\",\"Xavi\"]", "finish": "stop", "tokens": 0, "id": "reason-w14", "passed": true}
+{"seconds": 0.002467, "answer": "Soraya", "finish": "stop", "tokens": 0, "id": "reason-w15", "passed": true}
+{"seconds": 0.003481, "answer": "{\"any\":32,\"washed_out\":36}", "finish": "stop", "tokens": 0, "id": "reason-w16", "passed": true}
+{"seconds": 0.005698, "answer": "{\"days\":20,\"spare\":3}", "finish": "stop", "tokens": 0, "id": "reason-w17", "passed": true}
+{"seconds": 0.004976, "answer": "19", "finish": "stop", "tokens": 0, "id": "reason-w18", "passed": true}
+{"seconds": 0.003336, "answer": "84", "finish": "stop", "tokens": 0, "id": "reason-w19", "passed": true}
+{"seconds": 0.001197, "answer": "2880", "finish": "stop", "tokens": 0, "id": "reason-w20", "passed": true}
+{"seconds": 0.001359, "answer": "130", "finish": "stop", "tokens": 0, "id": "reason-w21", "passed": true}
+{"seconds": 0.001471, "answer": "3472", "finish": "stop", "tokens": 0, "id": "reason-w22", "passed": true}
+{"seconds": 0.000828, "answer": "18", "finish": "stop", "tokens": 0, "id": "reason-w23", "passed": true}
+{"seconds": 0.001375, "answer": "4815", "finish": "stop", "tokens": 0, "id": "reason-w24", "passed": true}
+{"seconds": 0.001205, "answer": "445176", "finish": "stop", "tokens": 0, "id": "reason-w25", "passed": true}
+{"seconds": 0.001021, "answer": "243/364", "finish": "stop", "tokens": 0, "id": "reason-w26", "passed": true}
+{"seconds": 0.000738, "answer": "13/25", "finish": "stop", "tokens": 0, "id": "reason-w27", "passed": true}
+{"seconds": 0.001296, "answer": "1062", "finish": "stop", "tokens": 0, "id": "reason-w28", "passed": true}
+{"seconds": 0.002057, "answer": "5", "finish": "stop", "tokens": 0, "id": "reason-w29", "passed": true}
+{"seconds": 0.002727, "answer": "[30,13,13,8,8,8]", "finish": "stop", "tokens": 0, "id": "reason-w30", "passed": true}
+{"seconds": 0.001064, "answer": "176", "finish": "stop", "tokens": 0, "id": "reason-w31", "passed": true}
+{"seconds": 0.001907, "answer": "09:55", "finish": "stop", "tokens": 0, "id": "reason-w32", "passed": true}
+{"seconds": 0.001586, "answer": "192", "finish": "stop", "tokens": 0, "id": "reason-w33", "passed": true}
+{"seconds": 0.002591, "answer": "[\"Aldo\",\"Britt\",\"Hilde\",\"Goran\",\"Freya\",\"Dunya\",\"Eamon\",\"Cai\"]", "finish": "stop", "tokens": 0, "id": "reason-w34", "passed": true}
+{"seconds": 0.002511, "answer": "10:37", "finish": "stop", "tokens": 0, "id": "reason-w35", "passed": true}
+{"seconds": 0.003029, "answer": "56", "finish": "stop", "tokens": 0, "id": "reason-w36", "passed": true}
+{"seconds": 0.001408, "answer": "588", "finish": "stop", "tokens": 0, "id": "reason-w37", "passed": true}
+{"seconds": 0.00175, "answer": "draw", "finish": "stop", "tokens": 0, "id": "reason-w38", "passed": true}
+{"seconds": 0.002935, "answer": "12", "finish": "stop", "tokens": 0, "id": "reason-w39", "passed": true}
+{"seconds": 0.002462, "answer": "[\"axe\",\"boots\",\"cooker\",\"flares\"]", "finish": "stop", "tokens": 0, "id": "reason-w40", "passed": true}
+{"seconds": 0.002216, "answer": "{\"Aberlyn\":137,\"Coldwater\":201,\"Penhale\":18,\"Strand End\":0,\"Wickham Sands\":52}", "finish": "stop", "tokens": 0, "id": "general-w01", "passed": true}
+{"seconds": 0.003017, "answer": "[\"Iona\",\"Mairead\",\"Gunnhild\",\"Hemi\",\"Dorje\",\"Edda\"]", "finish": "stop", "tokens": 0, "id": "general-w02", "passed": true}
+{"seconds": 0.002589, "answer": "Hollins 75.62", "finish": "stop", "tokens": 0, "id": "general-w03", "passed": true}
+{"seconds": 0.003663, "answer": "110/4", "finish": "stop", "tokens": 0, "id": "general-w04", "passed": true}
+{"seconds": 0.002773, "answer": "684.25", "finish": "stop", "tokens": 0, "id": "general-w05", "passed": true}
+{"seconds": 0.002266, "answer": "131.03", "finish": "stop", "tokens": 0, "id": "general-w06", "passed": true}
+{"seconds": 0.002419, "answer": "235.70", "finish": "stop", "tokens": 0, "id": "general-w07", "passed": true}
+{"seconds": 0.00226, "answer": "{\"Calista\":341,\"Dov\":60,\"Henrike\":271,\"Ignace\":77.5,\"Lowri\":107.5,\"Mateus\":60,\"Sorrel\":92}", "finish": "stop", "tokens": 0, "id": "general-w08", "passed": true}
+{"seconds": 0.00305, "answer": "{\"burette\":-2,\"clamp\":3,\"funnel\":-1,\"tongs\":1}", "finish": "stop", "tokens": 0, "id": "general-w09", "passed": true}
+{"seconds": 0.002527, "answer": "[1,2,3,6,9,11,13,16]", "finish": "stop", "tokens": 0, "id": "general-w10", "passed": true}
+{"seconds": 0.003078, "answer": "{\"copper pipe\":7542,\"oak trim\":5218,\"steel rod\":2725,\"pvc conduit\":16266,\"cedar batten\":3630}", "finish": "stop", "tokens": 0, "id": "general-w11", "passed": true}
+{"seconds": 0.002886, "answer": "imre 12:01:15", "finish": "stop", "tokens": 0, "id": "general-w12", "passed": true}
+{"seconds": 0.002306, "answer": "{\"Mill Race\":[{\"holder\":\"Szabo\",\"plot\":31},{\"holder\":\"Thackeray\",\"plot\":18},{\"holder\":\"Rosenthal\",\"plot\":9}],\"Glebe Field\":[{\"holder\":\"Abernathy\",\"plot\":23},{\"holder\":\"Ito\",\"plot\":15},{\"holder\":\"Okonkwo\",\"plot\":7}],\"Station Bank\":[{\"holder\":\"Baptiste\",\"plot\":120},{\"holder\":\"Lindqvist\",\"plot\":112},{\"holder\":\"Dlamini\",\"plot\":98}]}", "finish": "stop", "tokens": 0, "id": "general-w13", "passed": true}
+{"seconds": 0.002168, "answer": "{\"K1\":10,\"K2\":9,\"K3\":5,\"K4\":2,\"K5\":0,\"K6\":28,\"K7\":4,\"K8\":1}", "finish": "stop", "tokens": 0, "id": "general-w14", "passed": true}
+{"seconds": 0.003571, "answer": "[\"2025-02-11_studio-rules-rev-b.pdf\",\"2025-08-07_raku-firing-photos.zip\",\"2025-09-30_open-day-poster.png\",\"2025-11-02_glaze-recipes-final.docx\",\"2025-12-19_insurance-cert-2025-26.pdf\",\"2026-01-05_members-list.ods\",\"2026-03-14_kiln-log-v1-2.csv\",\"2026-04-23_clay-order.xlsx\",\"2026-06-01_wheel-no-3-service-notes.txt\"]", "finish": "stop", "tokens": 0, "id": "general-w15", "passed": true}
+{"seconds": 0.002842, "answer": "Babajide, the macro lens you borrowed should have come back on 28 Jun 2027; that was 51 days ago. You currently owe $20.00.", "finish": "stop", "tokens": 0, "id": "general-w16", "passed": true}
+{"seconds": 0.004495, "answer": "Philippa/Kwabena", "finish": "stop", "tokens": 0, "id": "general-w17", "passed": true}
+{"seconds": 0.003178, "answer": "[[\"Plovers\",13],[\"Gannets\",13],[\"Shrikes\",5],[\"Marlins\",5]]", "finish": "stop", "tokens": 0, "id": "general-w18", "passed": true}
+{"seconds": 0.003059, "answer": "{\"Aroha\":280,\"Bertrand\":21,\"Chiamaka\":-155,\"Dusan\":-5,\"Eilidh\":39,\"Faisal\":-66,\"Greetje\":-114}", "finish": "stop", "tokens": 0, "id": "general-w19", "passed": true}
+{"seconds": 0.003456, "answer": "{\"Bronagh\":371.7,\"Cyprian\":382.5,\"Leilani\":705.6,\"Thibault\":616.4,\"Zofia\":716.1}", "finish": "stop", "tokens": 0, "id": "general-w20", "passed": true}

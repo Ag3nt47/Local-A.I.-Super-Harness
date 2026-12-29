@@ -1,0 +1,298 @@
+[
+ {
+  "id": "reason-u01",
+  "prompt": "How many tickets of each type did the planetarium sell last Sunday? The cashier's summary says this much. There were 160 tickets in all, and together they brought in exactly $1542. A standard ticket costs $13, a student ticket $8 and a child ticket $5. Student tickets numbered 4 fewer than double the child tickets. Give the three counts as a JSON object whose keys are \"standard\", \"student\" and \"child\" and whose values are integers, and write nothing besides that object.",
+  "kind": "json",
+  "expect": {
+   "standard": 71,
+   "student": 58,
+   "child": 31
+  }
+ },
+ {
+  "id": "reason-u02",
+  "prompt": "Every cheese in a dairy's cold room weighs 3, 7 or 12 pounds. Counting them gives 42 cheeses; weighing the whole lot gives exactly 260 pounds. None of the three weights is missing from the room, and there are fewer 7-pound cheeses than 12-pound ones. How many of the cheeses are 3-pounders? Just the number, in digits.",
+  "kind": "text",
+  "expect": "26"
+ },
+ {
+  "id": "reason-u03",
+  "prompt": "When is the vat full? A brewery vat can be filled through a left valve, which would need 14 hours to fill it from empty by itself, and through a right valve, which would need only 6 hours by itself. A waste cock at the bottom, if left open while nothing is coming in, would run a full vat dry in 12 hours. The flow through each of the three is constant, and the level in the vat changes at the combined rate of whatever is open. The vat is empty at 06:35, at which moment the left valve is opened; the waste cock is closed. The right valve is opened at 07:50. From 08:30 to 09:20 the waste cock stands open; before and after that it is closed. Once opened, each valve is left on until the vat is full. Reply with that time only, in the form HH:MM.",
+  "kind": "text",
+  "expect": "11:57"
+ },
+ {
+  "id": "reason-u04",
+  "prompt": "Three volunteers are digging over an allotment. Digging the whole plot single-handed would take Bao 18 hours, Odette 12 hours and Rustam 9 hours. Each of them digs at a constant rate, and when more than one is digging the rates are simply added.\n\nTimeline of the day:\n- 07:40: all three start.\n- 09:00: Rustam goes home and takes no further part.\n- 10:25: Bao and Odette both down tools for a break.\n- 11:00: Bao picks up his spade again.\n- 11:25: Odette picks up hers again.\nAfter 11:25 the two of them dig without stopping until the plot is done.\n\nAt what time is the last of it dug? Answer in 24-hour format, HH:MM, and add nothing else.",
+  "kind": "text",
+  "expect": "14:38"
+ },
+ {
+  "id": "reason-u05",
+  "prompt": "Work out the local day and time at which Ilya's journey ends. He flies from Quillon to Brask and, after a layover, from Brask to Tamsin Ferry. The time differences are the same all year: Brask is 9 hours behind Quillon, and Tamsin Ferry is 6 hours behind Brask. His first flight takes off at 18:40 on a Wednesday, Quillon time, and is in the air for 11 hours 15 minutes. The layover in Brask lasts 4 hours 20 minutes. The second flight is in the air for 3 hours 50 minutes. Write your answer as the full name of the weekday, then a space, then the Tamsin Ferry clock time in 24-hour HH:MM (for instance, Saturday 16:20), with nothing else.",
+  "kind": "text",
+  "expect": "Wednesday 23:05"
+ },
+ {
+  "id": "reason-u06",
+  "prompt": "My oven clock runs fast and my microwave clock runs slow, both perfectly steadily: in every real hour the oven clock gets 3 minutes further ahead, and the microwave clock falls 4 minutes further behind. At 07:15 one morning I set both of them to the correct time. Later the same day, at the instant the oven clock was displaying 12:30, I put the microwave clock right again but left the oven clock alone; the microwave clock then went on losing time at its usual rate. What was the microwave clock displaying at the instant the oven clock displayed 20:54 that evening? Answer as HH:MM.",
+  "kind": "text",
+  "expect": "19:43"
+ },
+ {
+  "id": "reason-u07",
+  "prompt": "On which date in 2040 does the village hold its plant sale? The sale always falls on the third Tuesday of June. The only calendar facts you need: 1 January 2039 is a Saturday, 2039 is an ordinary year of 365 days, and 2040 is a leap year. Give the date in the form YYYY-MM-DD, with no other text.",
+  "kind": "text",
+  "expect": "2040-06-19"
+ },
+ {
+  "id": "reason-u08",
+  "prompt": "The visa desk at a consulate is open Monday to Friday only, and on top of that it will be closed on 28 October, 1 November and 11 November. Hania hands in her papers on Thursday 20 October 2033. Decisions are released sixteen open days later: count only days on which the desk is open, and begin the count with the first such day after the day of handing in. On which date is her decision released? Write it as YYYY-MM-DD and nothing else.",
+  "kind": "text",
+  "expect": "2033-11-16"
+ },
+ {
+  "id": "reason-u09",
+  "prompt": "A cycle shop buys a touring bike from the maker and puts a ticket price on it that is 65% above what the shop paid. In the autumn clearance 20% comes off the ticket price. Members of the local cycling club are then given 5% off whatever the clearance price is, and sales tax of 10% is added on top of the member's discounted price. One club member's final bill for the bike is 413.82 euros. How many euros did the shop pay the maker? Reply using digits only.",
+  "kind": "text",
+  "expect": "300"
+ },
+ {
+  "id": "reason-u10",
+  "prompt": "What is the final strength of the mixture, as a percentage? A cleaner's drum starts with 72 litres of floor wash, of which 12% by volume is detergent and the rest is water. Step one: 27 litres are pumped out, 27 litres of a wash that is 60% detergent are pumped in, and the drum is shaken until its contents are even. Step two: 12 litres of the new mixture are pumped out and replaced by 12 litres of water with no detergent in it. Answer with the percentage of detergent in the drum as a number only - no percent sign, no words.",
+  "kind": "text",
+  "expect": "25"
+ },
+ {
+  "id": "reason-u11",
+  "prompt": "Callum, Ingrid, Mateo, Noor and Zofia have each enrolled in one evening class, and no two of them chose the same one. The classes on offer are pottery, salsa, coding, welding and fencing, and each of the five is held in a different building: the library, the mill, the chapel, the depot or the arcade.\n\nWhat we know:\n- Noor goes to the arcade for her class.\n- The coding class meets in the arcade, and the pottery class meets in the library.\n- Ingrid's class is held neither in the library nor in the chapel.\n- Callum did not pick salsa.\n- Mateo picked neither pottery nor salsa, and his class is not at the depot.\n- Welding is taught in neither the mill nor the chapel.\n- Fencing is not taught in the chapel.\n\nWho takes which class? Reply with a JSON object and nothing else, mapping each of the five first names to one of pottery, salsa, coding, welding, fencing.",
+  "kind": "json",
+  "expect": {
+   "Callum": "pottery",
+   "Ingrid": "welding",
+   "Mateo": "fencing",
+   "Noor": "coding",
+   "Zofia": "salsa"
+  }
+ },
+ {
+  "id": "reason-u12",
+  "prompt": "Five beach huts stand side by side, numbered 1 to 5 starting from the pier end. Each belongs to a different one of Anouk, Bashir, Elodie, Gideon and Marit, and each is painted a different colour: white, blue, red, yellow or green.\n- Hut 3 is the red one.\n- The blue hut's number is one higher than the number of Elodie's hut.\n- Between Elodie's hut and the yellow hut there are exactly two other huts.\n- The white hut has a lower number than the yellow hut.\n- Gideon's hut is right next to the blue hut.\n- Anouk's hut number is one higher than Bashir's.\nWhose hut is which? Answer with a JSON array of the owners' names - hut 1's owner first, hut 5's owner last - and no other text.",
+  "kind": "json",
+  "expect": [
+   "Elodie",
+   "Marit",
+   "Gideon",
+   "Bashir",
+   "Anouk"
+  ]
+ },
+ {
+  "id": "reason-u13",
+  "prompt": "Seven pupils - Aziz, Carys, Dmitri, Hattie, Lorcan, Petra and Yusra - sat a maths test and handed in their papers one at a time, so there is a definite order from first to seventh.\n- Hattie handed in straight after Aziz, with nobody in between.\n- Exactly three pupils handed in between Hattie and Lorcan.\n- Exactly two pupils handed in between Carys and Dmitri.\n- Petra was one of the last three to hand in, and she handed in before Carys did.\nPut the seven names in the order in which the papers came in. Reply with a JSON array of the names, earliest first, and no other text.",
+  "kind": "json",
+  "expect": [
+   "Aziz",
+   "Hattie",
+   "Yusra",
+   "Dmitri",
+   "Petra",
+   "Lorcan",
+   "Carys"
+  ]
+ },
+ {
+  "id": "reason-u14",
+  "prompt": "In a certain market every stallholder is of one of two sorts: the truthful, who never say anything false, and the liars, who never say anything true. Six stallholders - Bruno, Celia, Dag, Elif, Farid and Greta - each make one claim about the group. Bruno claims that exactly three of the six are liars. According to Celia, Dag and Elif are of the same sort. Dag says that Elif and Greta are both liars. Elif says that Celia is a liar. Farid maintains that at least one of Bruno and Celia is a liar. Greta's claim is that Bruno is truthful and Celia is a liar. Which of the six are the liars? Give their names as a JSON array in alphabetical order and say nothing else.",
+  "kind": "json",
+  "expect": [
+   "Bruno",
+   "Celia",
+   "Dag",
+   "Greta"
+  ]
+ },
+ {
+  "id": "reason-u15",
+  "prompt": "One of six friends - Hugh, Imani, Joaquin, Kasia, Leopold and Mei - is holding the winning raffle ticket; the other five are not. Each of them makes a remark about who the winner is.\n\"The winner is Imani, Joaquin or Kasia,\" says Hugh.\n\"Either Kasia or Mei is the winner,\" says Imani.\n\"I am not the winner,\" says Joaquin.\n\"Hugh is not the winner,\" says Kasia.\n\"It's Joaquin or Kasia,\" says Leopold.\n\"It's Joaquin,\" says Mei.\nOnly one of the six remarks is true; the rest are false. Whose ticket won? Reply with that person's name and nothing more.",
+  "kind": "text",
+  "expect": "Hugh"
+ },
+ {
+  "id": "reason-u16",
+  "prompt": "A small metro has eight stations. The track sections are given below, each one listed once under one of its two end stations, with the ride time in minutes; trains run both ways along every section, and there are no other sections.\n\nFrom Kelso: to Lund 15, to Nairn 17.\nFrom Lund: to Orme 5, to Shaw 9.\nFrom Nairn: to Orme 7, to Shaw 4.\nFrom Orme: to Tibb 10.\nFrom Shaw: to Tibb 6, to Varna 12, to Yew 19.\nFrom Tibb: to Varna 4, to Yew 14.\nFrom Varna: to Yew 6.\n\nIgnoring any time spent waiting or changing trains, find the quickest possible ride from Kelso to Yew (a) on the full network and (b) while the section between Nairn and Shaw is shut for repairs. Give both as whole numbers of minutes in a JSON object with the keys \"full\" and \"repairs\", and reply with that object only.",
+  "kind": "json",
+  "expect": {
+   "full": 37,
+   "repairs": 40
+  }
+ },
+ {
+  "id": "reason-u17",
+  "prompt": "Before a concert a stage crew must get through nine jobs. Two can begin straight away: the truss (5 hours) and the cabling (3 hours). The lights (4 hours) and the speakers (2 hours) each have to wait until both the truss and the cabling are finished. The drapes (6 hours) wait only for the truss. Focusing (7 hours) can start once the lights are finished, and tuning (9 hours) once the speakers are finished. The backdrop (4 hours) cannot start until the drapes and focusing are both finished, and the run-through (5 hours) cannot start until tuning and the backdrop are both finished. The crew is large, so any jobs whose requirements are met can go on side by side.\n\nFirst, how few hours can the whole set-up take? Second, if the drapes were the only job to run late, how many extra hours could they take, at most, without that total growing? Reply with a single JSON object of the form {\"hours\": ..., \"margin\": ...}, both values integers, and no other text.",
+  "kind": "json",
+  "expect": {
+   "hours": 25,
+   "margin": 5
+  }
+ },
+ {
+  "id": "reason-u18",
+  "prompt": "Two fitters share the eight jobs in this table. A job cannot begin until every job named in its last column has been finished.\n\njob | hours | must follow\nM1 | 4 | -\nM2 | 2 | -\nM3 | 7 | M1\nM4 | 4 | M3\nM5 | 5 | -\nM6 | 5 | M4\nM7 | 5 | M2, M4\nM8 | 7 | M3\n\nEach job is done by one fitter from beginning to end with no pauses, neither fitter can do two jobs at once, and it makes no difference which fitter does which job. If they start at hour 0, what is the earliest hour by which all eight jobs can be finished? Reply with the number only.",
+  "kind": "text",
+  "expect": "23"
+ },
+ {
+  "id": "reason-u19",
+  "prompt": "A water company must connect nine villages with mains pipe so that water can flow from any village to any other, either directly or through other villages. Trenches can be dug only along the routes below; the number is the cost of piping that route in thousands of pounds.\n\nBexley - Corfe: 8\nBexley - Elham: 15\nCorfe - Dunster: 20\nCorfe - Elham: 16\nDunster - Elham: 19\nDunster - Garsdale: 9\nDunster - Histon: 12\nElham - Garsdale: 17\nElham - Histon: 4\nGarsdale - Histon: 25\nHiston - Kirby: 5\nHiston - Morley: 6\nKirby - Lydd: 10\nLydd - Morley: 22\n\nBecause of an agreement with a landowner, the Dunster - Elham route has to be piped regardless of cost. Counting that route in, what is the cheapest possible total for a network that connects all nine villages? Answer in thousands of pounds, digits only.",
+  "kind": "text",
+  "expect": "76"
+ },
+ {
+  "id": "reason-u20",
+  "prompt": "On a pantry shelf I want to line up nine jars, all different from one another: four jams, two honeys and three chutneys. The four jams have to be kept in one unbroken run, but I do not want the two honeys touching each other. How many ways are there to order the nine jars from left to right? Reply with the number alone.",
+  "kind": "text",
+  "expect": "11520"
+ },
+ {
+  "id": "reason-u21",
+  "prompt": "Of the integers 1, 2, 3, ..., 1500, how many can be divided exactly by 9, by 12 or by 20 (any one of these is enough) and yet cannot be divided exactly by 8? Write the answer in digits only.",
+  "kind": "text",
+  "expect": "213"
+ },
+ {
+  "id": "reason-u22",
+  "prompt": "Somewhere between four and five thousand tiles are stacked in a builder's yard - more than 4000 and fewer than 5000. Stacked in piles of 9 there would be 7 tiles left over; in piles of 11 there would be 2 left over; in piles of 13 there would be 5 left over. What is the exact number of tiles? Reply with the number and nothing else.",
+  "kind": "text",
+  "expect": "4633"
+ },
+ {
+  "id": "reason-u23",
+  "prompt": "Compute (5^120 + 8^120 + 13^120) mod 29, that is, the remainder left when the sum of those three powers is divided by 29. The symbol ^ means exponentiation. Give the remainder in digits only.",
+  "kind": "text",
+  "expect": "2"
+ },
+ {
+  "id": "reason-u24",
+  "prompt": "Find the four-digit PIN of a storage unit. Its digits add up to 25 and no two of them are equal. Reading from left to right, digit two is three times digit one, and digit three is 3 smaller than digit four. Reply with the PIN's four digits only.",
+  "kind": "text",
+  "expect": "3958"
+ },
+ {
+  "id": "reason-u25",
+  "prompt": "A parts label reads 27A91B, where the letters A and B stand in for two worn-away digits (nothing says they have to differ). Every label number in this factory is a multiple of 132. Fill in the two digits and reply with the complete six-digit number, nothing else.",
+  "kind": "text",
+  "expect": "278916"
+ },
+ {
+  "id": "reason-u26",
+  "prompt": "A box of 16 chocolates contains 7 dark, 4 milk and 5 white ones, and by touch they are all alike. Reaching in blind, I take three chocolates at once. What are the chances that the chocolates in my hand come in exactly two of the three kinds - that is, not all alike and not one of each? Reply with a single fraction in lowest terms, in the form a/b.",
+  "kind": "text",
+  "expect": "53/80"
+ },
+ {
+  "id": "reason-u27",
+  "prompt": "Three fair dice, each with faces numbered 1 to 6, are thrown together. You learn that the three faces total 13, but not what the individual faces are. What is the probability that a 5 is showing on at least one die? Give the answer as a fraction in lowest terms, a/b, and nothing else.",
+  "kind": "text",
+  "expect": "4/7"
+ },
+ {
+  "id": "reason-u28",
+  "prompt": "Here is a rule for building a chain of numbers: add the two most recent numbers; if that total is even, write down half of it; if it is odd, write down the total plus 7. The chain opens with 6 and 11, and the rule then gives 24, then 42, and so on. Which number stands in 17th position, counting the opening 6 as position 1? Digits only.",
+  "kind": "text",
+  "expect": "1702"
+ },
+ {
+  "id": "reason-u29",
+  "prompt": "A joiner needs eleven pieces of moulding with lengths of 46, 45, 42, 41, 37, 36, 35, 28, 26, 20 and 13 cm. Moulding is sold only in 75 cm lengths, and every piece has to be cut whole from a single length (ignore the width of the saw cut). At the least, how many 75 cm lengths must the joiner buy? Reply with digits only.",
+  "kind": "text",
+  "expect": "6"
+ },
+ {
+  "id": "reason-u30",
+  "prompt": "The machines in a laundrette take tokens of four kinds, worth 1, 6, 17 and 26 credits. A wash and dry costs 89 credits, and a machine keeps anything fed in beyond the price, so I want to feed in exactly 89 credits using as few tokens as I can. Which tokens do I use? Write the answer as a JSON array with one number for every token fed in (a number appears again for each further token of the same worth), biggest first, and nothing else.",
+  "kind": "json",
+  "expect": [
+   26,
+   17,
+   17,
+   17,
+   6,
+   6
+  ]
+ },
+ {
+  "id": "reason-u31",
+  "prompt": "A coach makes a 280 km run at a steady 80 km/h. The operator reckons its fuel consumption at 12 gallons for every 100 miles, pays 3.00 kroner per gallon, and pays the driver 24 kroner per hour of driving. If a mile is taken to be exactly 1.6 km, how much do the fuel and the driver cost together for the run, in kroner? Answer in digits only.",
+  "kind": "text",
+  "expect": "147"
+ },
+ {
+  "id": "reason-u32",
+  "prompt": "Two towns, Aldburn and Wyck, lie 350 km apart on a motorway that has a separate carriageway for each direction. A coach sets off from Aldburn for Wyck at 09:15 and cruises at 84 km/h, apart from one 25-minute stop at a service area 98 km from Aldburn. A car sets off from Wyck for Aldburn at 09:55 and holds 126 km/h the whole way without stopping. At what clock time do the coach and the car pass each other? Reply with HH:MM only.",
+  "kind": "text",
+  "expect": "11:29"
+ },
+ {
+  "id": "reason-u33",
+  "prompt": "At the start of the week a builders' merchant held sand, gravel and cement in the ratio 10 : 7 : 3 by weight. During the week it sold 35 tonnes of the sand and 8 tonnes of the gravel, and a lorry brought in 18 tonnes more cement. The ratio sand : gravel : cement then stood at 7 : 6 : 4. Find the total weight of the three materials at the start of the week. Reply in tonnes, digits only.",
+  "kind": "text",
+  "expect": "280"
+ },
+ {
+  "id": "reason-u34",
+  "prompt": "Eight card players - Benno, Rahel, Sigrid, Tomasz, Ulrike, Viktor, Willa and Xander - sit at evenly spaced places round a circular table, facing inwards.\n- Viktor and Willa face each other across the full width of the table.\n- Counting clockwise from Viktor, Tomasz is the third player you come to.\n- Ulrike is the next player clockwise after Sigrid.\n- Benno has Tomasz as one of his two neighbours.\n- Xander is not one of Viktor's neighbours.\nName the players in clockwise order, starting from Rahel. Reply with a JSON array of the eight names and no other text.",
+  "kind": "json",
+  "expect": [
+   "Rahel",
+   "Benno",
+   "Tomasz",
+   "Willa",
+   "Xander",
+   "Sigrid",
+   "Ulrike",
+   "Viktor"
+  ]
+ },
+ {
+  "id": "reason-u35",
+  "prompt": "Getting from Farrow to Glenmore takes three legs. First comes a trolleybus from Farrow to Ebbing Quay: one leaves at 06:30 and then every 24 minutes, and the ride lasts 41 minutes. Next is a hovercraft from Ebbing Quay to Skerry: it departs at 07:05 and then every 36 minutes, with a crossing time of 47 minutes. Last is a minibus from Skerry to Glenmore, which leaves at 20 and 50 minutes past every hour and takes 26 minutes. The change at Ebbing Quay needs 7 minutes and the change at Skerry needs 8 minutes. A departure can be caught provided you are at its stop no later than the minute it leaves. Suppose you walk up to the Farrow trolleybus stop at 07:50: how early can you be in Glenmore? Reply with the arrival time only, as HH:MM.",
+  "kind": "text",
+  "expect": "11:16"
+ },
+ {
+  "id": "reason-u36",
+  "prompt": "Count the routes. A delivery robot starts at grid point (0,0) and must end at (6,5). It can only ever move one unit east (x goes up by 1, y stays the same) or one unit north (y goes up by 1, x stays the same). It is not allowed to pass through (2,1), (4,3) or (5,1), which are fenced off. How many different routes are there from start to finish? Reply in digits only.",
+  "kind": "text",
+  "expect": "135"
+ },
+ {
+  "id": "reason-u37",
+  "prompt": "How many of the four-digit numbers from 4000 up to and including 9999 meet all of these conditions: the number is even, none of its digits is repeated, and the digit 3 appears in it? Reply with the count only.",
+  "kind": "text",
+  "expect": "378"
+ },
+ {
+  "id": "reason-u38",
+  "prompt": "Four hockey clubs - Mariners, Pilots, Ravens and Saxons - played a single round robin, so each club met each of the other three once. A win was worth 3 points, a draw was worth 1 point to each club, and a defeat was worth nothing. The finished table shows Ravens on 3 points, Mariners on 5, Saxons on 2 and Pilots on 4. Who won when Pilots played Saxons? Answer with the winning club's name alone; if nobody won, answer with the single word draw.",
+  "kind": "text",
+  "expect": "Pilots"
+ },
+ {
+  "id": "reason-u39",
+  "prompt": "Two unmarked pails, one of 9 litres and one of 14 litres, stand empty next to a well with plenty of water. You may do three things, each of which counts as one move: fill either pail to the top from the well; empty either pail completely onto the ground; or tip one pail into the other, stopping the moment the pouring pail runs dry or the receiving pail is full. What is the least number of moves needed to get exactly 3 litres into one of the pails? Give the number in digits only.",
+  "kind": "text",
+  "expect": "14"
+ },
+ {
+  "id": "reason-u40",
+  "prompt": "Pick the best load for a research sledge. Its load limit is 23 kg, and the candidates are listed as name - weight in kg - value in points:\nheater - 8 - 39\nsonar - 6 - 26\nmedkit - 4 - 19\ntarp - 4 - 18\nwinch - 8 - 33\nbeacon - 5 - 22\nshovel - 5 - 17\ndrill - 6 - 29\nNo item can be taken in part. Which items should go on the sledge so that the total value is as large as it can be without the total weight going over the limit? Answer with a JSON array listing the chosen names alphabetically - nothing more.",
+  "kind": "json",
+  "expect": [
+   "beacon",
+   "drill",
+   "heater",
+   "medkit"
+  ]
+ }
+]

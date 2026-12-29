@@ -1,0 +1,253 @@
+[
+ {
+  "id": "general-u01",
+  "prompt": "How much ticket money did Marlowe Hall take from each ward over the spring season? The three lists below are the reservations, the shows and the patrons.\n\nA reservation is worth its number of tickets times the ticket price of its show (prices are in dollars), and it belongs to the ward its patron lives in. Collected and reserved tickets both count as money in. Refunded reservations brought in nothing, so drop them.\n\nReservations\nref,patron,show,tickets,status\nR01,A3,MY,2,collected\nR02,A1,PN,4,collected\nR03,A6,RV,2,reserved\nR04,A8,MY,3,refunded\nR05,A5,YT,5,collected\nR06,A2,PN,2,refunded\nR07,A7,RV,1,collected\nR08,A4,MY,2,reserved\nR09,A9,PN,3,collected\nR10,A1,RV,2,refunded\nR11,A6,YT,6,collected\nR12,A8,YT,2,refunded\nR13,A3,PN,1,reserved\nR14,A2,MY,1,collected\nR15,A5,RV,3,refunded\nR16,A4,YT,3,collected\nR17,A7,MY,4,reserved\nR18,A9,RV,2,collected\n\nShows\ncode,show,ticket_price\nPN,Pantomime,13\nMY,Murder mystery,21\nRV,Spring revue,17\nYT,Youth showcase,8\n\nPatrons\nid,name,ward\nA1,Hester,Eastfield\nA2,Ruben,Castle\nA3,Yolanda,Priory\nA4,Idris,Eastfield\nA5,Margit,Weir Side\nA6,Callum,Castle\nA7,Shreya,Priory\nA8,Otto,Abbey Meads\nA9,Niamh,Weir Side\n\nPlease send back a JSON object and no other text, in which each ward name is a key and its value is that ward's total in whole dollars. Every ward in the patron list belongs in it, so a ward that brought in nothing gets 0.",
+  "kind": "json",
+  "expect": {
+   "Eastfield": 118,
+   "Castle": 103,
+   "Priory": 156,
+   "Weir Side": 113,
+   "Abbey Meads": 0
+  }
+ },
+ {
+  "id": "general-u02",
+  "prompt": "The hospital car service has five regular rounds to give to volunteer drivers. From the sign-up sheet below, pick the five drivers and list them best first.\n\nTo be considered at all, a driver needs a clean licence, three or more years with the service, and not more than one late cancellation. The drivers who pass are ranked on completed trips, highest at the top. If trips are level, whoever has fewer cancellations goes ahead; if those are level as well, longer service wins; and if nothing else separates two drivers, put their names in alphabetical order.\n\nname | clean licence | years | trips | cancellations\nAgnes | yes | 6 | 214 | 0\nBartek | yes | 3 | 230 | 1\nChiara | no | 9 | 241 | 0\nDinesh | yes | 2 | 236 | 0\nElodie | yes | 4 | 214 | 0\nFergus | yes | 7 | 230 | 2\nGulnara | yes | 5 | 222 | 1\nHendrik | yes | 8 | 214 | 1\nIngeborg | yes | 3 | 222 | 0\nJomo | yes | 6 | 214 | 0\nKalinda | no | 4 | 229 | 1\nLaszlo | yes | 5 | 222 | 1\nMairi | yes | 10 | 198 | 0\nNnamdi | yes | 3 | 207 | 1\nOdette | yes | 12 | 222 | 3\nPiotr | yes | 4 | 209 | 0\n\nYour reply should be a JSON array holding the five names in order, and nothing else.",
+  "kind": "json",
+  "expect": [
+   "Bartek",
+   "Ingeborg",
+   "Gulnara",
+   "Laszlo",
+   "Agnes"
+  ]
+ },
+ {
+  "id": "general-u03",
+  "prompt": "class,school,entrants,mean\n7A,Oakhurst,24,58.5\n7B,Oakhurst,9,81.0\n7F,Fenwick,31,63.5\n7G,Fenwick,12,55.0\n7L,Larchmont,18,67.0\n7M,Marlpit,12,75.5\n7T,Tideway,40,61.0\n7U,Tideway,22,64.5\n8A,Oakhurst,28,62.0\n8B,Oakhurst,15,66.5\n8F,Fenwick,8,90.5\n8G,Fenwick,20,64.0\n8L,Larchmont,26,59.5\n8M,Larchmont,10,71.5\n8N,Marlpit,33,58.0\n8P,Marlpit,7,96.0\n8T,Tideway,9,35.0\n\nThose are the results of the district maths challenge: one line per class, with the number of pupils who sat the paper and the class's mean mark.\n\nI want to compare the schools fairly, so:\n- ignore any class that had fewer than 10 entrants;\n- for each school, weight the mean of every class that is left by its entrants (the sum of entrants x mean, divided by the sum of entrants);\n- round the school's figure to two decimal places.\n\nTell me which school has the highest figure. One line is enough: the school's name, a space, and the figure - written like Hazelwood 57.08.",
+  "kind": "text",
+  "expect": "Larchmont 64.22"
+ },
+ {
+  "id": "general-u04",
+  "prompt": "Somebody has to be invigilating in the Long Gallery whenever the museum is open, which today means 09:15 to 17:45. Here is who signed up for which spell, in the order they put their names down:\n\n11:40-12:35 Mabel\n09:30-10:50 Otis\n14:10-15:20 Renske\n08:20-09:00 Otis\n10:50-11:25 Jaya\n15:05-16:30 Mabel\n12:20-13:10 Kwesi\n17:20-18:15 Jaya\n12:40-12:55 Renske\n16:30-16:45 Kwesi\n13:35-14:00 Otis\n\nSpells can overlap, and a few start before opening or carry on after closing. Back-to-back spells (one ending at 10:50 and the next starting at 10:50) give continuous cover. During opening hours, what was the total time with no invigilator in the gallery, and into how many separate gaps does that time fall? Give me the total minutes, a slash, then the number of gaps - 85/3 would mean 85 minutes spread over 3 gaps.",
+  "kind": "text",
+  "expect": "100/5"
+ },
+ {
+  "id": "general-u05",
+  "prompt": "Penrose House leases a copier to each of its tenants and bills them from the page counters. Please work out the building's total copier bill for the quarter.\n\ntenant,counter_start,counter_end,charity\nK1,41260,41610,no\nK2,8875,9375,yes\nK3,120340,121590,no\nK4,66010,66010,yes\nK5,30455,32455,yes\nK6,9920,12620,no\nK7,54300,55200,yes\nK8,17765,20915,yes\n\nHow a tenant's bill is made up:\n1. Pages printed = end counter minus start counter.\n2. Pages are priced in bands: 6 cents a page for the first 500 pages, 4 cents a page for pages 501 to 2000 (the following 1500), and 3 cents a page for everything past 2000.\n3. Registered charities get 10% off the page charge.\n4. A $14.00 machine rental is then added to every bill at full price; the charity discount does not reduce it.\n\nI only need the grand total for the eight tenants, in dollars with two decimals and without the dollar sign.",
+  "kind": "text",
+  "expect": "565.45"
+ },
+ {
+  "id": "general-u06",
+  "prompt": "How much postage, in total, should Coppergate Records charge its customers on the ten orders going out today?\n\n- The basic charge depends on where the parcel is going: Local $3.30, National $5.70, Overseas $10.50. This pays for a parcel of up to 1 kg.\n- A heavier parcel also pays for each kilogram over that, and any part of a kilogram is charged as a full one: $0.90 per kilogram for Local and National, $1.70 per kilogram for Overseas.\n- If the customer chose signed-for delivery, add a fifth (20%) to the charge worked out so far.\n- Customers who spend $150 or more are not charged postage at all. That offer does not cover signed-for orders or anything going Overseas, which always pay.\n\norder,destination,kg,order_total,signed_for\nV01,Local,0.6,42,no\nV02,National,1.0,149.99,no\nV03,Overseas,2.4,75,no\nV04,Local,3.0,150,no\nV05,National,1.1,180,yes\nV06,Overseas,1.0,320,no\nV07,National,4.7,96,no\nV08,Local,2.2,60,yes\nV09,Overseas,3.5,210,yes\nV10,National,6.0,410,no\n\nReply with one number: the total postage to two decimal places, no currency sign.",
+  "kind": "text",
+  "expect": "75.46"
+ },
+ {
+  "id": "general-u07",
+  "prompt": "invoice,amount,due,paid\nL01,340,2027-06-07,2027-06-07\nL02,125,2027-06-18,2027-06-30\nL03,480,2027-06-25,2027-07-06\nL04,900,2027-06-30,2027-07-31\nL05,260,2027-07-12,2027-07-09\nL06,75,2027-07-20,2027-07-22\nL07,610,2027-07-15,not yet\nL08,150,2027-06-10,2027-08-02\nL09,220,2027-08-20,not yet\nL10,58,2027-08-30,not yet\nL11,410,2027-07-28,2027-08-11\nL12,95,2027-08-03,2027-08-24\n\nCresswell Dental Lab adds a penalty when a practice pays late, and I need to know what the penalties on the twelve invoices above come to in total.\n\nCount the days from the due date to the payment date. Paying on the due date, or before it, costs nothing. For the first 14 days the penalty grows by $1.50 a day, and from the 15th day onward by $0.60 a day. Whatever that gives, the penalty on an invoice is capped at one tenth of the invoice amount. Invoices showing \"not yet\" in the paid column have not been paid; for those, count up to 2027-08-31. June has 30 days; July and August have 31.\n\nGive the total as a number with two decimals - no currency sign and no other text.",
+  "kind": "text",
+  "expect": "167.50"
+ },
+ {
+  "id": "general-u08",
+  "prompt": "Hollowbrook Stables needs its livery bills for February 2028, a leap-year February of 29 days.\n\nEach line in the table is one stay: the horse was on that type of livery from the first day shown to the last day shown, and both of those days are charged. A stay costs the type's monthly price divided by 29 and multiplied by the number of days charged. The monthly prices are $130.50 for Grass, $261 for Stable and $406 for Full. Some owners changed type during the month and so have two lines, which are added together. Nobody is billed less than $55: a total below that is raised to $55.\n\nowner,livery,first,last\nAveline,Full,1,29\nBurak,Grass,8,29\nClodagh,Stable,1,10\nClodagh,Full,11,29\nDemetrius,Grass,18,29\nEsme,Stable,24,29\nFenella,Full,3,7\nFenella,Grass,8,20\nGethin,Stable,15,21\nHoshi,Grass,1,13\n\nWhat does each owner owe? Reply with a JSON object, owner names as keys and dollar amounts as plain numbers, with no text around it.",
+  "kind": "json",
+  "expect": {
+   "Aveline": 406,
+   "Burak": 99,
+   "Clodagh": 356,
+   "Demetrius": 55,
+   "Esme": 55,
+   "Fenella": 128.5,
+   "Gethin": 63,
+   "Hoshi": 58.5
+  }
+ },
+ {
+  "id": "general-u09",
+  "prompt": "Something is off in the stationery cupboard at Fairholme Surveyors. Below are the quantities we started the quarter with, the cupboard log in the order things happened, and this morning's count.\n\nStart of quarter: binder=36, envelope=400, folder=75, highlighter=48, label=220, marker=58, toner=9\n\nCupboard log:\nUSED 120 envelope\nSTOCKED 24 marker\nUSED 31 folder\nDISCARDED 3 binder\nREFILED 6 binder as folder\nRESTORED 15 envelope\nUSED 4 toner\nUSED 19 marker\nSTOCKED 6 toner\nUSED 65 label\nREFILED 10 highlighter as marker\nUSED 12 highlighter\nDISCARDED 20 label\nUSED 8 binder\nRESTORED 2 marker\nUSED 140 envelope\nSTOCKED 100 label\nUSED 27 marker\nUSED 17 folder\nDISCARDED 1 toner\nUSED 3 toner\n\nCounted this morning: binder=19, envelope=150, folder=33, highlighter=29, label=235, marker=46, toner=7\n\nReading the log: STOCKED means new supplies were added; USED means items were taken; RESTORED means unused items were put back; DISCARDED means items were thrown out; and \"REFILED n x as y\" corrects a filing mistake by taking n off item x and adding n to item y.\n\nWork out what the log says should be in the cupboard and compare it with the count. Report only the items that do not match, as a JSON object in which each such item's value is the counted quantity minus the quantity the log implies. Nothing but the JSON, please.",
+  "kind": "json",
+  "expect": {
+   "envelope": -5,
+   "highlighter": 3,
+   "marker": -2
+  }
+ },
+ {
+  "id": "general-u10",
+  "prompt": "The vet practice's client list has duplicates in it. I'd like to keep one record per client - the one with the lowest record number - so tell me which record numbers to keep.\n\nTwo records are the same client when\n(a) their email addresses are equal, treating capital and small letters as the same, or\n(b) their phone numbers consist of the same digits; ignore spaces and punctuation in a phone number and compare the digits only.\nAn empty phone field is not a match for another empty phone field or for anything else. Do not use the client column to decide. If record X matches Y and Y matches Z, then X, Y and Z are all one client, even where X and Z share nothing directly.\n\nno | client | phone | email\n1 | Wanjiru Kamau | 020 7946 0311 | wanjiru@kamau.example\n2 | Stellan Berg | 07911 123401 | s.berg@mailhub.example\n3 | W. Kamau | | W.Kamau@MailHub.example\n4 | Roxana Dumitru | (020) 7946-0352 | roxana.d@mailhub.example\n5 | Stellan B. | 07911-123-401 | stellan@bergfamily.example\n6 | Hamish Auld | | hamish@mailhub.example\n7 | Wanjiru K. | 02079460340 | w.kamau@mailhub.example\n8 | Roxana Dumitru | 020 7946 0325 | Roxana.D@mailhub.example\n9 | Hamish Auld | 07911 123477 | hamish.auld@mailhub.example\n10 | Tevita Fifita | 020-7946-0340 | tevita@mailhub.example\n11 | R. Dumitru | 020 7946 0352 | roxy@dumitru.example\n12 | Leocadia Pinto | 07911 123460 | leo@pinto.example\n13 | Wanjiru Kamau | 020.7946.0311 | wk@kamau.example\n14 | Hamish A. | | Hamish@MailHub.example\n15 | Leo Pinto | 07911 123406 | leocadia.pinto@mailhub.example\n16 | Stellan Berg | | S.Berg@Mailhub.Example\n\nAnswer with a JSON array of the record numbers to keep, smallest first.",
+  "kind": "json",
+  "expect": [
+   1,
+   2,
+   3,
+   4,
+   6,
+   9,
+   12,
+   15
+  ]
+ },
+ {
+  "id": "general-u11",
+  "prompt": "Here are the receipts from the Lisbon trade fair trip, one per line, written as category / amount currency. I need the total per category in pence.\n\nTaxi Fares / 24 EUR\nclient meals / 61.50 GBP\n RAIL TICKETS / 88 usd\nPrint  Shop / 15.50 eur\ntaxi  fares / 13 USD\nClient Meals / 140 EUR / DISALLOWED\nroom hire / 250 GBP\nRAIL TICKETS / 45.50 Eur\nTaxi fares / 9.80 gbp\nprint shop / 32 USD\nRoom  Hire / 120 usd / DISALLOWED\nCLIENT MEALS / 54 Usd\nrail  tickets / 19.20 GBP\nPrint Shop / 7.50 EUR / DISALLOWED\nclient  meals / 73.50 EUR\nROOM HIRE / 95 eur\n\nNotes:\n- A line with a third part saying DISALLOWED was refused by finance and must not be counted.\n- The same category is not always typed the same way: capital letters and the number of spaces vary. Treat those as one category, and in your answer spell each category in small letters with one space between its words.\n- Currency codes may be typed in capitals, lower case or a mixture.\n- Use these fixed rates: 1 GBP = 100 pence, 1 EUR = 86 pence, 1 USD = 78 pence.\n\nReply with just a JSON object from category name to total pence (whole numbers).",
+  "kind": "json",
+  "expect": {
+   "taxi fares": 4058,
+   "client meals": 16683,
+   "rail tickets": 12697,
+   "print shop": 3829,
+   "room hire": 33170
+  }
+ },
+ {
+  "id": "general-u12",
+  "prompt": "station,time,result\nramp,07:02:10,DECLINED\nroof,07:03:00,DECLINED\natrium,07:04:15,DECLINED\nramp,07:05:30,DECLINED\nroof,07:06:20,DECLINED\nstreet,07:07:40,APPROVED\nroof,07:08:45,APPROVED\nramp,07:09:00,DECLINED\natrium,07:10:50,DECLINED\nroof,07:11:15,DECLINED\nramp,07:12:40,DECLINED\nroof,07:14:00,DECLINED\nramp,07:15:05,APPROVED\natrium,07:16:20,DECLINED\nroof,07:17:30,DECLINED\nstreet,07:18:10,DECLINED\nramp,07:19:00,DECLINED\nroof,07:20:00,APPROVED\natrium,07:21:40,DECLINED\nramp,07:22:10,DECLINED\nroof,07:23:00,DECLINED\nstreet,07:24:25,APPROVED\nramp,07:25:30,DECLINED\nroof,07:26:00,DECLINED\natrium,07:27:05,DECLINED\nroof,07:28:10,DECLINED\nramp,07:29:20,DECLINED\nroof,07:30:15,DECLINED\nramp,07:31:00,DECLINED\natrium,07:32:30,DECLINED\n\nThat is this morning's card log from the four pay stations in the car park. A station shuts itself down when it has seen four declined cards in a row inside nine minutes. To be exact: looking only at that station's own attempts, shutdown happens at the moment its latest four attempts are all DECLINED and the first of those four is not more than 9 minutes before the fourth. An APPROVED attempt ends a run of declines, and what happens at the other stations is irrelevant.\n\nWhich station shut down first, and at what time did it do so? Reply with the station name and the time, like this: plaza 06:58:30",
+  "kind": "text",
+  "expect": "roof 07:30:15"
+ },
+ {
+  "id": "general-u13",
+  "prompt": "I need the harbour office's mooring list as JSON for the new booking site.\n\nWanted shape: an object with one key per pontoon. Under each pontoon goes a list of objects, and every one of those objects has just the keys \"vessel\" (a string) and \"berth\" (a number). Each list is in berth order, lowest berth first. Only moorings with a current licence go in - lapsed, suspended and applied ones are left out - and a pontoon that would have an empty list is omitted entirely.\n\nvessel | pontoon | berth | licence\nKittiwake | East | 14 | current\nWild Rose | Mill Basin | 3 | lapsed\nPetrel | South | 22 | current\nHalcyon | East | 6 | current\nMorwenna | Lock Cut | 41 | suspended\nSea Thrift | South | 9 | current\nDabchick | Mill Basin | 11 | applied\nOsprey II | East | 19 | lapsed\nCurlew | South | 17 | current\nGannet | East | 2 | current\nLady Maud | Lock Cut | 38 | current\nTern | Mill Basin | 7 | suspended\nAvocet | South | 30 | applied\nSaltwind | Lock Cut | 44 | current\n\nPlease send only the JSON.",
+  "kind": "json",
+  "expect": {
+   "East": [
+    {
+     "vessel": "Gannet",
+     "berth": 2
+    },
+    {
+     "vessel": "Halcyon",
+     "berth": 6
+    },
+    {
+     "vessel": "Kittiwake",
+     "berth": 14
+    }
+   ],
+   "South": [
+    {
+     "vessel": "Sea Thrift",
+     "berth": 9
+    },
+    {
+     "vessel": "Curlew",
+     "berth": 17
+    },
+    {
+     "vessel": "Petrel",
+     "berth": 22
+    }
+   ],
+   "Lock Cut": [
+    {
+     "vessel": "Lady Maud",
+     "berth": 38
+    },
+    {
+     "vessel": "Saltwind",
+     "berth": 44
+    }
+   ]
+  }
+ },
+ {
+  "id": "general-u14",
+  "prompt": "booking,start,end\nC1,2028-02-07,2028-02-18\nC2,2028-02-24,2028-03-08\nC3,2028-03-11,2028-03-19\nC4,2028-03-11,2028-03-13\nC5,2028-03-27,2028-04-07\nC6,2028-02-14,2028-04-14\nC7,2028-02-29,2028-02-29\n\nEach row above is a booking of the training room; the room is taken on every date from start to end, including both. For invoicing I need to know, per booking, how many of those dates are teaching days. Teaching days are weekdays - Monday through Friday - other than the three dates on which the centre is closed: 2028-02-18, 2028-03-13 and 2028-04-05. Saturdays and Sundays never count.\n\nCalendar help: 1 February 2028 is a Tuesday. 2028 is a leap year, so February has 29 days; March has 31.\n\nReply with a JSON object whose keys are the booking codes and whose values are the teaching-day counts.",
+  "kind": "json",
+  "expect": {
+   "C1": 9,
+   "C2": 10,
+   "C3": 4,
+   "C4": 0,
+   "C5": 9,
+   "C6": 42,
+   "C7": 1
+  }
+ },
+ {
+  "id": "general-u15",
+  "prompt": "The parish office wants its scanned documents renamed to one pattern. At the moment each name is a date, a space, a title, possibly a scan counter, and an extension, for example\n\n08.05.24 Old+Notes Final ~7.TXT\n\nwhich should become\n\n2024-05-08-old-notes-final.txt\n\nThe steps:\n- The date at the front is DD.MM.YY, and every year is 20YY. Write it as YYYY-MM-DD.\n- A scan counter is a tilde followed by a number (~7 above). Drop it, and drop the space in front of it.\n- Put the whole name in lower case, extension too.\n- Within the title, swap each space and each plus sign for a hyphen.\n- The new name is the date, a hyphen, the title, a dot and the extension.\n\n14.03.26 Parish Newsletter ~2.DOCX\n02.11.25 Hall+Kitchen Bookings.XLSX\n27.06.25 Fete Poster Draft ~1.Png\n09.01.26 Flower Rota.Pdf\n30.09.25 Bell+Tower Survey ~3.PDF\n05.12.25 Carol Service Order.Odt\n18.02.26 Gift Aid Claim ~12.csv\n11.07.25 Organ Fund Accounts.XLS\n\nSend the renamed files back as a JSON array of strings, starting with the earliest date and ending with the latest.",
+  "kind": "json",
+  "expect": [
+   "2025-06-27-fete-poster-draft.png",
+   "2025-07-11-organ-fund-accounts.xls",
+   "2025-09-30-bell-tower-survey.pdf",
+   "2025-11-02-hall-kitchen-bookings.xlsx",
+   "2025-12-05-carol-service-order.odt",
+   "2026-01-09-flower-rota.pdf",
+   "2026-02-18-gift-aid-claim.csv",
+   "2026-03-14-parish-newsletter.docx"
+  ]
+ },
+ {
+  "id": "general-u16",
+  "prompt": "It is 2027-05-10 and the wardrobe department is chasing late costume returns.\n\ncustomer | membership | costume | due back\nFlorian Weiss | Individual | pirate captain coat | 2027-04-19\nAdaeze Nwosu | Society | Victorian ball gown | 2027-04-02\nTamar Levi | Individual | lion suit | 2027-04-12\nJack Thornbury | Society | harlequin outfit | 2027-05-12\nSigrun Dahl | Society | wizard robe | 2027-04-05\nPaulo Furtado | Individual | town crier uniform | 2027-04-27\n\nFind the customer whose costume is the most days late (days late = 2027-05-10 minus the due-back date), and write out this reminder for them with the gaps filled in:\n\nReminder for {first name}: the {costume} was due in on {due date}, {days} days ago. Late fee to date: ${fee}\n\nThe due date goes in as DD/MM/YYYY (5 February 2027 would be 05/02/2027). The late fee is $1.10 a day for Society members and $1.75 a day for Individual members, it cannot go above $45.00, and it is written with two decimal places. April has 30 days. Send back the completed reminder only.",
+  "kind": "text",
+  "expect": "Reminder for Adaeze: the Victorian ball gown was due in on 02/04/2027, 38 days ago. Late fee to date: $41.80"
+ },
+ {
+  "id": "general-u17",
+  "prompt": "The club's bowls knockout has eight entrants, seeded 1 (strongest) to 8.\n\nseed | player | quarter-final | semi-final | final\n1 | Cordelia | 21 | 18 | 24\n2 | Tadeusz | 17 | 22 | 20\n3 | Obinna | 19 | 23 | 25\n4 | Freya | 22 | 18 | 19\n5 | Lazar | 20 | 20 | 21\n6 | Mirabel | 18 | 25 | 17\n7 | Anton | 16 | 21 | 23\n8 | Xanthe | 19 | 15 | 22\n\nThe draw:\nQuarter-final 1: seed 1 plays seed 6\nQuarter-final 2: seed 3 plays seed 8\nQuarter-final 3: seed 2 plays seed 5\nQuarter-final 4: seed 4 plays seed 7\nSemi-final 1: the winners of quarter-finals 1 and 4\nSemi-final 2: the winners of quarter-finals 2 and 3\nFinal: the winners of the two semi-finals\n\nEach number in the table is the score that player makes in that round, if they are still in. The bigger score wins a match. Should both players make the same score, the match goes to the one whose seed number is larger (the less fancied of the two). Name the champion and the runner-up, champion first, separated by a slash.",
+  "kind": "text",
+  "expect": "Lazar/Freya"
+ },
+ {
+  "id": "general-u18",
+  "prompt": "Twelve games were played in the works hockey league this season:\n\nPumas 4, Vipers 1\nJackdaws 2, Pumas 2\nPumas 3, Minnows 4\nBisons 0, Pumas 3\nStorks 3, Vipers 3\nStorks 5, Jackdaws 2\nMinnows 3, Storks 3\nStorks 2, Bisons 0\nVipers 2, Minnows 0\nBisons 1, Vipers 4\nJackdaws 3, Minnows 1\nBisons 2, Jackdaws 1\n\n(Each line is one game: a team and its goals, then the other team and its goals.)\n\nPlease produce the final standings. A team gets 2 points for winning, 1 for drawing and 0 for losing, and a win by a margin of three goals or more is worth 1 extra point to the winner. Standings go by points first. If teams have the same points, the one that scored more goals over the season is higher; if they also scored the same, the one that let in fewer goals is higher; if they are still tied, go alphabetically.\n\nReply in JSON as a list of pairs, best team first, each pair being the team name and its points - like [[\"Red\",8],[\"Blue\",5]] for a two-team league.",
+  "kind": "json",
+  "expect": [
+   [
+    "Storks",
+    7
+   ],
+   [
+    "Pumas",
+    7
+   ],
+   [
+    "Vipers",
+    6
+   ],
+   [
+    "Jackdaws",
+    3
+   ],
+   [
+    "Minnows",
+    3
+   ],
+   [
+    "Bisons",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "general-u19",
+  "prompt": "Abena, Ravi, Solveig and Tomasz share a flat and have been paying for things out of their own pockets. Time to square up.\n\nitem | cost | paid by | shared by\nGas bill | 180 | Abena | all four\nBroadband | 48 | Ravi | all four\nTakeaway | 54 | Solveig | Solveig, Tomasz, Ravi\nWindow cleaner | 30 | Tomasz | Abena, Tomasz\nCinema tickets | 39 | Ravi | Abena, Solveig, Tomasz\nCleaning supplies | 28 | Abena | all four\nTaxi home | 26 | Tomasz | Ravi, Solveig\nBirthday cake | 33 | Solveig | Ravi, Abena, Solveig\nParking permit | 64 | Ravi | Ravi, Tomasz\nWater bill | 132 | Tomasz | all four\n\nCosts are in dollars. Every cost is divided equally between the people in the \"shared by\" column (\"all four\" being the whole flat). Notice that the person who paid is sometimes not in that column, in which case none of that cost falls on them.\n\nFor each flatmate, take what they paid in total and subtract their share of every cost they are part of. Someone who comes out positive is due money back; negative means they still owe. Give the four results as a JSON object of name to number, with no explanation.",
+  "kind": "json",
+  "expect": {
+   "Abena": 72,
+   "Ravi": -20,
+   "Solveig": -65,
+   "Tomasz": 13
+  }
+ },
+ {
+  "id": "general-u20",
+  "prompt": "worker,day,shift\nImogen,Mon,07:00-12:30\nImogen,Wed,07:00-15:20\nImogen,Sat,08:00-13:35\nImogen,Sun,09:00-14:00\nRadek,Tue,06:30-14:50\nRadek,Thu,06:30-12:00\nRadek,Sun,08:00-16:20\nChanel,Mon,10:00-18:50\nChanel,Fri,10:00-15:00\nChanel,Sat,09:30-16:10\nOsgar,Tue,12:00-18:05\nOsgar,Fri,12:00-17:30\nOsgar,Sat,07:00-11:15\nOsgar,Sun,10:00-15:45\n\nThose are last week's shifts at the Larder Cafe. Could you work out everyone's gross pay?\n\n- Basic hourly rates: Imogen $16.80, Radek $19.20, Chanel $21.60, Osgar $14.40.\n- Breaks: a shift lasting more than 5 and a half hours has a 20-minute unpaid break taken out of it. Shifts of exactly 5 and a half hours, or less, have nothing taken out.\n- Monday to Saturday: in each shift the first 6 paid hours are at the basic rate, and any paid time after that is at 1.25 times the basic rate.\n- Sunday: the whole of the paid time is at 1.5 times the basic rate, and the 1.25 rule is ignored.\n\nReply with a JSON object and nothing else: each worker's name as a key, and as its value what that worker earned gross over the week - a dollar figure given as a number, not a string.",
+  "kind": "json",
+  "expect": {
+   "Imogen": 449.4,
+   "Radek": 499.2,
+   "Chanel": 443.7,
+   "Osgar": 340.2
+  }
+ }
+]

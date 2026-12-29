@@ -19,7 +19,8 @@ import compare
 
 HERE = Path(__file__).parent
 SUITES = {"crucible": "Harder tasks", "gauntlet": "Mixed tasks", "crux": "Python functions",
-          "rewrites": "Rewritten harder tasks", "restated": "Restated harder tasks"}
+          "rewrites": "Rewritten harder tasks", "restated": "Restated harder tasks",
+          "fourth": "Fourth wording"}
 
 
 def collect(base, model, suite, output):

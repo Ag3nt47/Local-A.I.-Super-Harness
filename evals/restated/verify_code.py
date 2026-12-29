@@ -403,7 +403,7 @@ def main():
                 print(f'       {letter} rejected: {why}')
 
     # Optional: the project's own grader must accept each stored answer as a reply.
-    grader = '/home/user/local-a.i.-super-harness/evals'
+    grader = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if os.path.exists(os.path.join(grader, 'compare.py')):
         sys.path.insert(0, grader)
         import compare

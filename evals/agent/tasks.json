@@ -1,0 +1,285 @@
+[
+ {
+  "id": "pages",
+  "goal": "The last page of results is missing. Fix page_count in pages.py.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "pages.py": "def page_count(total, size):\n    \"\"\"How many pages hold `total` items, `size` to a page.\"\"\"\n    return total // size\n\n\ndef page(items, number, size):\n    \"\"\"Items on page `number`, counted from 1.\"\"\"\n    start = (number - 1) * size\n    return items[start:start + size]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom pages import *\n\n\nclass Test(unittest.TestCase):\n    def test_partial(self):\n        self.assertEqual(page_count(21, 10), 3)\n\n    def test_exact(self):\n        self.assertEqual(page_count(20, 10), 2)\n\n    def test_page(self):\n        self.assertEqual(page([1, 2, 3], 2, 2), [3])\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "pages",
+    "page_count(0, 5)",
+    0
+   ],
+   [
+    "pages",
+    "page_count(1, 5)",
+    1
+   ],
+   [
+    "pages",
+    "page_count(99, 7)",
+    15
+   ]
+  ]
+ },
+ {
+  "id": "slug",
+  "goal": "slugify leaves double dashes and dashes at the ends. Make it return clean slugs.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "text/__init__.py": "",
+   "text/slug.py": "def slugify(title):\n    \"\"\"A lower-case address part with single dashes between words.\"\"\"\n    out = \"\"\n    for ch in title.lower():\n        if ch.isalnum():\n            out += ch\n        else:\n            out += \"-\"\n    return out\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom text.slug import *\n\n\nclass Test(unittest.TestCase):\n    def test_plain(self):\n        self.assertEqual(slugify(\"Hello World\"), \"hello-world\")\n\n    def test_double(self):\n        self.assertEqual(slugify(\"a -- b\"), \"a-b\")\n\n    def test_ends(self):\n        self.assertEqual(slugify(\" Hi! \"), \"hi\")\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "text.slug",
+    "slugify(\"One, two & three...\")",
+    "one-two-three"
+   ],
+   [
+    "text.slug",
+    "slugify(\"---\")",
+    ""
+   ]
+  ]
+ },
+ {
+  "id": "cart",
+  "goal": "The discount must be taken off before tax is added, not after. Totals are rounded to cents.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "shop/__init__.py": "",
+   "shop/tax.py": "RATE = 0.2\n\n\ndef add_tax(amount):\n    return amount * (1 + RATE)\n",
+   "shop/cart.py": "from shop.tax import add_tax\n\n\nclass Cart:\n    def __init__(self):\n        self.lines = []\n        self.discount = 0\n\n    def add(self, price, count=1):\n        self.lines.append((price, count))\n\n    def total(self):\n        amount = sum(price for price, count in self.lines)\n        return add_tax(amount) - self.discount\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom shop.cart import *\n\n\nclass Test(unittest.TestCase):\n    def test_count(self):\n        c = Cart()\n        c.add(2.5, 4)\n        self.assertEqual(c.total(), 12.0)\n\n    def test_discount(self):\n        c = Cart()\n        c.add(100)\n        c.discount = 10\n        self.assertEqual(c.total(), 108.0)\n\n    def test_cents(self):\n        c = Cart()\n        c.add(0.99, 3)\n        self.assertEqual(c.total(), 3.56)\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "shop.cart",
+    "(lambda c: (c.add(10, 2), c.add(5), setattr(c, \"discount\", 5), c.total())[-1])(Cart())",
+    24.0
+   ]
+  ]
+ },
+ {
+  "id": "duration",
+  "goal": "Teach parse_duration to read hours and combined values such as 1h30m and 2m5s.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "duration.py": "def parse_duration(text):\n    \"\"\"Seconds in a text such as 45s or 10m.\"\"\"\n    number, unit = int(text[:-1]), text[-1]\n    if unit == \"s\":\n        return number\n    if unit == \"m\":\n        return number * 60\n    raise ValueError(f\"unknown unit {unit}\")\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom duration import *\n\n\nclass Test(unittest.TestCase):\n    def test_old(self):\n        self.assertEqual(parse_duration(\"45s\"), 45)\n        self.assertEqual(parse_duration(\"10m\"), 600)\n\n    def test_hours(self):\n        self.assertEqual(parse_duration(\"2h\"), 7200)\n\n    def test_combined(self):\n        self.assertEqual(parse_duration(\"1h30m\"), 5400)\n        self.assertEqual(parse_duration(\"2m5s\"), 125)\n\n    def test_bad(self):\n        with self.assertRaises(ValueError):\n            parse_duration(\"5x\")\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "duration",
+    "parse_duration(\"1h1m1s\")",
+    3661
+   ],
+   [
+    "duration",
+    "parse_duration(\"100s\")",
+    100
+   ]
+  ]
+ },
+ {
+  "id": "lru",
+  "goal": "The cache throws out entries that were just used. It must drop the entry used longest ago.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "cache.py": "class Cache:\n    def __init__(self, size):\n        self.size = size\n        self.data = {}\n\n    def get(self, key, default=None):\n        return self.data.get(key, default)\n\n    def put(self, key, value):\n        if key not in self.data and len(self.data) >= self.size:\n            oldest = next(iter(self.data))\n            del self.data[oldest]\n        self.data[key] = value\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom cache import *\n\n\nclass Test(unittest.TestCase):\n    def test_evicts(self):\n        c = Cache(2)\n        c.put(\"a\", 1)\n        c.put(\"b\", 2)\n        c.put(\"c\", 3)\n        self.assertIsNone(c.get(\"a\"))\n\n    def test_get_counts_as_use(self):\n        c = Cache(2)\n        c.put(\"a\", 1)\n        c.put(\"b\", 2)\n        c.get(\"a\")\n        c.put(\"c\", 3)\n        self.assertEqual(c.get(\"a\"), 1)\n        self.assertIsNone(c.get(\"b\"))\n\n    def test_put_counts_as_use(self):\n        c = Cache(2)\n        c.put(\"a\", 1)\n        c.put(\"b\", 2)\n        c.put(\"a\", 9)\n        c.put(\"c\", 3)\n        self.assertEqual(c.get(\"a\"), 9)\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "cache",
+    "(lambda c: (c.put(\"a\", None), c.put(\"b\", 2), c.get(\"a\"), c.put(\"c\", 3), c.get(\"b\", 0), c.get(\"a\", 0)))(Cache(2))[4:]",
+    [
+     0,
+     null
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "currency",
+  "goal": "format_price needs a currency argument, \"EUR\" by default and \"USD\" shown as $. receipt must pass its own currency on.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "money.py": "def format_price(amount):\n    return f\"€{amount:.2f}\"\n",
+   "receipt.py": "from money import format_price\n\n\ndef receipt(lines, currency=\"EUR\"):\n    rows = [f\"{name}: {format_price(price)}\" for name, price in lines]\n    total = sum(price for name, price in lines)\n    rows.append(f\"Total: {format_price(total)}\")\n    return \"\\n\".join(rows)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom money import format_price\nfrom receipt import receipt\n\n\nclass Test(unittest.TestCase):\n    def test_default(self):\n        self.assertEqual(format_price(3), \"€3.00\")\n\n    def test_usd(self):\n        self.assertEqual(format_price(3, \"USD\"), \"$3.00\")\n\n    def test_receipt(self):\n        self.assertEqual(receipt([(\"tea\", 2), (\"bun\", 1.5)], \"USD\"), \"tea: $2.00\\nbun: $1.50\\nTotal: $3.50\")\n        self.assertEqual(receipt([(\"tea\", 2)]), \"tea: €2.00\\nTotal: €2.00\")\n"
+  },
+  "held": [
+   [
+    "money",
+    "format_price(1.005, currency=\"USD\")[0]",
+    "$"
+   ],
+   [
+    "receipt",
+    "receipt([], \"USD\")",
+    "Total: $0.00"
+   ]
+  ]
+ },
+ {
+  "id": "csv",
+  "goal": "split_row breaks on commas inside double quotes. A doubled quote inside quotes stands for one quote.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "rows.py": "def split_row(line):\n    \"\"\"Fields of one CSV line.\"\"\"\n    return [field.strip('\"') for field in line.split(\",\")]\n\n\ndef parse(text):\n    return [split_row(line) for line in text.splitlines() if line]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom rows import *\n\n\nclass Test(unittest.TestCase):\n    def test_plain(self):\n        self.assertEqual(split_row(\"a,b,c\"), [\"a\", \"b\", \"c\"])\n\n    def test_quoted(self):\n        self.assertEqual(split_row('a,\"b,c\",d'), ['a', 'b,c', 'd'])\n\n    def test_doubled(self):\n        self.assertEqual(split_row('\"say \"\"hi\"\"\",x'), ['say \"hi\"', 'x'])\n\n    def test_empty(self):\n        self.assertEqual(split_row(\"a,,b\"), [\"a\", \"\", \"b\"])\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "rows",
+    "split_row('\"\",\"a,b\"')",
+    [
+     "",
+     "a,b"
+    ]
+   ],
+   [
+    "rows",
+    "split_row(\"one\")",
+    [
+     "one"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "group",
+  "goal": "groupBy loses all but the last item of each group. Fix it.",
+  "check": "node --test test/group.test.js",
+  "files": {
+   "lib/group.js": "function groupBy(items, key) {\n  const out = {};\n  for (const item of items) {\n    const name = typeof key === \"function\" ? key(item) : item[key];\n    out[name] = [item];\n  }\n  return out;\n}\n\nmodule.exports = { groupBy };\n",
+   "lib/index.js": "const { groupBy } = require(\"./group\");\n\nmodule.exports = { groupBy };\n",
+   "test/group.test.js": "const assert = require(\"node:assert\");\nconst test = require(\"node:test\");\nconst { groupBy } = require(\"../lib\");\n\ntest(\"keeps every item\", () => {\n  const got = groupBy([{ k: \"a\", n: 1 }, { k: \"b\", n: 2 }, { k: \"a\", n: 3 }], \"k\");\n  assert.deepStrictEqual(got.a.map((x) => x.n), [1, 3]);\n});\n\ntest(\"takes a function\", () => {\n  assert.deepStrictEqual(groupBy([1, 2, 3], (n) => (n % 2 ? \"odd\" : \"even\")), { odd: [1, 3], even: [2] });\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "JSON.stringify(require(\"./lib\").groupBy([5,6,7],n=>\"x\"))",
+    "{\"x\":[5,6,7]}"
+   ]
+  ]
+ },
+ {
+  "id": "merge",
+  "goal": "merge replaces nested settings as a whole. Nested dictionaries must be merged key by key, and the inputs must stay unchanged.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "settings.py": "DEFAULTS = {\"log\": {\"level\": \"info\", \"file\": None}, \"port\": 80}\n\n\ndef merge(base, extra):\n    out = dict(base)\n    out.update(extra)\n    return out\n\n\ndef load(user):\n    return merge(DEFAULTS, user)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom settings import *\n\n\nclass Test(unittest.TestCase):\n    def test_nested(self):\n        self.assertEqual(load({\"log\": {\"level\": \"debug\"}}), {\"log\": {\"level\": \"debug\", \"file\": None}, \"port\": 80})\n\n    def test_flat(self):\n        self.assertEqual(load({\"port\": 81})[\"port\"], 81)\n\n    def test_unchanged(self):\n        load({\"log\": {\"level\": \"debug\"}})\n        self.assertEqual(DEFAULTS[\"log\"][\"level\"], \"info\")\n\n    def test_type_change(self):\n        self.assertEqual(merge({\"a\": {\"b\": 1}}, {\"a\": 2}), {\"a\": 2})\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "settings",
+    "merge({\"a\": {\"b\": {\"c\": 1, \"d\": 2}}}, {\"a\": {\"b\": {\"c\": 3}}})",
+    {
+     "a": {
+      "b": {
+       "c": 3,
+       "d": 2
+      }
+     }
+    }
+   ],
+   [
+    "settings",
+    "merge({\"a\": 1}, {\"a\": {\"b\": 1}})",
+    {
+     "a": {
+      "b": 1
+     }
+    }
+   ]
+  ]
+ },
+ {
+  "id": "roman",
+  "goal": "to_roman writes 4 as IIII. Use the usual short forms IV, IX, XL, XC, CD and CM.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "roman.py": "VALUES = [\n    (1000, \"M\"),\n    (500, \"D\"),\n    (100, \"C\"),\n    (50, \"L\"),\n    (10, \"X\"),\n    (5, \"V\"),\n    (1, \"I\"),\n]\n\n\ndef to_roman(number):\n    out = \"\"\n    for value, letter in VALUES:\n        while number >= value:\n            out += letter\n            number -= value\n    return out\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom roman import *\n\n\nclass Test(unittest.TestCase):\n    def test_small(self):\n        self.assertEqual([to_roman(n) for n in (1, 4, 5, 9)], [\"I\", \"IV\", \"V\", \"IX\"])\n\n    def test_large(self):\n        self.assertEqual(to_roman(1994), \"MCMXCIV\")\n        self.assertEqual(to_roman(2025), \"MMXXV\")\n\n    def test_tens(self):\n        self.assertEqual(to_roman(49), \"XLIX\")\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "roman",
+    "to_roman(444)",
+    "CDXLIV"
+   ],
+   [
+    "roman",
+    "to_roman(3999)",
+    "MMMCMXCIX"
+   ]
+  ]
+ },
+ {
+  "id": "ranges",
+  "goal": "merge_ranges misses overlaps when the input is not sorted, and it should also join ranges that touch.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "ranges.py": "def merge_ranges(ranges):\n    \"\"\"Join overlapping (start, end) pairs.\"\"\"\n    out = []\n    for start, end in ranges:\n        if out and start < out[-1][1]:\n            out[-1] = (out[-1][0], end)\n        else:\n            out.append((start, end))\n    return out\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom ranges import *\n\n\nclass Test(unittest.TestCase):\n    def test_overlap(self):\n        self.assertEqual(merge_ranges([(1, 4), (3, 6)]), [(1, 6)])\n\n    def test_unsorted(self):\n        self.assertEqual(merge_ranges([(5, 8), (1, 3)]), [(1, 3), (5, 8)])\n\n    def test_touch(self):\n        self.assertEqual(merge_ranges([(1, 3), (3, 5)]), [(1, 5)])\n\n    def test_inside(self):\n        self.assertEqual(merge_ranges([(1, 9), (2, 3)]), [(1, 9)])\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "ranges",
+    "merge_ranges([(8, 9), (1, 10), (2, 3)])",
+    [
+     [
+      1,
+      10
+     ]
+    ]
+   ],
+   [
+    "ranges",
+    "merge_ranges([])",
+    []
+   ]
+  ]
+ },
+ {
+  "id": "stats",
+  "goal": "Add a new file stats.py with median(values) and mode(values). Both raise ValueError for an empty list. mode returns the smallest of the most common values.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "README.md": "# Numbers\n\nSmall helpers for lists of numbers.\n",
+   "total.py": "def total(values):\n    return sum(values)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom stats import *\n\n\nclass Test(unittest.TestCase):\n    def test_median(self):\n        self.assertEqual(median([3, 1, 2]), 2)\n        self.assertEqual(median([4, 1, 3, 2]), 2.5)\n\n    def test_mode(self):\n        self.assertEqual(mode([1, 2, 2, 3]), 2)\n        self.assertEqual(mode([3, 3, 1, 1]), 1)\n\n    def test_empty(self):\n        for f in (median, mode):\n            with self.assertRaises(ValueError):\n                f([])\n\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  },
+  "held": [
+   [
+    "stats",
+    "median([5])",
+    5
+   ],
+   [
+    "stats",
+    "mode([9, 9, 4, 4, 1])",
+    4
+   ]
+  ]
+ }
+]

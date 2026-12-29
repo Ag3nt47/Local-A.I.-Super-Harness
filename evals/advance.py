@@ -22,11 +22,12 @@ FROZEN = {
     "full_crux": "13e0ccac96917553e06f10deb0315d7b4e53b0383d231b6e396a8b66bc76f219",
     "crucible": "3b15bc40d9ca7e2d8c0d1e9c6c78f314e0fae2407f88b9d6d9fd8885a1afd5f5",
     "rewrites": "4727747bb97ff47666dc32faf6986ba43c64b6a4050655c52349d74d889354ed",
+    "restated": "0746252f04766570786768d80b99322e25e3cf99427e4a492d41ac92f9cc70a8",
 }
 # The level being worked on carries the time target. Completed levels met
 # theirs when they were current and must keep every pass.
-LEVEL = "rewrites"
-PAIRED = {"gauntlet", "crux", "crucible", "rewrites"}
+LEVEL = "restated"
+PAIRED = {"gauntlet", "crux", "crucible", "rewrites", "restated"}
 
 
 def unique_fields(pairs):
@@ -90,7 +91,7 @@ def check(folder):
             raise ValueError("The comparison requires distinct source trees")
     runs = {item["suite"]: item["file"] for item in data["runs"]}
     if set(runs) != PAIRED or len(data["runs"]) != len(PAIRED):
-        raise ValueError("Expected one paired run each for gauntlet, crux, crucible and rewrites")
+        raise ValueError("Expected one paired run each for gauntlet, crux, crucible, rewrites and restated")
     if data["full_crux"] == runs["crux"]:
         raise ValueError("Full CRUXEval requires a separate export")
     runs["full_crux"] = data["full_crux"]

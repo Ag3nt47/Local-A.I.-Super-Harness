@@ -4,7 +4,37 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-[SwitchBlade 0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f) passes the [rewritten level](rewrites/README.md) and keeps every answer on the four completed workloads. The baseline is 0.4.0 as released. The [manifest](update.json) records their different source trees.
+SwitchBlade 0.6.0 passes the [third wording](restated/README.md), keeps every answer on the five completed workloads and adds [an agent that works on a project](../AGENT.md). The baseline is [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records their different source trees.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Third wording](restated/README.md) | 7 → 100 | Met | 205.372 → 0.816 | −99.6% | Met |
+| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.435 → 0.591 | +35.7% | Missed |
+| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.556 → 0.680 | +22.4% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.221 → 0.277 | +25.3% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.179 → 0.182 | +1.5% | Missed |
+| [Fourth wording](fourth/README.md), first sight | 2 → 18 | Met | 203.638 → 179.299 | −12.0% | Missed |
+
+The full Python sample passed 800/800 in 1.120 seconds. Tools gave every reply on the five completed workloads, with none wrong and no model fallback. The audit of 300 earlier prompts went from 48 to 52 correct direct answers with none wrong.
+
+**Read the third wording as a development result, and the fourth as the measure.** The tools find quantities, roles and rules by clause, and now account for every sentence. That moved first-sight coverage from 1 of 100 to 17. It is the first round in which a reader carried over to new authors to a useful degree, mostly for code questions. General tasks did not move: 0 of 20.
+
+**Added sentences.** We inserted sentences that change a task, such as "count each of them twice", into questions the tools answer. The first code reader of this round answered 2,025 of 3,552 such questions as if the sentence were not there. The final one answers none of 3,168. The other families answer none of 3,575, apart from ten where the sentence fell inside a letter template and was rightly copied.
+
+**Costs.**
+
+- Questions 0.5.0 already knew take one to two milliseconds longer.
+- The strict code reader declines some ordinary remarks around a program that a looser one would accept.
+- The record-sheet tools now decline some table shapes they used to read: extra text columns, tables without a flag column, and prices split over two columns.
+- The server holds 152 MB at rest, up from 146 MB. Without lighter text patterns it would be about 200 MB.
+
+**Speed work in this round.** The Python guest runs about 15% faster through link-time optimization. Text patterns are compiled for plain ASCII and in full only when needed. Long word lists are indexed, which took 38% off the time for the slowest table questions we profiled.
+
+**The readiness check passes for this build.** It treats the third wording as the level being completed: 100/100 and at most half the baseline's time. Completed levels must keep every pass.
+
+### Rewritten-level engine
+
+[SwitchBlade 0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f) passes the [rewritten level](rewrites/README.md) and keeps every answer on the four completed workloads. The baseline is 0.4.0 as released. 
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|
@@ -22,7 +52,7 @@ The full Python sample passed 800/800 in 1.178 seconds. On the rewritten level t
 
 **Costs.** The harder level got 16% slower, because two readers now run on some questions, and the other completed workloads 2% and 5% slower. The server holds about 146 MB at rest, up from 124 MB. The engine source grew from about 46,000 to about 71,000 lines.
 
-**The readiness check passes for this build.** The check treats the rewritten level as the one being completed: it must score 100/100 and take at most half the baseline's time. Completed levels must keep every pass.
+**The readiness check passed for this build.** The check then treated the rewritten level as the one being completed: it must score 100/100 and take at most half the baseline's time. Completed levels must keep every pass.
 
 ### Harder-level engine
 
@@ -89,27 +119,26 @@ A harness earns the name when the whole system is more reliable than the model i
 
 | Property | State |
 |---|---|
-| Exact tools answer what can be computed, and the model is the fallback | In place on the completed levels, where all 1,100 questions are answered locally. On the third wording tools answer 7 of 100 |
-| A tool defers when it is unsure and never guesses | In place. Zero wrong direct answers on the 300 earlier prompts and on 100 third-wording questions seen for the first time. This candidate closes four kinds of wrong answer found by its own probing |
-| Untrusted code runs only in a bounded guest that cannot see the host or an earlier question | In place. Python runs that become an answer now use an exact mode, which refuses programs whose result could differ from CPython |
-| At most one model call per request | In place and unchanged |
-| The harness adds little time and is ready before the first question | In place. A [speed adapter](../README.md#speed-adapter) fits the sandbox to the machine. Reading costs more than before: the harder level is 16% slower |
-| Every claim comes from a frozen, paired and repeatable measurement | In place. This candidate adds a third wording, written while the tools were changed and kept from the people changing them |
-| Coverage grows on unseen prompts, not just known ones | Open, and the main gap. Tools answered 7 of 100 third-wording questions at first sight and defer 252 of the 300 earlier prompts |
+| Exact tools answer what can be computed, and the model is the fallback | In place on the completed levels, where all 1,200 questions are answered locally. On the fourth wording tools answer 17 of 100 |
+| A tool defers when it is unsure and never guesses | In place. Zero wrong direct answers on the 300 earlier prompts and on 100 questions seen for the first time. Added sentences that change a task are no longer skipped |
+| Untrusted code runs only in a bounded guest that cannot see the host or an earlier question | In place |
+| At most one model call per chat request | In place and unchanged. `lash work` calls a model more often, within limits |
+| The harness adds little time and is ready before the first question | In place, though reading costs one to two milliseconds more than before |
+| Every claim comes from a frozen, paired and repeatable measurement | In place. This candidate adds a fourth wording |
+| Coverage grows on unseen prompts, not just known ones | Improved from 1 to 17 of 100, and still the main gap |
 | The harness helps whichever model sits behind it | Measured for three models in [the comparison](../README.md#three-models-with-and-without-the-harness) |
+| A small model can do real work because the harness supplies plan, memory, proof and limits | New. [AGENT.md](../AGENT.md) lists each capability with its code and what is missing. [The evaluation](agent/README.md) says how far it carries |
 
 ## Next upgrades
 
-Measured gaps on the [third wording](restated/README.md), in the order we would take them.
+1. **General tasks in free wording.** None of the 20 fourth-wording questions about small records is answered. Each family still names the layouts it knows. The route still untried is one model call that turns the question into the form a solver takes, checked against the text before it is trusted.
+2. **The agent on small models.** Its limits and proofs hold with any model, but the share of tasks solved depends on the model. Next are more tasks, more models of 7B to 14B, and learning from the failures in [its evaluation](agent/README.md).
+3. **One reading layer.** Seven families carry seven readers with their own word lists. A shared layer would make each new wording cheaper and each fix apply everywhere.
+4. **Reading time.** One to two milliseconds per question went into the stricter checks. They still run many text patterns per sentence.
+5. **JavaScript start-up.** About 2.7 ms of every JavaScript question is the engine starting. A snapshot of a started engine needs a rebuild of that guest.
+6. **Agent gaps.** No MCP client, symbols by line patterns instead of a parser, and no built-in sandbox on Windows.
 
-1. **Reading questions in free wording.** 92 of the 100 third-wording questions are declined by tools that solve the same problem in two other wordings. This round tried the cheaper route, looser hand-built readers with stronger leftover checks, and it moved first-sight coverage from 6 to 7. The route still untried is one model call that turns the question into the structured form a solver takes, checked against the text before it is trusted. It needs a model that can fill a form reliably, which the 0.5B model used here may not be, and it must keep the rule that an unsure tool declines.
-2. **Code questions in any layout.** 34 of 40 third-wording code questions are declined, though the sandbox can run nearly all of the programs. Nine put the question after the code. Others trip guards meant for edited or hypothetical runs. A reader that finds the program first and then decides what is asked would recover most of these.
-3. **One reading layer.** Seven families now carry seven readers with their own word lists and leftover checks. A shared layer for numbers, names, lists, reply forms and risky words would make each new wording cheaper and each soundness fix apply everywhere.
-4. **Soundness of the looser readers.** Their guard is a list of words that must not be left unread. A rule phrased with none of those words could pass as scenery. Mutation tests over several hundred thousand altered prompts found such holes during this round, and each one found was fixed. The lists are still finite.
-5. **Memory and time.** 146 MB at rest, and the harder level 16% slower. Compile a family's patterns on first use and run the second reader only when the first declines.
-6. **Guest gaps.** `functools.cmp_to_key`, `OrderedDict`, `enum`, `fractions`, user-defined exception classes and `__lt__` sorting are missing, and programs using them decline.
-
-Done in this round: the rewritten level, an exact mode for Python runs, more ways of asking about a program, and requirement forms for which-replacement questions.
+Done in this round: the third wording, a check of every sentence, lighter patterns, a faster Python guest, and the agent.
 
 ## Reading the two goals
 
@@ -141,13 +170,14 @@ Before publishing a new version, run `python3 -B evals/advance.py` from the repo
 
 | Workload | Required candidate score | Saved evidence |
 |---|---:|---|
-| Paired rewritten tasks, the level being completed | 100/100 and at most half the time | One `rewrites` entry in `runs` |
+| Paired third wording, the level being completed | 100/100 and at most half the time | One `restated` entry in `runs` |
+| Paired rewritten tasks | 100/100 | One `rewrites` entry in `runs` |
 | Paired harder tasks | 100/100 | One `crucible` entry in `runs` |
 | Paired multi-step tasks | 100/100 | One `gauntlet` entry in `runs` |
 | Paired CRUXEval sample | 100/100 | One `crux` entry in `runs` |
 | Full CRUXEval at the candidate endpoint | 800/800 | Top-level `full_crux` filename under `evals/crux/` |
 
-The full run repeats the 100 paired Python questions, so these checks cover 1,100 distinct tasks. Use the [full evaluation instructions](crux/README.md#method-and-reproduction) to obtain a separate export. For example, save it as `evals/crux/full.jsonl` and set `"full_crux": "full.jsonl"` in `evals/update.json`. Each paired run needs a complete Previous baseline and may include a complete Raw baseline. Only candidate scores must reach 100%.
+The full run repeats the 100 paired Python questions, so these checks cover 1,200 distinct tasks. Use the [full evaluation instructions](crux/README.md#method-and-reproduction) to obtain a separate export. For example, save it as `evals/crux/full.jsonl` and set `"full_crux": "full.jsonl"` in `evals/update.json`. Each paired run needs a complete Previous baseline and may include a complete Raw baseline. Only candidate scores must reach 100%.
 
 The check verifies the build revisions and frozen questions, then regrades the saved answers offline. Stale evidence, missing or duplicate records, unfinished checkpoints, non-boolean grades and disagreements with the checkers all hold publication. A perfect score applies only to the measured workloads.
 

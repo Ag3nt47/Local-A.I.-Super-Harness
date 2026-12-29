@@ -1,100 +1,100 @@
-{"seconds": 0.012558, "answer": "424114", "finish": "stop", "tokens": 0, "id": "code-v01", "passed": true}
-{"seconds": 0.003131, "answer": "33 23 1515", "finish": "stop", "tokens": 0, "id": "code-v02", "passed": true}
-{"seconds": 0.00434, "answer": "319 79 634", "finish": "stop", "tokens": 0, "id": "code-v03", "passed": true}
-{"seconds": 0.034343, "answer": "[294, 2, 14, 31, 31, 31, 29, 28]", "finish": "stop", "tokens": 0, "id": "code-v04", "passed": true}
-{"seconds": 0.004864, "answer": "[54, 50, 28, 40, 72, 24, 63]", "finish": "stop", "tokens": 0, "id": "code-v05", "passed": true}
-{"seconds": 0.003317, "answer": "[11, 61, 22, 122, 92, 21, -40]", "finish": "stop", "tokens": 0, "id": "code-v06", "passed": true}
-{"seconds": 0.002568, "answer": "OtSoIiNwWlLn", "finish": "stop", "tokens": 0, "id": "code-v07", "passed": true}
-{"seconds": 0.008706, "answer": "ya ha 437", "finish": "stop", "tokens": 0, "id": "code-v08", "passed": true}
-{"seconds": 0.001683, "answer": "-27", "finish": "stop", "tokens": 0, "id": "code-v09", "passed": true}
-{"seconds": 0.018101, "answer": "2456", "finish": "stop", "tokens": 0, "id": "code-v10", "passed": true}
-{"seconds": 0.003643, "answer": "{\"road\": 605, \"boat\": 807, \"tuba\": 303}", "finish": "stop", "tokens": 0, "id": "code-v11", "passed": true}
-{"seconds": 0.003285, "answer": "[21, 137, 405, 9, 67]", "finish": "stop", "tokens": 0, "id": "code-v12", "passed": true}
-{"seconds": 0.003574, "answer": "119", "finish": "stop", "tokens": 0, "id": "code-v13", "passed": true}
-{"seconds": 0.001978, "answer": "pDokkEoBngE", "finish": "stop", "tokens": 0, "id": "code-v14", "passed": true}
-{"seconds": 0.00659, "answer": "95 12 36", "finish": "stop", "tokens": 0, "id": "code-v15", "passed": true}
-{"seconds": 0.006749, "answer": "16 17", "finish": "stop", "tokens": 0, "id": "code-v16", "passed": true}
-{"seconds": 0.004205, "answer": "[13, 22, 28, 43, 52, 1, 3, -5]", "finish": "stop", "tokens": 0, "id": "code-v17", "passed": true}
-{"seconds": 0.00242, "answer": "[14, 10, 15, 2, 8, 5, 1]", "finish": "stop", "tokens": 0, "id": "code-v18", "passed": true}
-{"seconds": 0.004214, "answer": "26 +b?9+2q!", "finish": "stop", "tokens": 0, "id": "code-v19", "passed": true}
-{"seconds": 0.005821, "answer": "350 71 82", "finish": "stop", "tokens": 0, "id": "code-v20", "passed": true}
-{"seconds": 0.033537, "answer": "239 50 353 1408", "finish": "stop", "tokens": 0, "id": "code-v21", "passed": true}
-{"seconds": 0.007871, "answer": "T01T 1TT1T 152", "finish": "stop", "tokens": 0, "id": "code-v22", "passed": true}
-{"seconds": 0.010307, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-v23", "passed": true}
-{"seconds": 0.008561, "answer": "C", "finish": "stop", "tokens": 0, "id": "code-v24", "passed": true}
-{"seconds": 0.010689, "answer": "B", "finish": "stop", "tokens": 0, "id": "code-v25", "passed": true}
-{"seconds": 0.009219, "answer": "A", "finish": "stop", "tokens": 0, "id": "code-v26", "passed": true}
-{"seconds": 0.005064, "answer": "[806,\"obj;boo;num;\",2,\"2031\",1,\"1object\"]", "finish": "stop", "tokens": 0, "id": "code-v27", "passed": true}
-{"seconds": 0.004561, "answer": "[5,19,61,126,634,2540]", "finish": "stop", "tokens": 0, "id": "code-v28", "passed": true}
-{"seconds": 0.004812, "answer": "[86,9,92,93,3,9,12,25,30,8]", "finish": "stop", "tokens": 0, "id": "code-v29", "passed": true}
-{"seconds": 0.004837, "answer": "[3,6,8,0,1,null,\"auto\",\"x2\",\"name\",3,9,\"83\"]", "finish": "stop", "tokens": 0, "id": "code-v30", "passed": true}
-{"seconds": 0.013283, "answer": "[5,10,9,8,4]", "finish": "stop", "tokens": 0, "id": "code-v31", "passed": true}
-{"seconds": 0.004717, "answer": "[4,21,true,22,23,\"end\",true,\"f5 f11 f25\"]", "finish": "stop", "tokens": 0, "id": "code-v32", "passed": true}
-{"seconds": 0.004535, "answer": "[2026834505,15,\"49\",2,28,-3,1,6]", "finish": "stop", "tokens": 0, "id": "code-v33", "passed": true}
-{"seconds": 0.007961, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-v34", "passed": true}
-{"seconds": 0.002899, "answer": "[\"top/src/lib/ext/tmp=94\",\"top/src/app=44\",\"top/doc/img/raw=65\",\"top/doc/pdf=22\"]", "finish": "stop", "tokens": 0, "id": "code-v35", "passed": true}
-{"seconds": 0.003112, "answer": "[\"C4-4\",\"B5-6\",\"A4-6\",\"E1-4\"]", "finish": "stop", "tokens": 0, "id": "code-v36", "passed": true}
-{"seconds": 0.002504, "answer": "[755,3,5,0,10,95]", "finish": "stop", "tokens": 0, "id": "code-v37", "passed": true}
-{"seconds": 0.003149, "answer": "[\"Wen\",\"Uma\",\"Remy\",\"Xavi\",\"Sato\"]", "finish": "stop", "tokens": 0, "id": "code-v38", "passed": true}
-{"seconds": 0.002845, "answer": "[33,73,54,62,94,102]", "finish": "stop", "tokens": 0, "id": "code-v39", "passed": true}
-{"seconds": 0.003115, "answer": "B", "finish": "stop", "tokens": 0, "id": "code-v40", "passed": true}
-{"seconds": 0.001148, "answer": "{\"stalls\":76,\"circle\":46,\"gallery\":18}", "finish": "stop", "tokens": 0, "id": "reason-v01", "passed": true}
-{"seconds": 0.001419, "answer": "28", "finish": "stop", "tokens": 0, "id": "reason-v02", "passed": true}
-{"seconds": 0.00113, "answer": "12:03", "finish": "stop", "tokens": 0, "id": "reason-v03", "passed": true}
-{"seconds": 0.001044, "answer": "14:29", "finish": "stop", "tokens": 0, "id": "reason-v04", "passed": true}
-{"seconds": 0.001053, "answer": "Thursday 00:25", "finish": "stop", "tokens": 0, "id": "reason-v05", "passed": true}
-{"seconds": 0.000864, "answer": "19:15", "finish": "stop", "tokens": 0, "id": "reason-v06", "passed": true}
-{"seconds": 0.000858, "answer": "2032-08-14", "finish": "stop", "tokens": 0, "id": "reason-v07", "passed": true}
-{"seconds": 0.000703, "answer": "2028-01-04", "finish": "stop", "tokens": 0, "id": "reason-v08", "passed": true}
-{"seconds": 0.001677, "answer": "175", "finish": "stop", "tokens": 0, "id": "reason-v09", "passed": true}
-{"seconds": 0.001356, "answer": "28", "finish": "stop", "tokens": 0, "id": "reason-v10", "passed": true}
-{"seconds": 0.001614, "answer": "{\"Tessa\":\"harp\",\"Ulrich\":\"drums\",\"Vera\":\"flute\",\"Wim\":\"banjo\",\"Yara\":\"cello\"}", "finish": "stop", "tokens": 0, "id": "reason-v11", "passed": true}
-{"seconds": 0.001277, "answer": "[\"Jonas\",\"Greta\",\"Kira\",\"Hugo\",\"Inez\"]", "finish": "stop", "tokens": 0, "id": "reason-v12", "passed": true}
-{"seconds": 0.001106, "answer": "[\"Rosa\",\"Nico\",\"Lars\",\"Stan\",\"Mona\",\"Pete\",\"Opal\"]", "finish": "stop", "tokens": 0, "id": "reason-v13", "passed": true}
-{"seconds": 0.001205, "answer": "[\"Liv\",\"Milo\",\"Nadia\"]", "finish": "stop", "tokens": 0, "id": "reason-v14", "passed": true}
-{"seconds": 0.001126, "answer": "Agnes", "finish": "stop", "tokens": 0, "id": "reason-v15", "passed": true}
-{"seconds": 0.001206, "answer": "{\"normal\":27,\"flooded\":31}", "finish": "stop", "tokens": 0, "id": "reason-v16", "passed": true}
-{"seconds": 0.001505, "answer": "{\"weeks\":18,\"slack\":4}", "finish": "stop", "tokens": 0, "id": "reason-v17", "passed": true}
-{"seconds": 0.002013, "answer": "18", "finish": "stop", "tokens": 0, "id": "reason-v18", "passed": true}
-{"seconds": 0.00181, "answer": "63", "finish": "stop", "tokens": 0, "id": "reason-v19", "passed": true}
-{"seconds": 0.001359, "answer": "1728", "finish": "stop", "tokens": 0, "id": "reason-v20", "passed": true}
-{"seconds": 0.001166, "answer": "167", "finish": "stop", "tokens": 0, "id": "reason-v21", "passed": true}
-{"seconds": 0.001034, "answer": "1757", "finish": "stop", "tokens": 0, "id": "reason-v22", "passed": true}
-{"seconds": 0.000652, "answer": "12", "finish": "stop", "tokens": 0, "id": "reason-v23", "passed": true}
-{"seconds": 0.001364, "answer": "2748", "finish": "stop", "tokens": 0, "id": "reason-v24", "passed": true}
-{"seconds": 0.001155, "answer": "316976", "finish": "stop", "tokens": 0, "id": "reason-v25", "passed": true}
-{"seconds": 0.001217, "answer": "316/455", "finish": "stop", "tokens": 0, "id": "reason-v26", "passed": true}
-{"seconds": 0.000925, "answer": "9/25", "finish": "stop", "tokens": 0, "id": "reason-v27", "passed": true}
-{"seconds": 0.001888, "answer": "682", "finish": "stop", "tokens": 0, "id": "reason-v28", "passed": true}
-{"seconds": 0.001067, "answer": "5", "finish": "stop", "tokens": 0, "id": "reason-v29", "passed": true}
-{"seconds": 0.001143, "answer": "[24,24,16,7,7,7]", "finish": "stop", "tokens": 0, "id": "reason-v30", "passed": true}
-{"seconds": 0.001756, "answer": "140", "finish": "stop", "tokens": 0, "id": "reason-v31", "passed": true}
-{"seconds": 0.000972, "answer": "10:02", "finish": "stop", "tokens": 0, "id": "reason-v32", "passed": true}
-{"seconds": 0.001374, "answer": "225", "finish": "stop", "tokens": 0, "id": "reason-v33", "passed": true}
-{"seconds": 0.00118, "answer": "[\"Ilse\",\"Nadim\",\"Leif\",\"Orla\",\"Maud\",\"Jarek\",\"Piotr\",\"Kaya\"]", "finish": "stop", "tokens": 0, "id": "reason-v34", "passed": true}
-{"seconds": 0.000949, "answer": "10:41", "finish": "stop", "tokens": 0, "id": "reason-v35", "passed": true}
-{"seconds": 0.001432, "answer": "53", "finish": "stop", "tokens": 0, "id": "reason-v36", "passed": true}
-{"seconds": 0.001232, "answer": "322", "finish": "stop", "tokens": 0, "id": "reason-v37", "passed": true}
-{"seconds": 0.000916, "answer": "Herons", "finish": "stop", "tokens": 0, "id": "reason-v38", "passed": true}
-{"seconds": 0.001474, "answer": "12", "finish": "stop", "tokens": 0, "id": "reason-v39", "passed": true}
-{"seconds": 0.001345, "answer": "[\"drum\",\"mirror\",\"quilt\",\"saddle\"]", "finish": "stop", "tokens": 0, "id": "reason-v40", "passed": true}
-{"seconds": 0.001516, "answer": "{\"Dunmore\":185,\"Kettlewick\":161,\"Saltford\":116,\"Marrow Green\":67,\"Thistledown\":0}", "finish": "stop", "tokens": 0, "id": "general-v01", "passed": true}
-{"seconds": 0.001344, "answer": "[\"Hamza\",\"Elspeth\",\"Isolde\",\"Mordecai\"]", "finish": "stop", "tokens": 0, "id": "general-v02", "passed": true}
-{"seconds": 0.001316, "answer": "Midtown 8.38", "finish": "stop", "tokens": 0, "id": "general-v03", "passed": true}
-{"seconds": 0.001488, "answer": "140/6", "finish": "stop", "tokens": 0, "id": "general-v04", "passed": true}
-{"seconds": 0.001567, "answer": "484.93", "finish": "stop", "tokens": 0, "id": "general-v05", "passed": true}
-{"seconds": 0.00163, "answer": "143.75", "finish": "stop", "tokens": 0, "id": "general-v06", "passed": true}
-{"seconds": 0.001544, "answer": "229.25", "finish": "stop", "tokens": 0, "id": "general-v07", "passed": true}
-{"seconds": 0.001384, "answer": "{\"Odalys\":266,\"Ferenc\":130,\"Maelle\":326,\"Corwin\":279,\"Zuri\":213,\"Halvard\":70,\"Petronel\":70,\"Bashir\":76}", "finish": "stop", "tokens": 0, "id": "general-v08", "passed": true}
-{"seconds": 0.001323, "answer": "{\"felt\":2,\"needle\":-5,\"zipper\":-1}", "finish": "stop", "tokens": 0, "id": "general-v09", "passed": true}
-{"seconds": 0.001922, "answer": "[1,2,3,6,9,10,12,14]", "finish": "stop", "tokens": 0, "id": "general-v10", "passed": true}
-{"seconds": 0.00188, "answer": "{\"olive oil\":8704,\"apple juice\":12255,\"rice vinegar\":3942,\"soy sauce\":1796,\"oat milk\":8365}", "finish": "stop", "tokens": 0, "id": "general-v11", "passed": true}
-{"seconds": 0.002034, "answer": "K-114 09:26:10", "finish": "stop", "tokens": 0, "id": "general-v12", "passed": true}
-{"seconds": 0.001716, "answer": "{\"Orchard Lane\":[{\"plate\":\"BT22 WLC\",\"bay\":3},{\"plate\":\"RU69 BYH\",\"bay\":9},{\"plate\":\"KD21 XRT\",\"bay\":14}],\"Tannery Yard\":[{\"plate\":\"DO17 CIM\",\"bay\":12},{\"plate\":\"YS70 HJN\",\"bay\":31}],\"Canal Side\":[{\"plate\":\"HX20 TFS\",\"bay\":201},{\"plate\":\"GN23 EKU\",\"bay\":219}]}", "finish": "stop", "tokens": 0, "id": "general-v13", "passed": true}
-{"seconds": 0.001861, "answer": "{\"R1\":9,\"R2\":9,\"R3\":5,\"R4\":2,\"R5\":0,\"R6\":28,\"R7\":9}", "finish": "stop", "tokens": 0, "id": "general-v14", "passed": true}
-{"seconds": 0.002171, "answer": "[\"2026-11-03__tenant_list.ods\",\"2026-03-11__roof_survey_signed.pdf\",\"2026-02-01__gas_safety_north_block.pdf\",\"2026-01-02__key_register.csv\",\"2025-12-30__annual_accounts_draft.ods\",\"2025-09-19__lift_inspection.pdf\",\"2025-07-04__boiler_service_log.rtf\",\"2025-04-07__smoke_alarm_test.png\"]", "finish": "stop", "tokens": 0, "id": "general-v15", "passed": true}
-{"seconds": 0.001652, "answer": "Dear Shanthi, the cement mixer was due back on October 13, 2026, which makes it 41 days late. Late charge so far: $57.40", "finish": "stop", "tokens": 0, "id": "general-v16", "passed": true}
-{"seconds": 0.002708, "answer": "Marisol/Thandi", "finish": "stop", "tokens": 0, "id": "general-v17", "passed": true}
-{"seconds": 0.002095, "answer": "[[\"Wolds\",11],[\"Ravens\",11],[\"Moths\",10],[\"Stoats\",10],[\"Pikes\",8],[\"Tarns\",5]]", "finish": "stop", "tokens": 0, "id": "general-v18", "passed": true}
-{"seconds": 0.001916, "answer": "{\"Anika\":277,\"Bolaji\":86,\"Cathal\":-113,\"Daisuke\":21,\"Elif\":-90,\"Frode\":-181}", "finish": "stop", "tokens": 0, "id": "general-v19", "passed": true}
-{"seconds": 0.002165, "answer": "{\"Ignatius\":361,\"Marit\":627.6,\"Deshawn\":670.8,\"Xiomara\":745.5}", "finish": "stop", "tokens": 0, "id": "general-v20", "passed": true}
+{"seconds": 0.012976, "answer": "424114", "finish": "stop", "tokens": 0, "id": "code-v01", "passed": true}
+{"seconds": 0.00426, "answer": "33 23 1515", "finish": "stop", "tokens": 0, "id": "code-v02", "passed": true}
+{"seconds": 0.005844, "answer": "319 79 634", "finish": "stop", "tokens": 0, "id": "code-v03", "passed": true}
+{"seconds": 0.033399, "answer": "[294, 2, 14, 31, 31, 31, 29, 28]", "finish": "stop", "tokens": 0, "id": "code-v04", "passed": true}
+{"seconds": 0.006287, "answer": "[54, 50, 28, 40, 72, 24, 63]", "finish": "stop", "tokens": 0, "id": "code-v05", "passed": true}
+{"seconds": 0.004468, "answer": "[11, 61, 22, 122, 92, 21, -40]", "finish": "stop", "tokens": 0, "id": "code-v06", "passed": true}
+{"seconds": 0.004063, "answer": "OtSoIiNwWlLn", "finish": "stop", "tokens": 0, "id": "code-v07", "passed": true}
+{"seconds": 0.009965, "answer": "ya ha 437", "finish": "stop", "tokens": 0, "id": "code-v08", "passed": true}
+{"seconds": 0.002941, "answer": "-27", "finish": "stop", "tokens": 0, "id": "code-v09", "passed": true}
+{"seconds": 0.019366, "answer": "2456", "finish": "stop", "tokens": 0, "id": "code-v10", "passed": true}
+{"seconds": 0.005084, "answer": "{\"road\": 605, \"boat\": 807, \"tuba\": 303}", "finish": "stop", "tokens": 0, "id": "code-v11", "passed": true}
+{"seconds": 0.004472, "answer": "[21, 137, 405, 9, 67]", "finish": "stop", "tokens": 0, "id": "code-v12", "passed": true}
+{"seconds": 0.004884, "answer": "119", "finish": "stop", "tokens": 0, "id": "code-v13", "passed": true}
+{"seconds": 0.003936, "answer": "pDokkEoBngE", "finish": "stop", "tokens": 0, "id": "code-v14", "passed": true}
+{"seconds": 0.009638, "answer": "95 12 36", "finish": "stop", "tokens": 0, "id": "code-v15", "passed": true}
+{"seconds": 0.009422, "answer": "16 17", "finish": "stop", "tokens": 0, "id": "code-v16", "passed": true}
+{"seconds": 0.005782, "answer": "[13, 22, 28, 43, 52, 1, 3, -5]", "finish": "stop", "tokens": 0, "id": "code-v17", "passed": true}
+{"seconds": 0.005187, "answer": "[14, 10, 15, 2, 8, 5, 1]", "finish": "stop", "tokens": 0, "id": "code-v18", "passed": true}
+{"seconds": 0.005927, "answer": "26 +b?9+2q!", "finish": "stop", "tokens": 0, "id": "code-v19", "passed": true}
+{"seconds": 0.008174, "answer": "350 71 82", "finish": "stop", "tokens": 0, "id": "code-v20", "passed": true}
+{"seconds": 0.041038, "answer": "239 50 353 1408", "finish": "stop", "tokens": 0, "id": "code-v21", "passed": true}
+{"seconds": 0.009685, "answer": "T01T 1TT1T 152", "finish": "stop", "tokens": 0, "id": "code-v22", "passed": true}
+{"seconds": 0.010392, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-v23", "passed": true}
+{"seconds": 0.008948, "answer": "C", "finish": "stop", "tokens": 0, "id": "code-v24", "passed": true}
+{"seconds": 0.010201, "answer": "B", "finish": "stop", "tokens": 0, "id": "code-v25", "passed": true}
+{"seconds": 0.008019, "answer": "A", "finish": "stop", "tokens": 0, "id": "code-v26", "passed": true}
+{"seconds": 0.006885, "answer": "[806,\"obj;boo;num;\",2,\"2031\",1,\"1object\"]", "finish": "stop", "tokens": 0, "id": "code-v27", "passed": true}
+{"seconds": 0.006243, "answer": "[5,19,61,126,634,2540]", "finish": "stop", "tokens": 0, "id": "code-v28", "passed": true}
+{"seconds": 0.006225, "answer": "[86,9,92,93,3,9,12,25,30,8]", "finish": "stop", "tokens": 0, "id": "code-v29", "passed": true}
+{"seconds": 0.005958, "answer": "[3,6,8,0,1,null,\"auto\",\"x2\",\"name\",3,9,\"83\"]", "finish": "stop", "tokens": 0, "id": "code-v30", "passed": true}
+{"seconds": 0.014288, "answer": "[5,10,9,8,4]", "finish": "stop", "tokens": 0, "id": "code-v31", "passed": true}
+{"seconds": 0.006351, "answer": "[4,21,true,22,23,\"end\",true,\"f5 f11 f25\"]", "finish": "stop", "tokens": 0, "id": "code-v32", "passed": true}
+{"seconds": 0.006292, "answer": "[2026834505,15,\"49\",2,28,-3,1,6]", "finish": "stop", "tokens": 0, "id": "code-v33", "passed": true}
+{"seconds": 0.007265, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-v34", "passed": true}
+{"seconds": 0.004238, "answer": "[\"top/src/lib/ext/tmp=94\",\"top/src/app=44\",\"top/doc/img/raw=65\",\"top/doc/pdf=22\"]", "finish": "stop", "tokens": 0, "id": "code-v35", "passed": true}
+{"seconds": 0.004557, "answer": "[\"C4-4\",\"B5-6\",\"A4-6\",\"E1-4\"]", "finish": "stop", "tokens": 0, "id": "code-v36", "passed": true}
+{"seconds": 0.003992, "answer": "[755,3,5,0,10,95]", "finish": "stop", "tokens": 0, "id": "code-v37", "passed": true}
+{"seconds": 0.004714, "answer": "[\"Wen\",\"Uma\",\"Remy\",\"Xavi\",\"Sato\"]", "finish": "stop", "tokens": 0, "id": "code-v38", "passed": true}
+{"seconds": 0.004151, "answer": "[33,73,54,62,94,102]", "finish": "stop", "tokens": 0, "id": "code-v39", "passed": true}
+{"seconds": 0.004356, "answer": "B", "finish": "stop", "tokens": 0, "id": "code-v40", "passed": true}
+{"seconds": 0.001443, "answer": "{\"stalls\":76,\"circle\":46,\"gallery\":18}", "finish": "stop", "tokens": 0, "id": "reason-v01", "passed": true}
+{"seconds": 0.001136, "answer": "28", "finish": "stop", "tokens": 0, "id": "reason-v02", "passed": true}
+{"seconds": 0.001547, "answer": "12:03", "finish": "stop", "tokens": 0, "id": "reason-v03", "passed": true}
+{"seconds": 0.001276, "answer": "14:29", "finish": "stop", "tokens": 0, "id": "reason-v04", "passed": true}
+{"seconds": 0.001232, "answer": "Thursday 00:25", "finish": "stop", "tokens": 0, "id": "reason-v05", "passed": true}
+{"seconds": 0.001259, "answer": "19:15", "finish": "stop", "tokens": 0, "id": "reason-v06", "passed": true}
+{"seconds": 0.000752, "answer": "2032-08-14", "finish": "stop", "tokens": 0, "id": "reason-v07", "passed": true}
+{"seconds": 0.00089, "answer": "2028-01-04", "finish": "stop", "tokens": 0, "id": "reason-v08", "passed": true}
+{"seconds": 0.001106, "answer": "175", "finish": "stop", "tokens": 0, "id": "reason-v09", "passed": true}
+{"seconds": 0.001432, "answer": "28", "finish": "stop", "tokens": 0, "id": "reason-v10", "passed": true}
+{"seconds": 0.002864, "answer": "{\"Tessa\":\"harp\",\"Ulrich\":\"drums\",\"Vera\":\"flute\",\"Wim\":\"banjo\",\"Yara\":\"cello\"}", "finish": "stop", "tokens": 0, "id": "reason-v11", "passed": true}
+{"seconds": 0.00206, "answer": "[\"Jonas\",\"Greta\",\"Kira\",\"Hugo\",\"Inez\"]", "finish": "stop", "tokens": 0, "id": "reason-v12", "passed": true}
+{"seconds": 0.002371, "answer": "[\"Rosa\",\"Nico\",\"Lars\",\"Stan\",\"Mona\",\"Pete\",\"Opal\"]", "finish": "stop", "tokens": 0, "id": "reason-v13", "passed": true}
+{"seconds": 0.002666, "answer": "[\"Liv\",\"Milo\",\"Nadia\"]", "finish": "stop", "tokens": 0, "id": "reason-v14", "passed": true}
+{"seconds": 0.001478, "answer": "Agnes", "finish": "stop", "tokens": 0, "id": "reason-v15", "passed": true}
+{"seconds": 0.002545, "answer": "{\"normal\":27,\"flooded\":31}", "finish": "stop", "tokens": 0, "id": "reason-v16", "passed": true}
+{"seconds": 0.004565, "answer": "{\"weeks\":18,\"slack\":4}", "finish": "stop", "tokens": 0, "id": "reason-v17", "passed": true}
+{"seconds": 0.004048, "answer": "18", "finish": "stop", "tokens": 0, "id": "reason-v18", "passed": true}
+{"seconds": 0.003783, "answer": "63", "finish": "stop", "tokens": 0, "id": "reason-v19", "passed": true}
+{"seconds": 0.001175, "answer": "1728", "finish": "stop", "tokens": 0, "id": "reason-v20", "passed": true}
+{"seconds": 0.001303, "answer": "167", "finish": "stop", "tokens": 0, "id": "reason-v21", "passed": true}
+{"seconds": 0.001516, "answer": "1757", "finish": "stop", "tokens": 0, "id": "reason-v22", "passed": true}
+{"seconds": 0.000711, "answer": "12", "finish": "stop", "tokens": 0, "id": "reason-v23", "passed": true}
+{"seconds": 0.001404, "answer": "2748", "finish": "stop", "tokens": 0, "id": "reason-v24", "passed": true}
+{"seconds": 0.001201, "answer": "316976", "finish": "stop", "tokens": 0, "id": "reason-v25", "passed": true}
+{"seconds": 0.001195, "answer": "316/455", "finish": "stop", "tokens": 0, "id": "reason-v26", "passed": true}
+{"seconds": 0.001012, "answer": "9/25", "finish": "stop", "tokens": 0, "id": "reason-v27", "passed": true}
+{"seconds": 0.001315, "answer": "682", "finish": "stop", "tokens": 0, "id": "reason-v28", "passed": true}
+{"seconds": 0.001914, "answer": "5", "finish": "stop", "tokens": 0, "id": "reason-v29", "passed": true}
+{"seconds": 0.001721, "answer": "[24,24,16,7,7,7]", "finish": "stop", "tokens": 0, "id": "reason-v30", "passed": true}
+{"seconds": 0.001127, "answer": "140", "finish": "stop", "tokens": 0, "id": "reason-v31", "passed": true}
+{"seconds": 0.001012, "answer": "10:02", "finish": "stop", "tokens": 0, "id": "reason-v32", "passed": true}
+{"seconds": 0.001287, "answer": "225", "finish": "stop", "tokens": 0, "id": "reason-v33", "passed": true}
+{"seconds": 0.001642, "answer": "[\"Ilse\",\"Nadim\",\"Leif\",\"Orla\",\"Maud\",\"Jarek\",\"Piotr\",\"Kaya\"]", "finish": "stop", "tokens": 0, "id": "reason-v34", "passed": true}
+{"seconds": 0.00141, "answer": "10:41", "finish": "stop", "tokens": 0, "id": "reason-v35", "passed": true}
+{"seconds": 0.002114, "answer": "53", "finish": "stop", "tokens": 0, "id": "reason-v36", "passed": true}
+{"seconds": 0.001193, "answer": "322", "finish": "stop", "tokens": 0, "id": "reason-v37", "passed": true}
+{"seconds": 0.001665, "answer": "Herons", "finish": "stop", "tokens": 0, "id": "reason-v38", "passed": true}
+{"seconds": 0.00277, "answer": "12", "finish": "stop", "tokens": 0, "id": "reason-v39", "passed": true}
+{"seconds": 0.002307, "answer": "[\"drum\",\"mirror\",\"quilt\",\"saddle\"]", "finish": "stop", "tokens": 0, "id": "reason-v40", "passed": true}
+{"seconds": 0.003316, "answer": "{\"Dunmore\":185,\"Kettlewick\":161,\"Saltford\":116,\"Marrow Green\":67,\"Thistledown\":0}", "finish": "stop", "tokens": 0, "id": "general-v01", "passed": true}
+{"seconds": 0.002406, "answer": "[\"Hamza\",\"Elspeth\",\"Isolde\",\"Mordecai\"]", "finish": "stop", "tokens": 0, "id": "general-v02", "passed": true}
+{"seconds": 0.002312, "answer": "Midtown 8.38", "finish": "stop", "tokens": 0, "id": "general-v03", "passed": true}
+{"seconds": 0.002609, "answer": "140/6", "finish": "stop", "tokens": 0, "id": "general-v04", "passed": true}
+{"seconds": 0.002317, "answer": "484.93", "finish": "stop", "tokens": 0, "id": "general-v05", "passed": true}
+{"seconds": 0.00216, "answer": "143.75", "finish": "stop", "tokens": 0, "id": "general-v06", "passed": true}
+{"seconds": 0.002226, "answer": "229.25", "finish": "stop", "tokens": 0, "id": "general-v07", "passed": true}
+{"seconds": 0.001856, "answer": "{\"Odalys\":266,\"Ferenc\":130,\"Maelle\":326,\"Corwin\":279,\"Zuri\":213,\"Halvard\":70,\"Petronel\":70,\"Bashir\":76}", "finish": "stop", "tokens": 0, "id": "general-v08", "passed": true}
+{"seconds": 0.002659, "answer": "{\"felt\":2,\"needle\":-5,\"zipper\":-1}", "finish": "stop", "tokens": 0, "id": "general-v09", "passed": true}
+{"seconds": 0.002452, "answer": "[1,2,3,6,9,10,12,14]", "finish": "stop", "tokens": 0, "id": "general-v10", "passed": true}
+{"seconds": 0.003254, "answer": "{\"olive oil\":8704,\"apple juice\":12255,\"rice vinegar\":3942,\"soy sauce\":1796,\"oat milk\":8365}", "finish": "stop", "tokens": 0, "id": "general-v11", "passed": true}
+{"seconds": 0.002823, "answer": "K-114 09:26:10", "finish": "stop", "tokens": 0, "id": "general-v12", "passed": true}
+{"seconds": 0.002138, "answer": "{\"Orchard Lane\":[{\"plate\":\"BT22 WLC\",\"bay\":3},{\"plate\":\"RU69 BYH\",\"bay\":9},{\"plate\":\"KD21 XRT\",\"bay\":14}],\"Tannery Yard\":[{\"plate\":\"DO17 CIM\",\"bay\":12},{\"plate\":\"YS70 HJN\",\"bay\":31}],\"Canal Side\":[{\"plate\":\"HX20 TFS\",\"bay\":201},{\"plate\":\"GN23 EKU\",\"bay\":219}]}", "finish": "stop", "tokens": 0, "id": "general-v13", "passed": true}
+{"seconds": 0.00221, "answer": "{\"R1\":9,\"R2\":9,\"R3\":5,\"R4\":2,\"R5\":0,\"R6\":28,\"R7\":9}", "finish": "stop", "tokens": 0, "id": "general-v14", "passed": true}
+{"seconds": 0.002735, "answer": "[\"2026-11-03__tenant_list.ods\",\"2026-03-11__roof_survey_signed.pdf\",\"2026-02-01__gas_safety_north_block.pdf\",\"2026-01-02__key_register.csv\",\"2025-12-30__annual_accounts_draft.ods\",\"2025-09-19__lift_inspection.pdf\",\"2025-07-04__boiler_service_log.rtf\",\"2025-04-07__smoke_alarm_test.png\"]", "finish": "stop", "tokens": 0, "id": "general-v15", "passed": true}
+{"seconds": 0.002887, "answer": "Dear Shanthi, the cement mixer was due back on October 13, 2026, which makes it 41 days late. Late charge so far: $57.40", "finish": "stop", "tokens": 0, "id": "general-v16", "passed": true}
+{"seconds": 0.003111, "answer": "Marisol/Thandi", "finish": "stop", "tokens": 0, "id": "general-v17", "passed": true}
+{"seconds": 0.003266, "answer": "[[\"Wolds\",11],[\"Ravens\",11],[\"Moths\",10],[\"Stoats\",10],[\"Pikes\",8],[\"Tarns\",5]]", "finish": "stop", "tokens": 0, "id": "general-v18", "passed": true}
+{"seconds": 0.004046, "answer": "{\"Anika\":277,\"Bolaji\":86,\"Cathal\":-113,\"Daisuke\":21,\"Elif\":-90,\"Frode\":-181}", "finish": "stop", "tokens": 0, "id": "general-v19", "passed": true}
+{"seconds": 0.003368, "answer": "{\"Ignatius\":361,\"Marit\":627.6,\"Deshawn\":670.8,\"Xiomara\":745.5}", "finish": "stop", "tokens": 0, "id": "general-v20", "passed": true}

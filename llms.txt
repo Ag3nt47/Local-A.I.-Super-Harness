@@ -5,7 +5,7 @@
 ## Requirements for every update
 
 - Aim for 50% more correct answers and 50% less total elapsed time on identical tasks, hardware, model and inference settings. Report both metrics separately. Above two-thirds accuracy, aim to halve remaining errors. At 100%, preserve every pass. Report raw counts when relative gain is undefined.
-- Keep the frozen mixed set at 100/100, the harder set at 100/100, its rewrites at 100/100, the paired Python sample at 100/100 and the full Python development set at 800/800 before attempting a harder level. The sample overlaps the 800. These workloads cover 1,100 distinct tasks.
+- Keep the frozen mixed set at 100/100, the harder set at 100/100, its rewrites at 100/100, the third wording at 100/100, the paired Python sample at 100/100 and the full Python development set at 800/800 before attempting a harder level. The sample overlaps the 800. These workloads cover 1,200 distinct tasks.
 - Inspect failure logs and timings first. Distinguish routing misses, wrong calculations, incomplete generation, formatting errors and transport failures. Build reusable tools. Test changed inputs, alternative wording, edge cases and ambiguous requests.
 - Never key production behavior to benchmark IDs, reference answers, particular stories or test files. Keep prompts and graders fixed. Preserve previous evidence. Label seen-task retests as development results.
 - Compare actual replies from both binaries. Include gains, regressions, median, p95, local coverage and wrong direct answers. A successful HTTP response alone earns no credit.
@@ -14,7 +14,9 @@
 ## Where to start
 
 - [Evaluation procedure and targets](evals/UPDATES.md)
-- [Third wording, open](evals/restated/README.md)
+- [Fourth wording, open](evals/fourth/README.md)
+- [The agent and its capability list](AGENT.md), [its evaluation](evals/agent/README.md)
+- [Completed third wording](evals/restated/README.md)
 - [Completed rewritten level](evals/rewrites/README.md)
 - [Completed harder level](evals/crucible/README.md)
 - [Completed mixed workload and diagnosis](evals/gauntlet/README.md)
@@ -31,4 +33,4 @@
 - `python3 -B evals/scorecard.py` regrades saved comparisons.
 - `python3 -B evals/advance.py` checks readiness. A failed check keeps this level open.
 
-Keep local inference lightweight. Preserve the zero-or-one upstream call budget. Never run untrusted code on the host. Keep normal telemetry free of prompts and replies. Benchmark exports contain the test replies.
+Keep local inference lightweight. Preserve the zero-or-one upstream call budget of the proxy, `ask` and `patch`. Only `lash work` may call a model more often, within its limits. In the agent, a step is done when its checks pass. Never let a model's own word replace them, never let it edit the tests that judge it, and never write to the user's project before `apply`. Give every agent capability a test with a scripted model. Never run untrusted code on the host. Keep normal telemetry free of prompts and replies. Benchmark exports contain the test replies.
