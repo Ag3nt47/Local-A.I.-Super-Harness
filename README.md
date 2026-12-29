@@ -41,9 +41,14 @@ Each model answered the same questions twice: once on its own, and once with Swi
 | Qwen2.5-Coder 0.5B | Python functions | 0/100 | 100/100 | from 0 | 296.7 | 0.1 |
 | Qwen2.5-Coder 0.5B | Rewritten harder tasks | 1/100 | 32/100 | +3,100% | 229.5 | 130.7 |
 | **Qwen2.5-Coder 0.5B** | **All 400** | **5/400** | **332/400** | **+6,540%** | **918.4** | **131.5** |
+| Phi-3 mini 3.8B | Harder tasks | 0/100 | 100/100 | from 0 | 1,432.3 | 0.4 |
+| Phi-3 mini 3.8B | Mixed tasks | 6/100 | 100/100 | +1,567% | 1,013.8 | 0.2 |
+| Phi-3 mini 3.8B | Python functions | 5/100 | 100/100 | +1,900% | 885.5 | 0.1 |
+| Phi-3 mini 3.8B | Rewritten harder tasks | 0/100 | 32/100 | from 0 | 1,149.6 | 721.3 |
+| **Phi-3 mini 3.8B** | **All 400** | **11/400** | **332/400** | **+2,918%** | **4,481.2** | **722.1** |
 <!-- models:end -->
 
-Phi-3 mini and Llama 3.2 3B are still being measured and their rows will be added.
+Llama 3.2 3B is still being measured and its rows will be added.
 
 How to read it:
 
