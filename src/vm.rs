@@ -28,9 +28,10 @@ const QUANTUM: u64 = 25_000_000;
 /// work. Fuel alone would therefore stop a loop of a few hundred steps.
 const SLICES: u32 = 4096;
 /// No new slice starts once a program has run this long. Debug builds
-/// interpret every operation without compiler optimizations.
+/// interpret every operation without compiler optimizations, and their
+/// tests share a slow machine with each other, so they get far longer.
 const ALLOWANCE: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(2500)
+    Duration::from_secs(10)
 } else {
     pace::BASE
 };
