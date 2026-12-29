@@ -213,7 +213,7 @@ def run(args, paths, cases, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "crux"), default="original")
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "restated", "crux"), default="original")
     parser.add_argument("--replay", type=Path, help="Score an existing JSONL run offline")
     parser.add_argument("--model", help="Model ID accepted by all endpoints")
     parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")

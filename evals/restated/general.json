@@ -1,0 +1,256 @@
+[
+ {
+  "id": "general-w01",
+  "kind": "json",
+  "expect": {
+   "Aberlyn": 137,
+   "Coldwater": 201,
+   "Penhale": 18,
+   "Strand End": 0,
+   "Wickham Sands": 52
+  },
+  "prompt": "Below are three lists from the Tidewater Paddle Club: its paddlers, the kit it hires out, and every hire logged in May. I would like to know how much hire money came from each home town that month.\n\nPaddlers\nid,name,town\nP1,Ffion,Aberlyn\nP2,Jarek,Coldwater\nP3,Sunita,Aberlyn\nP4,Marlon,Penhale\nP5,Ottoline,Coldwater\nP6,Kenji,Strand End\nP7,Bridie,Wickham Sands\n\nKit\ncode,item,day_rate\nSK,Sea kayak,24\nCN,Canoe,19\nPB,Paddleboard,14\nDS,Drysuit,9\n\nHires\nref,paddler,kit,days,status\nH01,P3,SK,2,returned\nH02,P1,DS,3,out\nH03,P6,CN,1,void\nH04,P2,PB,4,returned\nH05,P5,SK,1,returned\nH06,P4,CN,2,void\nH07,P7,PB,2,out\nH08,P1,CN,2,returned\nH09,P6,SK,3,void\nH10,P2,DS,5,out\nH11,P3,PB,1,void\nH12,P5,CN,3,returned\nH13,P7,SK,1,returned\nH14,P4,DS,2,returned\nH15,P1,SK,1,out\nH16,P2,CN,1,returned\n\nWhat a hire is worth: the kit's day rate times the days hired. Which town it belongs to: the town of the paddler who took the kit. Hires whose status is void were never charged, so skip them; hires that are returned or still out are both charged. Every town in the paddler list has to be in the answer, including any town whose total is zero. Send back a single JSON object, town names as keys and whole-dollar totals as values, with no other text."
+ },
+ {
+  "id": "general-w02",
+  "kind": "json",
+  "expect": [
+   "Iona",
+   "Mairead",
+   "Gunnhild",
+   "Hemi",
+   "Dorje",
+   "Edda"
+  ],
+  "prompt": "Which six guides should lead this winter's hut-to-hut tours? Start from the roster underneath. Anyone who has not passed the avalanche course is out, and so is anyone with a fitness score under 70 or with more than one incident on record. Among the guides still in, more trips led is better. Two guides with the same number of trips are split by fitness score, the higher one ahead; if that is equal too, the guide with fewer incidents is placed first; and as a last resort the names go in alphabetical order. I need the six best, best first, written as a JSON array of names.\n\nname | avalanche course | fitness | trips led | incidents\nKatya | yes | 93 | 38 | 0\nDorje | yes | 77 | 44 | 1\nRuna | yes | 68 | 53 | 0\nAksel | yes | 82 | 41 | 0\nMairead | yes | 86 | 46 | 1\nCalum | no | 91 | 52 | 0\nHemi | yes | 77 | 44 | 0\nFabrizio | yes | 88 | 44 | 2\nOksana | yes | 82 | 41 | 0\nIona | yes | 70 | 49 | 1\nBirgit | yes | 69 | 47 | 0\nEdda | yes | 77 | 44 | 1\nNikolai | yes | 95 | 51 | 3\nLeopold | yes | 74 | 41 | 1\nGunnhild | yes | 80 | 44 | 1\nJovan | no | 85 | 50 | 1\nPim | yes | 79 | 39 | 0"
+ },
+ {
+  "id": "general-w03",
+  "kind": "text",
+  "expect": "Hollins 75.62",
+  "prompt": "Passengers were asked to mark their bus route out of 100. The table lists every route with the depot that runs it, how many passengers replied, and the average mark those passengers gave. A route with fewer than 25 replies is too thin a sample, so drop it. From what is left, each depot gets one figure, the average mark weighted by replies: take replies x mark for each of the depot's routes, total those, and divide by the depot's total number of replies. Round the figure to two decimal places. I want the name of the best depot and its figure on one line, name then number with a space between, the way \"Westbrook 68.07\" is written.\n\nroute,depot,replies,mark\nR12,Northfield,84,71.5\nR14,Northfield,22,93.0\nR19,Northfield,40,78.0\nR27,Northfield,61,69.5\nR31,Canalbank,25,88.5\nR33,Canalbank,96,70.0\nR38,Canalbank,47,74.5\nR42,Eastgate,58,76.0\nR45,Eastgate,24,97.5\nR46,Eastgate,35,73.5\nR49,Eastgate,72,75.5\nR53,Hollins,130,74.0\nR57,Hollins,18,41.0\nR58,Hollins,45,79.5\nR60,Hollins,26,77.0"
+ },
+ {
+  "id": "general-w04",
+  "kind": "text",
+  "expect": "110/4",
+  "prompt": "Rules at Heron Lane Pool say a lifeguard must be in the poolside chair for the whole public session, 06:45 to 21:15. Today's chair rota is pasted below in the order people signed up, not in time order. Two guards may be down for overlapping times, some entries lie partly or wholly outside the session, and if one entry stops at the very minute another starts there is no break in cover. Over the session, how long in total was the chair unattended, and how many distinct unattended spells does that make? Write the two numbers with a slash between them - total minutes first, then the number of spells - like 75/3.\n\nTobias 13:05-14:00\nWes 19:50-20:50\nNoor 06:30-08:10\nSigne 16:25-17:50\nKaito 21:20-22:00\nAyla 09:35-11:30\nWes 11:20-12:45\nNoor 13:40-15:15\nKaito 05:50-06:20\nSigne 18:30-20:05\nTobias 17:00-17:30\nWes 08:10-09:40\nAyla 15:15-16:00"
+ },
+ {
+  "id": "general-w05",
+  "kind": "text",
+  "expect": "684.25",
+  "prompt": "Tarnside Electric needs one number: the sum of this month's bills for the eleven accounts listed at the bottom. A bill is built up like this.\n\n- Energy used, in kWh, is this month's meter reading minus last month's.\n- Pricing is stepped. The first 150 kWh cost $0.16 per kWh. The 151st to the 400th kWh (the next 250) cost $0.24 per kWh. Anything over 400 kWh costs $0.36 per kWh.\n- An account on the hardship tariff pays only 75% of that energy cost.\n- Last, a standing fee of $11.40 goes on every bill. The hardship reduction does not touch the standing fee.\n\naccount,last_month,this_month,hardship\nE01,20418,20530,no\nE02,8830,8980,yes\nE03,15102,15375,no\nE04,4467,4467,no\nE05,31250,31650,yes\nE06,9921,10407,no\nE07,12044,12111,yes\nE08,27705,28230,yes\nE09,6388,6589,no\nE10,18990,19141,no\nE11,2256,2890,yes\n\nReply with the total only: digits with two decimal places, no $ sign and no words."
+ },
+ {
+  "id": "general-w06",
+  "kind": "text",
+  "expect": "131.03",
+  "prompt": "How much postage should Greywell Tile Studio budget for the thirteen orders below? Price each order on its own, then give me the overall total.\n\nPricing:\n- Every order pays a flat amount set by its delivery band: Town $3.50, Region $5.75, Abroad $11.00. That amount pays for up to 5 kg.\n- Weight over 5 kg is charged by the kilogram, and a started kilogram counts as a whole one: $0.90 each for Town and Region, $1.75 each for Abroad.\n- Rush service adds 40% to the flat amount plus the weight charge.\n- Postage is waived completely for an order worth $200 or more, provided it is not a rush order and is not going Abroad.\n\norder,band,kg,order_value,rush\nT01,Town,4.2,64,no\nT02,Region,7.5,130,no\nT03,Abroad,5.0,260,no\nT04,Town,12.0,200,no\nT05,Region,5.1,215,yes\nT06,Abroad,9.4,88,yes\nT07,Town,5.0,199.99,no\nT08,Region,14.8,75,no\nT09,Region,8.0,410,no\nT10,Abroad,2.3,45,no\nT11,Town,6.0,310,yes\nT12,Town,10.3,120,yes\nT13,Abroad,11.6,500,no\n\nAnswer with the total alone, written with two decimal places and without a currency symbol."
+ },
+ {
+  "id": "general-w07",
+  "kind": "text",
+  "expect": "235.70",
+  "prompt": "The treasurer of Elmhurst Allotments wants the grand total of the late-payment penalties on this season's plot-rent invoices.\n\nHow a penalty is worked out: subtract the due date from the date the invoice was paid to get the number of days overdue. Zero or a negative number means no penalty. Days 1 to 10 overdue are charged $2.50 each, and every day after the tenth is charged $1.20. A penalty can never exceed 15% of the invoice amount; if the calculation comes to more, use the 15% figure. Where the paid column says outstanding, take 2026-06-30 as the paid date. (April and June have 30 days, May has 31.)\n\ninvoice,amount,due,paid\nA01,120,2026-04-10,2026-04-10\nA02,85,2026-04-24,2026-05-02\nA03,300,2026-04-30,2026-05-12\nA04,210,2026-05-05,2026-05-01\nA05,440,2026-05-20,2026-06-23\nA06,64,2026-05-31,2026-06-01\nA07,175,2026-06-08,outstanding\nA08,520,2026-04-15,2026-06-19\nA09,96,2026-06-26,outstanding\nA10,250,2026-05-14,2026-05-24\nA11,150,2026-06-30,outstanding\n\nJust the total please, as a plain number with two decimal places and no currency sign."
+ },
+ {
+  "id": "general-w08",
+  "kind": "json",
+  "expect": {
+   "Calista": 341,
+   "Dov": 60,
+   "Henrike": 271,
+   "Ignace": 77.5,
+   "Lowri": 107.5,
+   "Mateus": 60,
+   "Sorrel": 92
+  },
+  "prompt": "Ironbridge Self Storage quotes its prices by the month but only charges for the days a unit is actually held. I need the July bills (July has 31 days).\n\nMonthly price by size: Locker $77.50, Bay $186, Room $341.\n\nA row in the table is one rental, held from its from-day to its to-day, and both of those days are counted as held. Its cost is the monthly price x days held / 31. A customer who has two rows is billed for the two together. There is also a minimum bill of $60: anyone whose July total is under $60 is billed $60.\n\ncustomer,size,from,to\nCalista,Room,1,31\nDov,Locker,10,31\nHenrike,Bay,1,14\nHenrike,Room,15,31\nIgnace,Locker,1,31\nLowri,Bay,10,24\nLowri,Locker,25,31\nMateus,Bay,27,31\nSorrel,Room,3,9\nSorrel,Locker,10,15\n\nReturn a JSON object and nothing else - customer name as the key, and what they owe for July, in dollars, as a numeric value."
+ },
+ {
+  "id": "general-w09",
+  "kind": "json",
+  "expect": {
+   "burette": -2,
+   "clamp": 3,
+   "funnel": -1,
+   "tongs": 1
+  },
+  "prompt": "The prep-room stock book at Ashcombe School and what is really on the shelves do not agree. Find where.\n\nStock book at the start of term: beaker=64, burette=18, clamp=40, flask=52, funnel=27, pipette=130, tongs=22\n\nEntries made since then, oldest first:\nISSUE pipette 36\nARRIVE flask 24\nBROKEN beaker 5\nISSUE clamp 12\nRECODE flask=>beaker 10\nHANDBACK pipette 8\nISSUE burette 6\nARRIVE tongs 12\nISSUE funnel 9\nBROKEN flask 3\nISSUE beaker 21\nRECODE funnel=>tongs 4\nHANDBACK clamp 5\nISSUE pipette 44\nARRIVE burette 10\nBROKEN pipette 7\nISSUE tongs 15\nISSUE flask 18\nHANDBACK beaker 2\nISSUE clamp 9\n\nWhat the entries mean:\nARRIVE item n - n new units came into stock\nISSUE item n - n units were handed out to a class\nHANDBACK item n - n issued units came back into stock\nBROKEN item n - n units were thrown away\nRECODE a=>b n - n units that had been booked as item a are really item b, so a goes down by n and b goes up by n\n\nShelf check today: beaker=50, burette=20, clamp=27, flask=45, funnel=13, pipette=51, tongs=24\n\nFor every item where the shelf check is not what the stock book says it should now be, give the difference as shelf check minus stock book figure. Items that agree are to be left out. The answer should be a bare JSON object: item name to difference."
+ },
+ {
+  "id": "general-w10",
+  "kind": "json",
+  "expect": [
+   1,
+   2,
+   3,
+   6,
+   9,
+   11,
+   13,
+   16
+  ],
+  "prompt": "Some people bought more than one ticket for the harvest supper, not always with the same details. I want to know which ticket was each buyer's first.\n\nTwo tickets belong to the same buyer if either of these holds:\n- the email addresses are the same when capitals are not taken into account;\n- the phone numbers are the same once spaces, brackets, dots, dashes and any other non-digit characters have been thrown away.\nA ticket without a phone number cannot be linked to any other ticket by phone. What is written in the name column is irrelevant. Links carry over, so a ticket linked to a second ticket which is itself linked to a third puts all three with one buyer.\n\nticket | name | email | phone\n1 | Halvor Nygaard | halvor@nygaard.example | 07700 900112\n2 | Imelda Castellanos | imelda.c@inbox.example |\n3 | Rashid Qureshi | rashid.q@inbox.example | 07700-900145\n4 | H. Nygaard | h.nygaard@inbox.example | 07700 900 112\n5 | Imelda C. | IMELDA.C@Inbox.example | 07700 900178\n6 | Beatrix Lund | bea@lundstudio.example | (07700) 900133\n7 | Rashid Q. | rq@qureshi.example | 07700 900145\n8 | I. Castellanos | castellanos@family.example | 07700.900178\n9 | Tobiah Mwangi | tobiah@inbox.example |\n10 | Beatrix Lund | beatrix.lund@inbox.example | 07700 900131\n11 | Tobiah Mwangi | t.mwangi@inbox.example |\n12 | Halvor N. | Halvor@Nygaard.example |\n13 | Yevgenia Sokol | y.sokol@inbox.example | 07700 900160\n14 | Bea Lund | BEA@LundStudio.example | 07700 900131\n15 | Jenny Sokol | jenny@sokol.example | 07700-900-160\n16 | Rashid Qureshi | rashid.qureshi@inbox.example | 07700 900154\n\nList the lowest ticket number of every distinct buyer. Format: a JSON array of integers in increasing order."
+ },
+ {
+  "id": "general-w11",
+  "kind": "json",
+  "expect": {
+   "copper pipe": 7542,
+   "oak trim": 5218,
+   "steel rod": 2725,
+   "pvc conduit": 16266,
+   "cedar batten": 3630
+  },
+  "prompt": "I measured the usable offcuts in the workshop and wrote them down in a hurry, so the list is untidy. Each entry is material | length. An entry with a third part reading DAMAGED is scrap: leave it out of the totals. I was inconsistent with capitals and sometimes typed extra spaces in the material names - \"Oak  Trim\" and \"oak trim\" are the same material - and the answer should name each material in lower case with exactly one space between words. The unit after a number may be in capitals or lower case as well. Using 1 m = 1000 mm, 1 yd = 914 mm and 1 ft = 305 mm, what is the total length of each material in millimetres? I want a JSON object (material name to whole number of mm) and no commentary.\n\nCopper Pipe | 3.6 m\noak trim | 8 ft\n STEEL ROD | 450 mm\nPvc  Conduit | 12 M\ncopper  pipe | 3 yd\nOak Trim | 2.25 m | DAMAGED\nsteel rod | 5 FT\nCEDAR BATTEN | 1.8 m\npvc conduit | 4 YD\nSteel  Rod | 0.75 M\ncedar batten | 14 ft | DAMAGED\nCOPPER PIPE | 1200 MM\nOak  Trim | 2 Yd\nCedar Batten | 6 Ft\npvc conduit | 2 ft\noak trim | 950 mm"
+ },
+ {
+  "id": "general-w12",
+  "kind": "text",
+  "expect": "imre 12:01:15",
+  "prompt": "The stockroom keypad records every PIN entry as time, staff login, and whether the PIN was CORRECT or WRONG. It blocks a login as soon as that login's three latest entries are all WRONG and lie within six minutes of each other, meaning the first of the three is at most 6 minutes earlier than the third. A CORRECT entry is one of the \"latest entries\" like any other, so after it the count of WRONG entries in a row starts again from nothing. Each login is judged on its own entries only. From the extract below, name the first login to be blocked and the time of the entry that triggered the block, in the form login HH:MM:SS.\n\n11:40:05 hadley WRONG\n11:41:30 voss WRONG\n11:42:10 hadley WRONG\n11:43:00 quimby CORRECT\n11:43:45 voss WRONG\n11:45:20 hadley CORRECT\n11:46:10 imre WRONG\n11:47:50 voss WRONG\n11:49:15 imre WRONG\n11:50:40 hadley WRONG\n11:51:05 quimby WRONG\n11:52:30 voss CORRECT\n11:53:25 imre WRONG\n11:54:00 hadley WRONG\n11:55:35 quimby WRONG\n11:56:20 imre WRONG\n11:57:10 hadley WRONG\n11:58:45 quimby WRONG\n11:59:30 imre WRONG\n12:00:40 hadley WRONG\n12:01:15 imre WRONG\n12:02:00 hadley WRONG\n12:03:10 quimby WRONG"
+ },
+ {
+  "id": "general-w13",
+  "kind": "json",
+  "expect": {
+   "Mill Race": [
+    {
+     "holder": "Szabo",
+     "plot": 31
+    },
+    {
+     "holder": "Thackeray",
+     "plot": 18
+    },
+    {
+     "holder": "Rosenthal",
+     "plot": 9
+    }
+   ],
+   "Glebe Field": [
+    {
+     "holder": "Abernathy",
+     "plot": 23
+    },
+    {
+     "holder": "Ito",
+     "plot": 15
+    },
+    {
+     "holder": "Okonkwo",
+     "plot": 7
+    }
+   ],
+   "Station Bank": [
+    {
+     "holder": "Baptiste",
+     "plot": 120
+    },
+    {
+     "holder": "Lindqvist",
+     "plot": 112
+    },
+    {
+     "holder": "Dlamini",
+     "plot": 98
+    }
+   ]
+  },
+  "prompt": "Our allotment register has to go into the website's plot map, which reads JSON. Here is the register:\n\nholder | site | plot | rent\nThackeray | Mill Race | 18 | paid\nOkonkwo | Glebe Field | 7 | paid\nVasquez | Mill Race | 4 | overdue\nLindqvist | Station Bank | 112 | paid\nAbernathy | Glebe Field | 23 | paid\nMoreau | Quarry End | 9 | vacated\nSzabo | Mill Race | 31 | paid\nFinnegan | Station Bank | 105 | waived\nIto | Glebe Field | 15 | paid\nCastellan | Quarry End | 2 | overdue\nBaptiste | Station Bank | 120 | paid\nNakamura | Mill Race | 26 | vacated\nRosenthal | Mill Race | 9 | paid\nDlamini | Station Bank | 98 | paid\n\nOnly holders whose rent is marked paid should be exported. Build one JSON object with a key for each site; the value for a site is an array, and every entry in the array is an object with the two keys \"holder\" (a string) and \"plot\" (a number) and no others. Within an array the entries run from the highest plot number down to the lowest. A site with no paid holders must not appear at all. Send the JSON by itself."
+ },
+ {
+  "id": "general-w14",
+  "kind": "json",
+  "expect": {
+   "K1": 10,
+   "K2": 9,
+   "K3": 5,
+   "K4": 2,
+   "K5": 0,
+   "K6": 28,
+   "K7": 4,
+   "K8": 1
+  },
+  "prompt": "For each cleaning contract in the list I need the number of days we will actually be on site. A contract runs from its \"from\" date to its \"to\" date, and both ends count. We work weekdays only (Monday to Friday), and nobody works on the three days the building is closed: 2027-10-25, 2027-11-19 and 2027-12-08. Calendar notes: 1 October 2027 is a Friday, October has 31 days and November has 30. Give the result as a JSON object with the contract codes as keys and the day counts as values.\n\ncontract,from,to\nK1,2027-10-04,2027-10-15\nK2,2027-10-21,2027-11-03\nK3,2027-10-30,2027-11-07\nK4,2027-11-18,2027-11-22\nK5,2027-11-20,2027-11-21\nK6,2027-11-15,2027-12-24\nK7,2027-12-06,2027-12-10\nK8,2027-10-01,2027-10-01"
+ },
+ {
+  "id": "general-w15",
+  "kind": "json",
+  "expect": [
+   "2025-02-11_studio-rules-rev-b.pdf",
+   "2025-08-07_raku-firing-photos.zip",
+   "2025-09-30_open-day-poster.png",
+   "2025-11-02_glaze-recipes-final.docx",
+   "2025-12-19_insurance-cert-2025-26.pdf",
+   "2026-01-05_members-list.ods",
+   "2026-03-14_kiln-log-v1-2.csv",
+   "2026-04-23_clay-order.xlsx",
+   "2026-06-01_wheel-no-3-service-notes.txt"
+  ],
+  "prompt": "The pottery studio's shared drive is a mess and I want every file renamed the same way. A present name is made of: eight digits for the date (DDMMYYYY, day first), a space, a title, sometimes a revision tag, then a dot and the extension. The extension is whatever comes after the last dot.\n\nNew name = date + underscore + title + dot + extension, where\n- the date is rewritten as YYYY-MM-DD;\n- a revision tag, meaning a # followed by a number (for example #3), is thrown away along with the space before it;\n- all letters are made lower case, in the title and in the extension;\n- inside the title, each space and each dot is replaced by a hyphen.\n\nSo 09052024 Old Notes v0.9 #12.Md turns into 2024-05-09_old-notes-v0-9.md\n\nFiles:\n14032026 Kiln Log v1.2 #3.CSV\n02112025 Glaze Recipes Final.DOCX\n11022025 Studio Rules rev.B #1.Pdf\n30092025 Open Day Poster.PNG\n05012026 Members List #2.ODS\n19122025 Insurance Cert 2025.26 #4.PDF\n01062026 Wheel No.3 Service Notes.TXT\n23042026 Clay Order.xlsx\n07082025 Raku Firing Photos #10.Zip\n\nReturn the new names as a JSON array sorted by date, earliest first."
+ },
+ {
+  "id": "general-w16",
+  "kind": "text",
+  "expect": "Babajide, the macro lens you borrowed should have come back on 28 Jun 2027; that was 51 days ago. You currently owe $20.00.",
+  "prompt": "Camera club loans desk; today is 2027-08-18. Find the loan in the table that is the most overdue (days overdue = today minus the return date) and write that member a chaser using exactly this wording, replacing each part in curly braces:\n\n{first name}, the {lens} you borrowed should have come back on {return date}; that was {days} days ago. You currently owe ${fee}.\n\nShow the return date as a two-digit day, the three-letter month abbreviation and the year, e.g. 03 Mar 2027. The fee builds up at $0.45 a day for Full members and $0.80 a day for Associate members until it reaches the $20.00 maximum, and it is printed with two decimal places. June has 30 days and July has 31. Your reply should be the finished message and nothing more.\n\nmember | tier | lens | return date\nGreta Lindholm | Associate | 85mm portrait lens | 2027-07-02\nBabajide Omotoso | Full | macro lens | 2027-06-28\nCarys Pugh | Associate | fisheye lens | 2027-07-30\nDmitar Kovac | Full | 300mm telephoto lens | 2027-06-30\nNoelani Kahale | Associate | tilt-shift lens | 2027-08-21\nRuairi Madden | Full | wide-angle zoom | 2027-07-15"
+ },
+ {
+  "id": "general-w17",
+  "kind": "text",
+  "expect": "Philippa/Kwabena",
+  "prompt": "Seven pub-quiz captains enter a knockout, ranked 1 to 7 on last season's results. The top-ranked captain sits out round one. Round one pairs rank 2 with rank 7, rank 3 with rank 6, and rank 4 with rank 5. After that, rank 1 meets the 4/5 winner in one semi-final while the 2/7 winner meets the 3/6 winner in the other, and the final is between the two captains who come through the semi-finals. A match goes to whichever captain has more points in that round's column of the table. If the points are level, the captain with the larger ranking number (the lower-ranked one) is put through. The table gives a score for every round, including rounds a captain never actually gets to; those scores are simply unused. Give the champion's name, a slash, then the beaten finalist's name.\n\nrank | captain | round one | semi-final | final\n1 | Benedetta | - | 34 | 41\n2 | Kwabena | 38 | 36 | 39\n3 | Isidore | 35 | 40 | 37\n4 | Philippa | 33 | 34 | 44\n5 | Zoran | 31 | 37 | 30\n6 | Makena | 35 | 31 | 45\n7 | Torvald | 37 | 42 | 43"
+ },
+ {
+  "id": "general-w18",
+  "kind": "json",
+  "expect": [
+   [
+    "Plovers",
+    13
+   ],
+   [
+    "Gannets",
+    13
+   ],
+   [
+    "Shrikes",
+    5
+   ],
+   [
+    "Marlins",
+    5
+   ]
+  ],
+  "prompt": "Four clubs played each other home and away in the harbour water-polo league, twelve matches in all. Each result is written as home club v away club: home goals-away goals.\n\nMarlins v Gannets: 2-3\nGannets v Plovers: 1-3\nGannets v Marlins: 1-0\nMarlins v Plovers: 1-2\nShrikes v Marlins: 1-3\nPlovers v Marlins: 2-1\nShrikes v Plovers: 0-0\nGannets v Shrikes: 1-1\nMarlins v Shrikes: 0-0\nPlovers v Shrikes: 1-1\nPlovers v Gannets: 1-2\nShrikes v Gannets: 1-1\n\nPoints: 3 for a win at home, 4 for a win away, 1 to each club for a draw, nothing for losing. Sort the table by points. Clubs equal on points are ordered by goal difference (scored minus conceded, bigger is better); if that is equal as well, the club that conceded fewer goals is placed higher; if even that is equal, use alphabetical order. What I want back is a JSON array running from the top club to the bottom club in which each item is itself a two-element array of club name and points - for instance [[\"X\",10],[\"Y\",6]]."
+ },
+ {
+  "id": "general-w19",
+  "kind": "json",
+  "expect": {
+   "Aroha": 280,
+   "Bertrand": 21,
+   "Chiamaka": -155,
+   "Dusan": -5,
+   "Eilidh": 39,
+   "Faisal": -66,
+   "Greetje": -114
+  },
+  "prompt": "Seven of us - Aroha, Bertrand, Chiamaka, Dusan, Eilidh, Faisal and Greetje - went on a walking holiday and paid for things as we went. Now we need to see who is up and who is down. The table has one row per expense: what it cost in dollars, who paid, and whose expense it was. An expense is split evenly among the people named in the last column, where \"everybody\" means all seven of us. The person who paid is not automatically one of them; they bear part of the cost only when they are named there. To get a person's balance, add up everything that person paid and take away the sum of the parts they bear, so someone who is owed money has a positive balance and someone who owes money has a negative one. Reply with just a JSON object giving all seven balances as numbers, keyed by name.\n\ncost | paid by | for\n420 | Aroha | everybody\n96 | Dusan | Dusan, Faisal, Greetje\n75 | Chiamaka | Aroha, Bertrand, Eilidh, Faisal, Greetje\n252 | Eilidh | everybody\n64 | Bertrand | Bertrand, Chiamaka\n90 | Faisal | Aroha, Dusan, Eilidh\n161 | Bertrand | everybody\n120 | Greetje | Greetje, Aroha, Chiamaka, Dusan\n54 | Aroha | Chiamaka, Eilidh\n132 | Dusan | Bertrand, Dusan, Eilidh, Faisal, Chiamaka, Greetje\n48 | Faisal | Faisal, Bertrand, Greetje"
+ },
+ {
+  "id": "general-w20",
+  "kind": "json",
+  "expect": {
+   "Bronagh": 371.7,
+   "Cyprian": 382.5,
+   "Leilani": 705.6,
+   "Thibault": 616.4,
+   "Zofia": 716.1
+  },
+  "prompt": "Payroll for the garden centre, for a week that had a public holiday on the Monday. Please work out each person's gross pay.\n\nHourly rates: Bronagh $16.80, Cyprian $20.00, Leilani $22.40, Thibault $18.40, Zofia $24.80.\n\nHow pay works here:\n- Time on shift is finish minus start.\n- A shift longer than 4 hours 30 minutes includes a 15-minute unpaid rest, which is subtracted. A shift of 4 hours 30 minutes or less is paid in full.\n- Tuesday to Sunday: within any one shift, paid time up to 7.5 hours is at the person's hourly rate and paid time above 7.5 hours is at 1.5 times that rate.\n- Monday (the holiday): all paid time is at double the hourly rate, and the 7.5-hour rule is not applied.\n\nperson,day,start,finish\nBronagh,Mon,07:00,11:30\nBronagh,Wed,06:30,15:00\nBronagh,Fri,07:00,11:45\nCyprian,Tue,09:00,19:15\nCyprian,Sat,08:00,16:00\nLeilani,Mon,08:00,18:00\nLeilani,Tue,12:00,16:30\nLeilani,Sun,10:00,17:45\nThibault,Mon,06:00,10:00\nThibault,Wed,05:45,14:15\nThibault,Thu,05:45,10:30\nThibault,Fri,06:00,17:00\nZofia,Mon,12:00,20:30\nZofia,Tue,13:00,21:00\nZofia,Sat,13:15,18:00\n\nGive the answer as a JSON object, one entry per person, whose value is that person's gross pay over the whole week, a dollar figure written as a number. No other text."
+ }
+]

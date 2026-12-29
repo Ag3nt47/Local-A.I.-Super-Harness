@@ -1,0 +1,388 @@
+[
+ {
+  "id": "code-w01",
+  "prompt": "Bricks that are 2, 3 or 5 units tall get stacked into a single column, and a 5-unit brick is never allowed to rest directly on a 3 or on another 5. I wrote the Python 3 below to count the columns that are exactly 41 units high. Tell me the number it prints - just the digits, please.\nfrom functools import lru_cache\n\n@lru_cache(maxsize=None)\ndef stacks(gap, below):\n    if gap == 0:\n        return 1\n    count = 0\n    for h in (2, 3, 5):\n        if h <= gap and not (h == 5 and below in (3, 5)):\n            count += stacks(gap - h, h)\n    return count\n\nprint(stacks(41, 0))",
+  "kind": "text",
+  "expect": "261053"
+ },
+ {
+  "id": "code-w02",
+  "prompt": "Keep feeding a number back through the same formula modulo 1237 and sooner or later it lands on a value it has already produced. The Python 3 loop below stops at that moment and prints three integers. Write those three in the order printed, with a single space between them and nothing more.\npos, order, t = 5, {}, 0\nwhile pos not in order:\n    order[pos] = t\n    pos = (3 * pos * pos + 7 * pos + 1) % 1237\n    t += 1\nprint(t - order[pos], pos, sum(1 for v in order if v % 2))",
+  "kind": "text",
+  "expect": "17 10 18"
+ },
+ {
+  "id": "code-w03",
+  "prompt": "There are 360 numbered seats on a carousel. This Python 3 code keeps spinning it by an amount that changes every time and removes whoever ends up at the back, until only three riders remain.\nfrom collections import deque\nseats = deque(range(1, 361))\njump, gone = 3, []\nwhile len(seats) > 3:\n    seats.rotate(jump)\n    gone.append(seats.pop())\n    jump = (jump * 2 + 5) % 19\nprint(sum(seats), gone[0], max(gone[-8:]))\nI need the one line of output: three integers with spaces between them and no other text.",
+  "kind": "text",
+  "expect": "266 357 265"
+ },
+ {
+  "id": "code-w04",
+  "prompt": "At a help desk with six agents, every incoming call is handed to the agent who will be free earliest. Work out the list stored in summary at the end of this Python 3 code and send it back as a bare JSON array.\nimport heapq\ncalls = [(n * 5) % 11 + 3 for n in range(170)]\ndesk = [(0, a) for a in range(6)]\ntaken = [0] * 6\nlongest = [0] * 6\nfor mins in calls:\n    start, a = heapq.heappop(desk)\n    taken[a] += 1\n    longest[a] = max(longest[a], mins)\n    heapq.heappush(desk, (start + mins, a))\nsummary = [max(desk)[0], a, min(longest)] + sorted(taken, reverse=True)[:3]",
+  "kind": "json",
+  "expect": [
+   233,
+   3,
+   13,
+   31,
+   29,
+   28
+  ]
+ },
+ {
+  "id": "code-w05",
+  "prompt": "The first generator below never stops producing numbers. The second one groups them, opening a new batch every time a number turns up that the current batch already contains. sample is built from a few of those batches. Evaluate it under Python 3 and reply with the resulting JSON array only.\nfrom itertools import islice\n\ndef pulses():\n    x, y = 2, 5\n    while True:\n        yield x\n        x, y = y, (x * y + 1) % 29\n\ndef batches(stream):\n    batch = []\n    for p in stream:\n        if p in batch:\n            yield batch\n            batch = []\n        batch.append(p)\n\nsample = [sum(b) - len(b) for b in islice(batches(pulses()), 3, 9)]",
+  "kind": "json",
+  "expect": [
+   15,
+   13,
+   67,
+   5,
+   58,
+   45
+  ]
+ },
+ {
+  "id": "code-w06",
+  "prompt": "Whoever wrote this assumed that every meter created without a second argument starts with its own empty list of readings. Python 3 disagrees. Trace the code and tell me the final contents of got as a JSON array, with no commentary.\ndef meter(rate, readings=[]):\n    owed = 0\n    def bill(units):\n        nonlocal owed\n        owed += units * rate\n        readings.append(units)\n        return owed - sum(readings)\n    return bill\n\ng, e = meter(4), meter(7)\ngot = [g(2), e(1), g(e(3)), e(0)]\nw = meter(10, [5])\ngot.append(w(1))\ngot.append(g(1) - e(1))",
+  "kind": "json",
+  "expect": [
+   6,
+   4,
+   68,
+   0,
+   4,
+   66
+  ]
+ },
+ {
+  "id": "code-w07",
+  "prompt": "Python's sort is stable, and this snippet leans on that by sorting one list of workshop tools three times with three different keys.\ntools = \"saw file rasp drill plane awl chisel adze vice clamp level gouge\".split()\ntools.sort(key=len)\ntools.sort(key=lambda t: t.count('l') + t.count('e'), reverse=True)\ntools.sort(key=lambda t: t[0] > 'f')\nprint('-'.join(t[1:3] for t in tools[4:10]))\nWhat ends up on the screen is a single string. Type that string exactly, and nothing besides it.",
+  "kind": "text",
+  "expect": "dz-la-ev-la-ic-ou"
+ },
+ {
+  "id": "code-w08",
+  "prompt": "I use the pattern below to pick quantities and unit prices out of an order note; entries that do not fit the pattern are simply skipped. Please give me the line this Python 3 code prints, exactly as printed and with nothing added.\nimport re\nnote = \"3x bolt @0.40, 12x nut @0.05, 1x gear @12, 20 washer @0.02, 7x pin @1.5, 2x GEAR @9.75, x4 cog @3, 5x hook @2.25\"\ngot = re.findall(r'(\\d+)x ([a-z]+) @(\\d+)(?:\\.(\\d))?', note)\nrows = sorted((int(q) * (int(w) * 10 + int(d or 0)), name[::-1]) for q, name, w, d in got)\nprint(rows[-1][1], rows[1][1], sum(v for v, _ in rows) % 97)",
+  "kind": "text",
+  "expect": "raeg tlob 56"
+ },
+ {
+  "id": "code-w09",
+  "prompt": "Negative numbers make //, %, int(), round() and divmod() behave in ways people misremember, so I wrote a small Python 3 loop that mixes all five. It prints one integer. Send me only that integer; if it is negative, keep the minus sign.\ntally = 0\nfor p in range(-11, 12, 2):\n    for q in (-5, 3, 4):\n        tally += (p // q) * 3 + p % q - int(p / q) * 2 + divmod(-p, q)[1] + round(p / 2)\nprint(tally)",
+  "kind": "text",
+  "expect": "-23"
+ },
+ {
+  "id": "code-w10",
+  "prompt": "I need the decimal number printed by this Python 3 bit-twiddling loop. It starts with sig = 0x1F3, updates sig once for each i from 1 to 3000, and masks it to 15 bits every time. Your answer should consist of the digits alone.\nsig = 0x1F3\nfor i in range(1, 3001):\n    rot = ((i << 4) | (i >> 8)) & 0xFFF\n    ones = bin(i).count('1')\n    if i & (1 << (ones % 5)):\n        sig = (sig * 3) ^ rot\n    else:\n        sig += rot | ones\n    sig &= 0x7FFF\nprint(sig)",
+  "kind": "text",
+  "expect": "12838"
+ },
+ {
+  "id": "code-w11",
+  "prompt": "Two words count as relatives here when they are spelled with exactly the same set of distinct letters, however often each letter is used. After the Python 3 below has run, table is a dictionary. Write that dictionary as a JSON object, with no other text.\nfrom collections import defaultdict\nline = \"on no noon one eon neon none nee net ten tent teen tenet tee nun no ten\"\nclans = defaultdict(list)\nfor w in line.split():\n    clans[frozenset(w)].append(w)\ntable = {max(v): len(v) + 10 * len(k) for k, v in clans.items() if len(v) >= 3}",
+  "kind": "json",
+  "expect": {
+   "on": 24,
+   "one": 34,
+   "tent": 36
+  }
+ },
+ {
+  "id": "code-w12",
+  "prompt": "From four card values this Python 3 code forms a batch of small totals, sorts them, splits the sorted list into blocks of values that give the same quotient when divided by 10, and keeps running sums over the blocks.\nfrom itertools import product, accumulate, groupby\nfaces = [1, 4, 6, 9]\ntotals = sorted(a * b + c for a, b, c in product(faces, repeat=3) if a < b)\nblocks = [(k, len(list(g))) for k, g in groupby(totals, key=lambda v: v // 10)]\nout = list(accumulate(k * n for k, n in blocks))[1::2] + [len(blocks), blocks[-1][1]]\nShow the final value of out as a JSON array; please leave out any explanation.",
+  "kind": "json",
+  "expect": [
+   9,
+   22,
+   44,
+   7,
+   2
+  ]
+ },
+ {
+  "id": "code-w13",
+  "prompt": "The function below weighs a nested shipping crate; dictionaries, tuples and lists each change the weight in a different way. Report the single integer that the Python 3 code prints, with no words around it.\ncrate = [2, {'k': [3, 1], 'm': {'p': 4, 'q': [5, (6, 2)]}}, (7, [8, {'r': 9}]), 1]\n\ndef weigh(item, tier=1):\n    if isinstance(item, dict):\n        return sum(weigh(v, tier + 1) for v in item.values()) * 2\n    if isinstance(item, tuple):\n        return weigh(item[0], tier) - weigh(item[-1], tier + 3)\n    if isinstance(item, list):\n        return sum(weigh(v, tier + 1) for v in item) + tier\n    return item * tier\n\nprint(weigh(crate))",
+  "kind": "text",
+  "expect": "116"
+ },
+ {
+  "id": "code-w14",
+  "prompt": "Four times in a row a word is split, has one part case-flipped and moved to the end, and gets one character replaced by a doubled one. What I need is the exact text the Python 3 script prints at the end - just that text, no quotes and no explanation.\ncode = \"lighthouse\"\nfor n in range(4):\n    mid = len(code) // 2 - n\n    code = code[mid:] + code[:mid].swapcase()\n    code = code.replace(code[n], code[-1 - n] * 2, 1)\nprint(code)",
+  "kind": "text",
+  "expect": "oTlltOUSooligO"
+ },
+ {
+  "id": "code-w15",
+  "prompt": "How many different piles of 5 g, 9 g, 14 g and 22 g brass weights weigh exactly 200 g, what is the fewest weights that will do it, and how many totals from 0 to 200 g can be built in only one way? This Python 3 script works out all three and prints them on one line. Send back that line and nothing else (three integers, spaces in between).\nweights = [5, 9, 14, 22]\ngoal = 200\ncount = [0] * (goal + 1)\ncount[0] = 1\nfor w in weights:\n    for g in range(w, goal + 1):\n        count[g] += count[g - w]\nneed = {0: 0}\nfor g in range(1, goal + 1):\n    best = min((need[g - w] for w in weights if g - w in need), default=None)\n    if best is not None:\n        need[g] = best + 1\nprint(count[goal], need[goal], sum(1 for c in count if c == 1))",
+  "kind": "text",
+  "expect": "137 11 12"
+ },
+ {
+  "id": "code-w16",
+  "prompt": "A mouse (M) looks for the cheese (C) on this map. It moves one square at a time, never diagonally, and cannot enter '#' squares. The Python 3 code explores every square the mouse can get to and then prints two numbers.\nfrom collections import deque\nplan = [\"...#....#..\",\n        \".#.#.##.#.#\",\n        \".#...#....C\",\n        \"M##.##.####\",\n        \"...#....#..\",\n        \".#...##.#.#\"]\nrows, cols = len(plan), len(plan[0])\nmouse = next((r, c) for r in range(rows) for c in range(cols) if plan[r][c] == 'M')\nseen = {mouse: 0}\nfrontier = deque([mouse])\ncheese = -1\nwhile frontier:\n    r, c = frontier.popleft()\n    if plan[r][c] == 'C':\n        cheese = seen[r, c]\n    for nr, nc in ((r - 1, c), (r, c - 1), (r + 1, c), (r, c + 1)):\n        if 0 <= nr < rows and 0 <= nc < cols and plan[nr][nc] != '#' and (nr, nc) not in seen:\n            seen[nr, nc] = seen[r, c] + 1\n            frontier.append((nr, nc))\nwalkable = sum(len(row) - row.count('#') for row in plan)\nprint(cheese, walkable - len(seen))\nReply with those two numbers, one space between them.",
+  "kind": "text",
+  "expect": "15 3"
+ },
+ {
+  "id": "code-w17",
+  "prompt": "Everything in this Python 3 snippet reads from the same underlying iterator, so each piece only sees what the earlier pieces left behind. What list does audit refer to at the end? Your reply should be a JSON array of integers and nothing else.\nfrom itertools import islice, takewhile\nsrc = iter(range(3, 120, 4))\nlead = next(src)\nduos = zip(src, src)\nlow = list(takewhile(lambda d: d[1] < 30, duos))\npeek = list(islice(src, 2))\nnxt = next(duos)\nthinned = list(islice(src, 1, 9, 3))\nrest = [a + b for a, b in duos]\naudit = [lead, len(low), low[-1][0], peek[1], nxt[1] - nxt[0], sum(thinned), len(rest), rest[0], next(src, 0)]",
+  "kind": "json",
+  "expect": [
+   3,
+   3,
+   23,
+   43,
+   4,
+   213,
+   4,
+   186,
+   0
+  ]
+ },
+ {
+  "id": "code-w18",
+  "prompt": "Start with a grid of 3 rows and 4 columns. Each of three rounds turns the grid a quarter turn, exchanges its first and last rows (one of them reversed on the way) and then sorts one row into ascending order. The Python 3 below does exactly that and then builds out. Show me out as a JSON array, without any other text.\nt = [[10 * r + c for c in range(4)] for r in range(3)]\nfor n in range(1, 4):\n    t = [list(col)[::-1] for col in zip(*t)]\n    t[0], t[-1] = t[-1][::-1], t[0]\n    t[n % len(t)].sort()\nout = [len(t), t[1][1]] + [row[0] - row[-1] for row in t]",
+  "kind": "json",
+  "expect": [
+   4,
+   12,
+   -22,
+   -18,
+   18,
+   -22
+  ]
+ },
+ {
+  "id": "code-w19",
+  "prompt": "Closing a suspended generator makes Python unwind it, and I can never remember what that unwinding executes. Below, a generator is advanced three times and then closed. Copy out the one line that the Python 3 program prints; no other text.\nevents = []\n\ndef pump(levels):\n    try:\n        for lv in levels:\n            try:\n                if lv < 0:\n                    raise ValueError(lv)\n                yield 100 // lv\n            except ZeroDivisionError:\n                events.append('Z')\n                yield 0\n            except ValueError:\n                events.append('V')\n                continue\n            else:\n                events.append('ok')\n            finally:\n                events.append(str(lv))\n    finally:\n        events.append('#')\n\np = pump([4, 0, -2, 5, 3])\nfirst = [next(p) for _ in range(3)]\np.close()\nprint(sum(first), ''.join(events))",
+  "kind": "text",
+  "expect": "45 ok4Z0V-25#"
+ },
+ {
+  "id": "code-w20",
+  "prompt": "Ten instructions, written as strings, are executed by the Python 3 loop underneath them: let, add, sub and mul work on named registers, while jmp, jgt and jne move the instruction pointer.\nlines = [\"let a 1071\", \"let b 462\", \"let s 0\", \"jgt b a 6\", \"sub a b\",\n         \"jmp 7\", \"sub b a\", \"add s 1\", \"jne a b 3\", \"mul s a\"]\nr, at, ticks = {}, 0, 0\n\ndef get(tok):\n    return r[tok] if tok in r else int(tok)\n\nwhile at < len(lines):\n    op, *args = lines[at].split()\n    at += 1\n    ticks += 1\n    if op == 'jmp':\n        at = int(args[0])\n    elif op in ('jgt', 'jne'):\n        x, y = get(args[0]), get(args[1])\n        if (x > y) if op == 'jgt' else (x != y):\n            at = int(args[2])\n    elif op == 'let':\n        r[args[0]] = get(args[1])\n    elif op == 'add':\n        r[args[0]] += get(args[1])\n    elif op == 'sub':\n        r[args[0]] -= get(args[1])\n    elif op == 'mul':\n        r[args[0]] *= get(args[1])\nprint(r['a'], r['s'], ticks)\nOnce execution runs off the end of the list, three integers are printed. What are they? Separate them with spaces and send nothing else.",
+  "kind": "text",
+  "expect": "21 231 56"
+ },
+ {
+  "id": "code-w21",
+  "prompt": "Take every number up to 2500 whose only prime factors are 2 and 3, form all the positive differences between two of them, and compare those differences with the perfect squares up to 2500. That is what this Python 3 does with sets before printing four integers. Reply with the printed line - four integers, single spaces between them.\nsmooth = {2 ** i * 3 ** j for i in range(12) for j in range(8) if 2 ** i * 3 ** j <= 2500}\ngaps = {b - a for a in smooth for b in smooth if a < b}\nsquares = {k * k for k in range(1, 51)}\nshared = sorted(gaps & squares)\nmissing = squares - gaps\nprint(len(smooth), len(shared), min(missing), shared[-2])",
+  "kind": "text",
+  "expect": "50 27 121 1936"
+ },
+ {
+  "id": "code-w22",
+  "prompt": "There is a way of writing positive integers in base three that never needs a zero: the digits are 1, 2 and 3 instead of 0, 1 and 2. bij3 below produces that notation. I would like the exact line this Python 3 program prints, with nothing added.\ndef bij3(n):\n    out = ''\n    while n > 0:\n        n, r = divmod(n, 3)\n        if r == 0:\n            n, r = n - 1, 3\n        out = str(r) + out\n    return out\n\nprint(bij3(39), bij3(200), sum(int(bij3(k)[-1]) * len(bij3(k)) for k in range(1, 121)))",
+  "kind": "text",
+  "expect": "333 13332 852"
+ },
+ {
+  "id": "code-w23",
+  "prompt": "Each order in a print shop is a pair (hours, due): it needs that many hours on the press and is due that many hours from now. The press handles one order at a time and never idles. Whatever sequence the orders are printed in, some order overruns its due time by the largest amount; worst_delay has to return the smallest that this largest overrun can be made by choosing the sequence well (0 if every order can be on time). For [(5, 4), (2, 12), (1, 10), (5, 8)] the right result is 2, and the Python 3 function must be right for any list of orders with positive hours. One of the sort keys below makes it so; tell me which letter it is, nothing more.\ndef worst_delay(orders):\n    clock = worst = 0\n    for hours, due in sorted(orders, key=___):\n        clock += hours\n        worst = max(worst, clock - due)\n    return worst\nA) lambda o: o[1]\nB) lambda o: o[0]\nC) lambda o: o[1] - o[0]\nD) lambda o: o[1] / o[0]",
+  "kind": "text",
+  "expect": "A"
+ },
+ {
+  "id": "code-w24",
+  "prompt": "records(xs) is meant to pick out, in order, every value in a list of integers that is strictly larger than all the values before it; the first value always qualifies. So records([3, 1, 4, 4, 2, 6, 5]) should be [3, 4, 6], and the function should behave properly on any list, including an empty one. Exactly one of the four conditions listed under this Python 3 code works in place of ___.\ndef records(xs):\n    return [x for i, x in enumerate(xs) if ___]\nA) x > max(xs[:i], default=x)\nB) i == 0 or x > max(xs[:i])\nC) i == 0 or x >= max(xs[:i])\nD) i == 0 or x > xs[i - 1]\nWhich one? Answer with a single letter: A, B, C or D.",
+  "kind": "text",
+  "expect": "B"
+ },
+ {
+  "id": "code-w25",
+  "prompt": "For every day in a list of noon temperatures I want the length of the unbroken stretch of days that ends on that day and contains no day warmer than it (the day itself counts). Example: streaks([5, 3, 3, 6, 2, 2, 4]) must return [1, 1, 2, 4, 1, 2, 3]. The Python 3 below does this with a stack of indexes, but the test in the inner loop is missing, and the result has to be right for every list of integers. Pick the test that completes it. One letter is all I need.\ndef streaks(temps):\n    out, stack = [], []\n    for i, t in enumerate(temps):\n        while stack and ___:\n            stack.pop()\n        out.append(i - stack[-1] if stack else i + 1)\n        stack.append(i)\n    return out\nA. temps[stack[0]] <= t\nB. temps[stack[-1]] < t\nC. stack[-1] <= t\nD. temps[stack[-1]] <= t",
+  "kind": "text",
+  "expect": "D"
+ },
+ {
+  "id": "code-w26",
+  "prompt": "Our billing code needs a rounding division that stays in exact integer arithmetic. near(a, b) takes any integer a and any non-zero integer b, however large and of either sign, and returns a / b rounded to the nearest whole number; a quotient exactly halfway between two integers goes to the larger one. Four test values: near(7, 2) is 4, near(-7, 2) is -3, near(5, -2) is -2 and near(-8, 3) is -3. Below are four possible bodies for the Python 3 function, and only one is correct. Give its letter and nothing else.\ndef near(a, b):\n    return ___\nA) round(a / b)\nB) (a + b // 2) // b\nC) (2 * a + b) // (2 * b)\nD) int(a / b + 0.5)",
+  "kind": "text",
+  "expect": "C"
+ },
+ {
+  "id": "code-w27",
+  "prompt": "My colleagues keep guessing wrong about JavaScript's implicit conversions, so here is a quiz for them. The script ends with an array expression. Work out what that array is and reply with it as JSON - the array only.\nconst bag = ['', '00', 'ab', [], [1], [1, 2], null, undefined, true, 0.5, '-1', {}, NaN, '1.0'];\nlet k = 0, tag = '';\nfor (const b of bag) {\n  if (b == true) k += 1;\n  if (b != null && b <= 0) k += 10;\n  if (typeof (b + b) === 'number') tag += b + b;\n}\n[k, tag, bag.filter(b => b == String(b)).length, [2] * [3] + '1' - 1,\n typeof NaN + (1 < 2 < 3) + (3 > 2 > 1), '3' + 4 * '2', [] + {} === '' + {}]",
+  "kind": "json",
+  "expect": [
+   43,
+   "0NaN21NaN",
+   10,
+   60,
+   "numbertruefalse",
+   "38",
+   true
+  ]
+ },
+ {
+  "id": "code-w28",
+  "prompt": "var and const behave differently when closures capture them, which is what this JavaScript is about: wire() returns four taps, and calling a tap changes values that the other taps can see. I am after the array seq: write it as JSON and leave out everything else.\nfunction wire() {\n  const taps = [];\n  let pool = 0;\n  for (var i = 1; i <= 4; i++) {\n    const gain = i * i;\n    taps.push(() => { pool += gain; return pool * 10 + i++; });\n  }\n  return taps;\n}\nconst t = wire();\nconst seq = [t[3](), t[0](), t[0](), t[2](), t[1]()].concat(t.map(f => f() % 100));",
+  "kind": "json",
+  "expect": [
+   165,
+   176,
+   187,
+   278,
+   319,
+   30,
+   71,
+   62,
+   23
+  ]
+ },
+ {
+  "id": "code-w29",
+  "prompt": "Array.prototype.sort compares elements as strings unless told otherwise, and the list built here even contains negative numbers.\nconst ns = [];\nfor (let i = 0; i < 24; i++) ns.push((i * 29) % 61 - 20);\nconst plain = ns.slice().sort();\nconst odd = ns.filter(n => n % 2 === 1).sort((a, b) => b - a);\nconst out = [...plain.slice(0, 4), ...odd.slice(-3), odd.length, ns.indexOf(plain[plain.length - 1]),\n             plain.filter((n, i) => i > 0 && n < plain[i - 1]).length];\nTell me the value of out after this JavaScript has run. A JSON array is the only thing I want back.",
+  "kind": "json",
+  "expect": [
+   -12,
+   -15,
+   -18,
+   -20,
+   11,
+   9,
+   3,
+   8,
+   1,
+   7
+  ]
+ },
+ {
+  "id": "code-w30",
+  "prompt": "Could you unpack this JavaScript for me? One object is destructured in a single statement, a second small object after it, and then two of the new variables are reassigned. I need the final value of out as a JSON array, with no text before or after.\nconst pack = {id: 7, dims: {w: 2, h: undefined}, tags: ['red', , 'big', 'old'], meta: null,\n              list: [[1, 2], [3]], spare: 0};\nconst {id: key, dims: {w, h = w + key, d = h * 2}, tags: [t1, t2 = t1.length, ...more], meta = 'm',\n       list: [[, second], [third, fourth = second + third], fifth = []], ...left} = pack;\nlet {x = 1, y = x + 1} = {x: null, y: undefined};\n[x, y] = [y, [key, ...more].length];\nconst out = [key, h, d, t2, more.join('+'), meta, second, fourth, fifth.length,\n             Object.keys(left).join(), x, y];",
+  "kind": "json",
+  "expect": [
+   7,
+   9,
+   18,
+   3,
+   "big+old",
+   null,
+   2,
+   5,
+   0,
+   "spare",
+   1,
+   3
+  ]
+ },
+ {
+  "id": "code-w31",
+  "prompt": "A scoreboard kept in a JavaScript Map tracks at most eight players. As soon as a ninth is added, the player with the highest total is retired (the lowest id among equals). After 800 rounds, what does the array expression on the last two lines evaluate to? Your whole reply should be that array, written as JSON.\nconst board = new Map();\nfor (let i = 1; i <= 800; i++) {\n  const who = (i * i + 3 * i) % 23;\n  board.set(who, (board.get(who) || 0) + i % 4);\n  if (board.size > 8) {\n    const [top] = [...board].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];\n    board.delete(top);\n  }\n}\nconst ids = [...board.keys()];\n[ids.length, ids[0], ids[ids.length - 1], Math.max(...board.values()),\n [...board.values()].filter(v => v % 2).length]",
+  "kind": "json",
+  "expect": [
+   8,
+   8,
+   17,
+   4,
+   3
+  ]
+ },
+ {
+  "id": "code-w32",
+  "prompt": "Four copies of one JavaScript generator are used up in four different ways below: by a for...of loop that breaks out early, by array destructuring, by next() calls that pass a value in, and by Array.from. The notes array records each time a copy is wound up. Work out the final report array and give it to me in JSON form, with no surrounding text.\nconst notes = [];\nfunction* lane(tag, n) {\n  try {\n    for (let i = 1; i <= n; i++) {\n      const back = yield tag + i;\n      if (back === 'stop') return 'halt';\n    }\n    return 'full';\n  } finally {\n    notes.push(tag);\n  }\n}\nconst a = lane('a', 2);\nconst got = [];\nfor (const v of lane('b', 5)) {\n  if (v === 'b3') break;\n  got.push(v);\n}\nconst c = lane('c', 9);\nconst [c1, , c3] = c;\nconst d = lane('d', 3);\nd.next('stop');\nconst e = d.next('stop');\nconst all = Array.from(a);\nconst report = [got.join(''), c1 + c3, c.next().done, e.value, e.done, typeof d.next().value,\n                all.length, notes.join('')];",
+  "kind": "json",
+  "expect": [
+   "b1b2",
+   "c1c3",
+   true,
+   "halt",
+   true,
+   "undefined",
+   2,
+   "bcda"
+  ]
+ },
+ {
+  "id": "code-w33",
+  "prompt": "Below, a short JavaScript loop hashes a string with 32-bit integer operations, and then parseInt is handed straight to map, which rarely does what people expect. The script finishes with an array expression; evaluate it for me. A JSON array by itself is the reply I am looking for.\nlet h = 97;\nfor (const ch of 'third-wording-set') {\n  h = ((h << 4) - h + ch.charCodeAt(0) * 7) | 0;\n  h ^= h >>> 11;\n}\nconst got = ['8', '21', '100', '7', '33'].map(parseInt);\n[h, h >>> 26, (h & 0x1ff).toString(8), got.filter(Number.isNaN).length,\n got.filter(n => n > 0).reduce((a, b) => a + b, 0), -17 % 4, (-2) ** 2 ** 3 % 9, h >> 29]",
+  "kind": "json",
+  "expect": [
+   -969378150,
+   49,
+   "232",
+   2,
+   27,
+   -1,
+   4,
+   -2
+  ]
+ },
+ {
+  "id": "code-w34",
+  "prompt": "has(list, x) should tell me whether x occurs in a JavaScript array, comparing without any type conversion but treating NaN as equal to NaN. So has([1, NaN, 'a'], NaN) must be true, has([0, 1], false) must be false, has(['5'], 5) must be false and has([undefined], undefined) must be true. Which of the four expressions should the function return? I only need the letter.\nfunction has(list, x) {\n  return ___;\n}\nA. list.some(v => v == x)\nB. list.indexOf(x) >= 0\nC. list.includes(x)\nD. list.findIndex(v => v === x || v !== v) >= 0",
+  "kind": "text",
+  "expect": "C"
+ },
+ {
+  "id": "code-w35",
+  "prompt": "A parts list records, for every part, which part it is fitted into and how many of it go into one of those. Run the SQLite statements below and tell me what the final SELECT returns. Format the answer as a JSON array holding one string per row, first row first, and add no other text.\nCREATE TABLE part(id INTEGER PRIMARY KEY, name TEXT, inside INT, qty INT, grams INT);\nINSERT INTO part VALUES (1,'bike',NULL,1,0),(2,'wheel',1,2,400),(3,'frame',1,1,2100),\n  (4,'spoke',2,32,6),(5,'tyre',2,1,650),(6,'valve',5,1,25),(7,'bolt',3,6,12),\n  (8,'saddle',3,1,300),(9,'rail',8,2,40),(10,'bell',1,1,90),(11,'chain',1,1,280),\n  (12,'link',11,110,2),(13,'lamp',1,2,60),(14,'cell',13,3,23);\nWITH RECURSIVE need(id, branch, lvl, n) AS (\n  SELECT id, name, 1, qty FROM part WHERE inside = 1\n  UNION ALL\n  SELECT p.id, need.branch, need.lvl + 1, need.n * p.qty\n  FROM need JOIN part p ON p.inside = need.id)\nSELECT branch || '/' || MAX(lvl) || '/' || SUM(n) || '/' || SUM(n * grams)\nFROM need JOIN part USING (id)\nGROUP BY branch HAVING COUNT(*) > 1\nORDER BY SUM(n * grams) / SUM(n) DESC, branch;",
+  "kind": "json",
+  "expect": [
+   "frame/3/10/2552",
+   "wheel/3/70/2534",
+   "lamp/2/8/258",
+   "chain/2/111/500"
+  ]
+ },
+ {
+  "id": "code-w36",
+  "prompt": "A rain gauge log lists millimetres per day for four towns (some days have no entry at all). The query is meant to report every town's wettest spell: the run of consecutive rainy days with the biggest total, or several runs when they tie for it.\nWITH rain(town, day, mm) AS (VALUES ('Ayr',1,4),('Ayr',2,0),('Ayr',3,7),('Ayr',4,2),('Ayr',5,0),\n  ('Ayr',6,9),('Bude',1,3),('Bude',2,3),('Bude',3,0),('Bude',4,1),('Bude',5,2),('Deal',1,6),\n  ('Deal',2,1),('Deal',4,8),('Deal',5,0),('Eyam',1,2),('Eyam',2,6),('Eyam',3,3),('Eyam',5,10),\n  ('Eyam',6,0)),\nwet AS (SELECT town, day, mm,\n    day - ROW_NUMBER() OVER (PARTITION BY town ORDER BY day) AS isle\n  FROM rain WHERE mm > 0),\nspell AS (SELECT town, MIN(day) AS d1, COUNT(*) AS len, SUM(mm) AS total FROM wet GROUP BY town, isle)\nSELECT town || ':' || d1 || '+' || len || '=' || total\nFROM (SELECT *, DENSE_RANK() OVER (PARTITION BY town ORDER BY total DESC) AS place FROM spell)\nWHERE place = 1 ORDER BY total DESC, len, town, d1 DESC;\nPlease run it in SQLite and hand me the resulting rows, top to bottom, as a JSON array of strings.",
+  "kind": "json",
+  "expect": [
+   "Eyam:1+3=11",
+   "Ayr:6+1=9",
+   "Ayr:3+2=9",
+   "Deal:4+1=8",
+   "Bude:1+2=6"
+  ]
+ },
+ {
+  "id": "code-w37",
+  "prompt": "I collected six of my favourite NULL surprises (grouping, joins, comparisons, aggregates) into one SQLite query, one per branch of the UNION ALL. Six integers come back. List them in the order returned, as a JSON array with nothing around it.\nWITH p(id, lo, hi) AS (VALUES (1,3,8),(2,NULL,5),(3,6,NULL),(4,5,5),(5,NULL,NULL),(6,8,3),\n  (7,2,NULL),(8,3,3))\nSELECT n FROM (\n  SELECT 1 AS ord, COUNT(*) - COUNT(lo + hi) AS n FROM p\n  UNION ALL SELECT 2, COUNT(*) FROM (SELECT hi FROM p GROUP BY hi)\n  UNION ALL SELECT 3, COUNT(*) FROM p WHERE NOT (lo < hi)\n  UNION ALL SELECT 4, COUNT(*) FROM p a JOIN p b ON a.hi = b.lo\n  UNION ALL SELECT 5, SUM(CASE WHEN lo > hi THEN 100 WHEN lo IS hi THEN 10 ELSE 1 END) FROM p\n  UNION ALL SELECT 6, MAX(COALESCE(hi, lo * 2)) * 10 + COUNT(hi) FROM p\n            WHERE hi NOT IN (3, NULL) OR lo IS NULL\n) ORDER BY ord;",
+  "kind": "json",
+  "expect": [
+   4,
+   4,
+   3,
+   7,
+   134,
+   51
+  ]
+ },
+ {
+  "id": "code-w38",
+  "prompt": "The SQLite script below sets up a vet clinic's records (owners, pets, and visits with what was charged and what was paid) and finishes with one SELECT. Running it yields a list of owner names. Give me that list as a JSON array, keeping the order in which the rows come out, and write nothing else.\nCREATE TABLE owner(id INT, name TEXT);\nCREATE TABLE pet(id INT, owner INT, kind TEXT);\nCREATE TABLE visit(pet INT, month INT, cost INT, paid INT);\nINSERT INTO owner VALUES (1,'Hale'),(2,'Ives'),(3,'Jung'),(4,'Kerr'),(5,'Lowe'),(6,'Moss'),(7,'Nash');\nINSERT INTO pet VALUES (31,1,'cat'),(32,1,'dog'),(33,2,'fish'),(34,3,'dog'),(35,3,'dog'),\n  (36,4,'cat'),(37,6,'fish'),(38,6,'cat'),(39,7,'dog');\nINSERT INTO visit VALUES (31,2,40,40),(31,5,60,20),(32,3,25,0),(33,1,15,0),(34,1,50,45),\n  (35,4,80,30),(35,9,20,20),(36,6,90,70),(36,7,30,30),(37,3,70,0),(38,8,35,10),\n  (39,2,45,0),(39,11,10,10);\nSELECT o.name FROM owner o\nLEFT JOIN pet p ON p.owner = o.id AND p.kind IN ('cat', 'dog')\nLEFT JOIN visit v ON v.pet = p.id AND v.paid < v.cost\nGROUP BY o.id\nHAVING COUNT(DISTINCT p.id) <> 1 OR SUM(v.cost - v.paid) > 30\nORDER BY COUNT(v.pet) DESC, MIN(COALESCE(v.month, 13)), o.name DESC;",
+  "kind": "json",
+  "expect": [
+   "Jung",
+   "Hale",
+   "Nash",
+   "Lowe",
+   "Ives"
+  ]
+ },
+ {
+  "id": "code-w39",
+  "prompt": "Three cars each drove four timed laps. The SQLite query below computes a running best, the change from the same car's previous lap, and two rankings, then keeps only some of the rows.\nWITH lap(id, car, secs) AS (VALUES (1,'x',71),(2,'y',69),(3,'x',70),(4,'z',74),(5,'y',72),\n  (6,'x',68),(7,'z',70),(8,'y',69),(9,'z',73),(10,'x',75),(11,'y',67),(12,'z',70)),\ns AS (SELECT *,\n    MIN(secs) OVER (PARTITION BY car ORDER BY id) AS best,\n    secs - LAG(secs, 1, secs) OVER (PARTITION BY car ORDER BY id) AS delta,\n    ROW_NUMBER() OVER (PARTITION BY car ORDER BY secs, id DESC) AS pos,\n    NTILE(3) OVER (ORDER BY secs, id) AS third\n  FROM lap)\nSELECT id * 100 + pos * 10 + (secs = best) FROM s\nWHERE pos = third OR delta > 2\nORDER BY delta, id DESC;\nWhat numbers come back? Put them in a JSON array in the order returned, with no explanation.",
+  "kind": "json",
+  "expect": [
+   721,
+   1111,
+   611,
+   321,
+   930,
+   540,
+   1040
+  ]
+ },
+ {
+  "id": "code-w40",
+  "prompt": "A box office wants a running count: each ticket should be labelled with how many tickets for its show had been sold by the end of the day it was sold on, so tickets for one show bought on the same day carry the same number. One of the four calls below, put where the ___ is, makes this SQLite query return exactly k2=1, k9=3, m1=3, a1=2, a2=2, b7=5, c3=5, c4=5, d8=6, in that order. Name it: one letter, nothing else.\nWITH sale(show, seat, day) AS (VALUES ('opera','a1',3),('jazz','k2',1),('opera','a2',3),\n  ('opera','b7',5),('jazz','k9',4),('opera','c3',5),('opera','c4',5),('jazz','m1',4),('opera','d8',9))\nSELECT seat || '=' || ___ OVER (PARTITION BY show ORDER BY day)\nFROM sale ORDER BY show, day, seat;\nA) ROW_NUMBER()\nB) DENSE_RANK()\nC) RANK()\nD) COUNT(*)",
+  "kind": "text",
+  "expect": "D"
+ }
+]

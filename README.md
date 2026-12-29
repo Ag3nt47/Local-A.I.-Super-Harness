@@ -22,7 +22,7 @@ SwitchBlade is a free helper that sits between your chat app and an AI model run
 
 ### What it is not
 
-It does not make the model itself smarter, and it does not recognize every way of asking. On [questions reworded by other authors](evals/rewrites/README.md) its tools answered about a third and were never wrong, and the model handled the rest as it would alone.
+It does not make the model itself smarter, and it does not recognize every way of asking. On [questions written by authors it had never seen](evals/restated/README.md) its tools answered 7 of 100 and were never wrong, and the model handled the rest as it would alone.
 
 SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ollama, LM Studio, llama.cpp and other OpenAI-compatible servers, and a Rust library. A chat request makes **zero or one** model calls. No planner model, vector database, paid API or GPU is required.
 
@@ -32,22 +32,23 @@ SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ol
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
-### 0.4.0 · current results
+### 0.5.0 · current results
 
-[SwitchBlade 0.4.0](evals/UPDATES.md#current-candidate) was measured against the preceding build on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. These are **development workloads**: the tools were built with the first three in view.
+[SwitchBlade 0.5.0](evals/UPDATES.md#current-candidate) was measured against 0.4.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first four rows are **development workloads**: the tools were built or widened with those questions in view.
 
-| Workload | Preceding build | 0.4.0 | Total time |
+| Workload | 0.4.0 | 0.5.0 | Total time |
 |---|---:|---:|---:|
-| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 29/100 | 100/100 | 134.377 s → 0.522 s (−99.6%) |
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.189 s → 0.198 s (+4.7%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.152 s → 0.164 s (+8.1%) |
-| [Rewrites of the harder tasks](evals/rewrites/README.md) | 18/100 | 32/100 | 149.103 s → 123.798 s (−17.0%) |
+| [Rewrites of the harder tasks](evals/rewrites/README.md) | 32/100 | 100/100 | 126.506 s → 0.493 s (−99.6%) |
+| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.451 s → 0.524 s (+16.1%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.196 s → 0.201 s (+2.4%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.152 s → 0.159 s (+4.8%) |
+| [A third wording, at first sight](evals/restated/README.md) | 6/100 | 7/100 | 204.499 s → 201.566 s (−1.4%) |
 
-On the first three workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/retimed-full.jsonl) passed 800/800 in 1.202 seconds.
+On the first four workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/reworded-full.jsonl) passed 800/800 in 1.178 seconds.
 
-**The last row is the one to read before trusting the first.** After the harder tasks passed, other authors rewrote each of them in new wording with new values. The tools answered 22 of those 100 at first sight and 31 after one improvement, and gave no wrong answer. They decline what they do not recognize, and they recognize little outside the wording they were built from. Expect a tool to answer your question only when it is phrased like one it knows; otherwise the model answers as it would without the harness.
+**The last row is the one to read before trusting the others.** Passing the rewrites took a new reader in every tool family, one that finds quantities and rules by clause instead of matching whole sentences. To learn whether that carries over, a third group of authors wrote each question again, and nobody working on the tools saw their text. The new readers answered 7 of those 100, against 6 for 0.4.0, and gave no wrong answer. So the tools are exact and careful, they now cover two wordings of each problem, and they still decline almost everything a new author writes. That [third wording](evals/restated/README.md) is the open level.
 
-The [readiness check](evals/UPDATES.md#release-readiness) requires all 1,000 distinct answers on the completed workloads to pass, and at least 50% less time on the current level. See [llms.txt](llms.txt) for the update rules and [earlier rounds](evals/UPDATES.md#widened-engine) for the history.
+The [readiness check](evals/UPDATES.md#release-readiness) requires all 1,100 distinct answers on the completed workloads to pass, and at least 50% less time on the level being completed. See [llms.txt](llms.txt) for the update rules and [earlier rounds](evals/UPDATES.md#harder-level-engine) for the history.
 
 ## Three models, with and without the harness
 

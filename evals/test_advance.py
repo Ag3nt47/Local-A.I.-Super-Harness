@@ -30,7 +30,7 @@ def fixture(suite):
 
 class VerificationTest(unittest.TestCase):
     def test_misses_include_model_answers(self):
-        for suite, n in (("gauntlet", 100), ("crux", 100), ("crucible", 100), ("full_crux", 800)):
+        for suite, n in (("gauntlet", 100), ("crux", 100), ("crucible", 100), ("rewrites", 100), ("full_crux", 800)):
             with self.subTest(suite=suite):
                 rows = fixture(suite)
                 rows[0].update(answer="invalid answer", passed=False)
@@ -69,7 +69,7 @@ class ReadinessTest(unittest.TestCase):
         self.folder = Path(temp.name)
         self.data = dict(previous="0.2.0", candidate="0.3.0", full_crux="full.jsonl",
                          runs=[dict(suite=s, file="paired.jsonl", label=s)
-                               for s in ("gauntlet", "crux", "crucible")])
+                               for s in ("gauntlet", "crux", "crucible", "rewrites")])
 
     def evaluate(self, stale=False):
         (self.folder / "update.json").write_text(json.dumps(self.data), encoding="utf-8")
@@ -78,7 +78,7 @@ class ReadinessTest(unittest.TestCase):
             return advance.check(self.folder)
 
     def test_all_required_runs_and_current_build(self):
-        for suite in ("gauntlet", "crux", "crucible", "full_crux"):
+        for suite in ("gauntlet", "crux", "crucible", "rewrites", "full_crux"):
             full = suite == "full_crux"
             root = self.folder / ("crux" if full else suite)
             root.mkdir(exist_ok=True)
@@ -95,7 +95,7 @@ class ReadinessTest(unittest.TestCase):
         self.data["previous_src_tree"] = "b"*40
         self.assertEqual(self.evaluate(), [])
         # A completed level keeps its passes without a new time target.
-        for name, held in (("gauntlet", False), ("crucible", True)):
+        for name, held in (("gauntlet", False), ("crucible", False), ("rewrites", True)):
             mixed = self.folder / name / "paired.jsonl"
             original = mixed.read_text(encoding="utf-8")
             rows = [json.loads(line) for line in original.splitlines()]

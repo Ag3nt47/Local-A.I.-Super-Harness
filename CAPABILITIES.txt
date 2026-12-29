@@ -87,8 +87,12 @@ The proxy does not implement the Responses API or the native Ollama API.
   Use up to four [[calc: 24 * 7]] markers within a longer prompt to give
   the model checked intermediate values. Invalid markers are skipped.
 
-  Whole-question tools, added in 0.4.0, read every sentence of a longer
-  problem and decline when one is not a form they know. Families:
+  Whole-question tools, added in 0.4.0, read a longer problem and decline
+  when part of it is not understood. Since 0.5.0 they find quantities,
+  names and rules by clause, in any sentence order, and decline when an
+  unread word could carry meaning. They cover the wordings they were
+  built from and little beyond: on 100 questions by new authors they
+  answered 7, none wrongly. Families:
     Figures   integer systems with stated totals, chained percentages,
               draw-off-and-replace mixtures, worded sequences, trip costs
               and changing ratios.

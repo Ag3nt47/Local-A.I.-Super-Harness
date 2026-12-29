@@ -1,0 +1,296 @@
+[
+  {
+    "id": "reason-w01",
+    "prompt": "On Saturday a river ferry sold 130 fares and collected exactly $947 for them. Only three fares exist: $4 for a foot passenger, $7 for a cyclist and $18 for a car. Four times the number of car fares is 5 more than the number of cyclist fares. Find how many fares of each type were sold. Your reply should be one JSON object and nothing more, with the keys \"foot\", \"cyclist\" and \"car\" and a whole number for each.",
+    "kind": "json",
+    "expect": {
+      "foot": 50,
+      "cyclist": 63,
+      "car": 17
+    }
+  },
+  {
+    "id": "reason-w02",
+    "prompt": "A barge is carrying crates of three sizes: 3 kg, 8 kg and 14 kg. All three sizes are on board, and the 14 kg size is more numerous than the 8 kg size. There are 36 crates altogether, and their combined weight is exactly 280 kg. Work out the number of 3 kg crates and reply with that number in digits, nothing else.",
+    "kind": "text",
+    "expect": "16"
+  },
+  {
+    "id": "reason-w03",
+    "prompt": "A swimming pool is filled by two hoses and emptied through a sluice. The red hose by itself fills the empty pool in 8 hours, the green hose by itself fills it in 12 hours, and the open sluice by itself empties the full pool in 16 hours. These rates never change, and when several are running the net rate is the inflows added together minus the outflow. One morning the pool starts empty with the sluice shut, and this happens: at 06:15 the red hose is switched on; at 07:35 the green hose is switched on as well; at 08:25 the sluice is opened; at 09:05 the sluice is shut again. After that nothing is touched until the pool is full. What does the clock say at that moment? Write only the time, as HH:MM.",
+    "kind": "text",
+    "expect": "11:47"
+  },
+  {
+    "id": "reason-w04",
+    "prompt": "Painting a long fence would take Wanjiru 10 hours by herself, Stefan 15 hours by himself and Tove 12 hours by herself. Each of them paints at an unchanging speed, and whenever two or three of them paint together the fence gets done at the sum of their speeds. One day the three begin together at 07:15. At 08:45 Tove is called away and never returns. The other two stop for a break at 10:05. Wanjiru is back painting at 10:30, but Stefan only at 11:35; from then on neither of them stops until the last board is painted. At what time is that? Give a 24-hour time in the form HH:MM with no other text.",
+    "kind": "text",
+    "expect": "13:21"
+  },
+  {
+    "id": "reason-w05",
+    "prompt": "Three airports are involved: Calder Point, Vostro and Imbray. Whatever the season, Vostro time is 6 hours ahead of Calder Point time, and Imbray time is 3 hours ahead of Vostro time. Priya's trip starts with a flight out of Calder Point that departs at 22:40 on Sunday (Calder Point time) and is in the air for 7 hours 10 minutes. She spends 3 hours 25 minutes on the ground at Vostro and then flies on to Imbray, which takes another 6 hours 50 minutes. At the moment she arrives, what weekday and time do the clocks in Imbray show? Reply in the pattern of \"Friday 07:30\": the weekday in full, a space, then the 24-hour time, and nothing more.",
+    "kind": "text",
+    "expect": "Tuesday 01:05"
+  },
+  {
+    "id": "reason-w06",
+    "prompt": "At 07:00 I set my two watches, a brass one and a steel one, to the right time. The brass watch then runs fast at a constant rate, gaining exactly 6 minutes during each real hour; the steel watch runs slow at a constant rate, losing exactly 5 minutes during each real hour. Later that day, at the moment when the brass watch reads 18:00, I correct the steel watch (not the brass one) so that it shows the true time, and afterwards it carries on losing 5 minutes per real hour. When the brass watch reads 22:30 that night, what is the reading on the steel watch? Reply with HH:MM only.",
+    "kind": "text",
+    "expect": "20:45"
+  },
+  {
+    "id": "reason-w07",
+    "prompt": "A town's lantern parade always takes place on the fourth Thursday of October. Given only that New Year's Day 2043 (1 January) is a Thursday and that the normal calendar is in use, in which 2044 is a leap year, find the date of the parade in 2044. Reply with the date written YYYY-MM-DD and nothing else.",
+    "kind": "text",
+    "expect": "2044-10-27"
+  },
+  {
+    "id": "reason-w08",
+    "prompt": "A land registry deals with the public on weekdays only (Monday to Friday), and in addition it is shut on 19 April, 22 April and 1 May. Someone files a query on Tuesday 16 April 2030. The reply goes out on the 14th day on which the registry is open after the filing day; the filing day itself counts as day zero, not day one. Which date is that? Reply with the date as YYYY-MM-DD and nothing else.",
+    "kind": "text",
+    "expect": "2030-05-09"
+  },
+  {
+    "id": "reason-w09",
+    "prompt": "The price tag on a telescope shows 25% more than what the shop itself paid for the telescope. For a weekend promotion the tag price comes down by 30%. Staff may take 15% off the promotion price, and tax of 12% is then charged on what a staff member owes. An employee buying the telescope ends up handing over $216.58 in all. What did the shop itself pay for the telescope, in dollars? Digits only in your reply.",
+    "kind": "text",
+    "expect": "260"
+  },
+  {
+    "id": "reason-w10",
+    "prompt": "A caterer has 80 litres of punch in an urn. By volume, 24% of the punch is fruit concentrate and the remaining 76% is water. She takes out 30 litres and tops the urn up with 30 litres of a different punch that is 80% concentrate, stirring until everything is uniform. She then takes out 16 litres of the mixture and tops up with 16 litres of water only. Concentrate now makes up what percentage of the urn's contents? Reply with the bare number (no % sign).",
+    "kind": "text",
+    "expect": "36"
+  },
+  {
+    "id": "reason-w11",
+    "prompt": "Amara, Felix, Hester, Joss and Tariq are neighbours. Between them they keep five pets - a parrot, a rabbit, a tortoise, a ferret and a goldfish - one pet each, and they grow five crops - beans, leeks, kale, plums and mint - one crop each. This much is known:\n1. Plums are Hester's crop.\n2. The ferret lives with the person who grows mint.\n3. The tortoise lives with the person who grows beans.\n4. Felix has no rabbit.\n5. Joss grows neither beans nor leeks.\n6. Tariq's pet is not the goldfish, not the rabbit and not the tortoise.\n7. The goldfish's owner does not grow plums.\n8. The rabbit's owner grows neither kale nor plums.\nMatch each neighbour to a pet. The reply must be a single JSON object and no other text: its keys are the five names, and each value is that person's pet, written as parrot, rabbit, tortoise, ferret or goldfish.",
+    "kind": "json",
+    "expect": {
+      "Amara": "rabbit",
+      "Felix": "tortoise",
+      "Hester": "parrot",
+      "Joss": "goldfish",
+      "Tariq": "ferret"
+    }
+  },
+  {
+    "id": "reason-w12",
+    "prompt": "A workshop has five benches in a single line, numbered 1 to 5 counting from the door. Corin, Devi, Farah, Lukas and Odile each work at a bench of their own, and on each bench stands one tool that no other bench has: a lathe, a vice, a drill, a saw or an anvil. Devi's bench number is exactly one less than the number of the bench with the saw. Farah's bench number is exactly one more than the number of the bench with the lathe. Lukas has a lower bench number than Odile, and Odile is not at either end of the line. Exactly two benches lie between the bench with the anvil and the bench with the vice. The bench with the saw is adjacent to the bench with the drill and also adjacent to the bench with the anvil. Work out who is at each bench, then list the five people from bench 1 to bench 5 as a JSON array of names. Send the array only.",
+    "kind": "json",
+    "expect": [
+      "Lukas",
+      "Farah",
+      "Devi",
+      "Odile",
+      "Corin"
+    ]
+  },
+  {
+    "id": "reason-w13",
+    "prompt": "In a kayak sprint the six paddlers Bea, Chidi, Edda, Marek, Sunil and Wren all crossed the line at different moments. Afterwards these facts were noted. Chidi beat Wren. Chidi and Sunil did not finish in consecutive places. Marek did not come last. There was exactly one paddler between Edda and Wren in the results, and likewise exactly one paddler between Sunil and Wren. Between Chidi and Marek there were exactly three paddlers. Reconstruct the result. I want only a JSON array holding the six names, ordered from the winner down to sixth place.",
+    "kind": "json",
+    "expect": [
+      "Chidi",
+      "Edda",
+      "Bea",
+      "Wren",
+      "Marek",
+      "Sunil"
+    ]
+  },
+  {
+    "id": "reason-w14",
+    "prompt": "Six envoys arrive at court: Uma, Viggo, Wanda, Xavi, Yusuf and Zelda. Every one of them is either honest (all of that person's statements are true) or a liar (all of that person's statements are false). Each makes one statement.\nUma: \"Xavi is honest.\"\nViggo: \"Zelda and Wanda are not of the same type.\"\nWanda: \"Viggo is a liar.\"\nXavi: \"Uma and Yusuf are of the same type.\"\nYusuf: \"Xavi and Wanda are both liars.\"\nZelda: \"Among the six of us there are exactly three liars.\"\nIdentify every liar. Your whole reply should be a JSON array of the liars' names in A-to-Z order.",
+    "kind": "json",
+    "expect": [
+      "Uma",
+      "Wanda",
+      "Xavi"
+    ]
+  },
+  {
+    "id": "reason-w15",
+    "prompt": "A tray of glasses was dropped in a restaurant kitchen by one, and only one, of the six staff on shift: Pascal, Quentin, Renata, Soraya, Tobias and Ulla. Asked about it, they answer as follows. Pascal: \"Renata or Ulla did it.\" Quentin: \"Pascal did it.\" Renata: \"Quentin or Tobias did it.\" Soraya: \"Pascal did not do it.\" Tobias: \"Quentin or Ulla did it.\" Ulla: \"Pascal or Renata did it.\" It turns out that five of the six answers are false and just one is true. Name the person who dropped the tray - one word, the name.",
+    "kind": "text",
+    "expect": "Soraya"
+  },
+  {
+    "id": "reason-w16",
+    "prompt": "Here is the complete list of tracks between eight farms. Every track can be used in both directions, and its length is given in kilometres:\nAske-Burl 6\nAske-Combe 9\nAske-Dray 15\nBurl-Combe 4\nBurl-Ewell 13\nCombe-Dray 5\nCombe-Ewell 8\nCombe-Fosse 12\nDray-Fosse 7\nEwell-Fosse 3\nEwell-Gill 10\nFosse-Gill 11\nFosse-Hythe 16\nGill-Hythe 5\nI need two numbers: the length of the shortest way from Aske to Hythe when any of the tracks may be used, and the length of the shortest way from Aske to Hythe after the Ewell-Gill track has been washed out and can no longer be used. Reply with a JSON object only, with the keys \"any\" and \"washed_out\", giving each length as a whole number of km.",
+    "kind": "json",
+    "expect": {
+      "any": 32,
+      "washed_out": 36
+    }
+  },
+  {
+    "id": "reason-w17",
+    "prompt": "Refitting a kitchen breaks down into nine activities. Each line below gives an activity, the number of days it takes (in brackets) and then the activities that have to be completely finished before it can begin:\nstrip (3): none\ndelivery (7): none\nwiring (4): strip\nplumbing (5): strip\nplaster (3): wiring, plumbing\nfloor (2): plumbing\nunits (6): delivery, plaster\ntiling (4): plaster, floor\npaint (3): units, tiling\nThere are enough people to work on as many activities at once as these rules allow. Two questions: (1) what is the minimum number of days for the whole refit, and (2) suppose the floor activity overran while every other activity kept to its stated time: how many days of overrun, at most, would leave the answer to (1) unchanged? Reply with JSON only, as an object with integer values under the keys \"days\" (answer 1) and \"spare\" (answer 2).",
+    "kind": "json",
+    "expect": {
+      "days": 20,
+      "spare": 3
+    }
+  },
+  {
+    "id": "reason-w18",
+    "prompt": "Two technicians have to carry out eight maintenance jobs, A to H. The jobs last 2, 6, 3, 6, 2, 5, 7 and 3 hours respectively (so A is 2 hours, B is 6 hours, and so on in order, ending with H at 3 hours). Some jobs cannot be started before certain others are finished: C and D each require both A and B to be finished; E and G each require B; F requires C; H requires both C and E. A technician handles one job at a time and, having started a job, stays on it until it is finished; either technician is able to do any of the jobs. Counting from the moment work starts, what is the minimum number of hours until all eight jobs are finished? Answer using digits only.",
+    "kind": "text",
+    "expect": "19"
+  },
+  {
+    "id": "reason-w19",
+    "prompt": "Eight weather stations - Amber, Basalt, Coral, Flint, Garnet, Jasper, Onyx and Quartz - need to be tied together with fibre links so that data from any station can get to any other, if necessary by hopping through stations in between. A link is possible only between certain pairs of stations, and each possible link has a fixed price in thousands of marks: Amber-Basalt 8; Amber-Coral 20; Amber-Flint 22; Basalt-Coral 15; Basalt-Flint 9; Basalt-Garnet 18; Coral-Jasper 11; Flint-Garnet 16; Flint-Onyx 10; Garnet-Jasper 12; Garnet-Onyx 19; Jasper-Onyx 13; Onyx-Quartz 14. The contract for the Amber-Coral link is already signed, so that link will be built whatever happens. What is the least total price, the Amber-Coral link included, of a set of links that ties all eight stations together? Reply with the plain number of thousands.",
+    "kind": "text",
+    "expect": "84"
+  },
+  {
+    "id": "reason-w20",
+    "prompt": "A florist lines up eight different potted plants on a windowsill: three ferns, two orchids and three cacti. She insists that the three ferns sit together with nothing between them, and that the two orchids are never neighbours. Count the possible left-to-right line-ups. Reply with the count and nothing else.",
+    "kind": "text",
+    "expect": "2880"
+  },
+  {
+    "id": "reason-w21",
+    "prompt": "Count the integers n with 1 <= n <= 1400 for which both of these hold: n is divisible by 10, by 14 or by 35 (at least one of the three), and n is not divisible by 4. Give the count in digits, nothing else.",
+    "kind": "text",
+    "expect": "130"
+  },
+  {
+    "id": "reason-w22",
+    "prompt": "A seed merchant knows that a sack holds somewhere between 3000 and 4000 bulbs (not exactly 3000 and not exactly 4000). Putting the bulbs into trays of 5 leaves 2 bulbs over. Trays of 11 would leave 7 over, and trays of 19 would leave 14 over. Exactly how many bulbs are in the sack? Reply with that number alone.",
+    "kind": "text",
+    "expect": "3472"
+  },
+  {
+    "id": "reason-w23",
+    "prompt": "Let N = 3^200 + 7^200 + 12^200, where a^b stands for a to the power b. When N is divided by 23, what is the remainder? Reply with the number alone.",
+    "kind": "text",
+    "expect": "18"
+  },
+  {
+    "id": "reason-w24",
+    "prompt": "I have forgotten the four-digit code of my bike lock but remember this much: no digit occurs twice; adding the four digits gives 18; the first digit is four times the third digit; and the fourth digit is 4 more than the third digit. Which code is it? Reply with the four digits and nothing more.",
+    "kind": "text",
+    "expect": "4815"
+  },
+  {
+    "id": "reason-w25",
+    "prompt": "A six-digit number is written 4X517Y, where X and Y are single digits that have been smudged (possibly the same digit, possibly not). It is known that 72 divides the number exactly. Restore the number and reply with its six digits only.",
+    "kind": "text",
+    "expect": "445176"
+  },
+  {
+    "id": "reason-w26",
+    "prompt": "In a drawer there are 14 loose socks: 5 black, 3 white and 6 grey. Without looking, I pull out three socks together. What is the chance that the three socks are of exactly two colours (that is, not all the same colour and not all different)? Express the answer as a fraction a/b in lowest terms and reply with the fraction only.",
+    "kind": "text",
+    "expect": "243/364"
+  },
+  {
+    "id": "reason-w27",
+    "prompt": "You roll three ordinary six-sided dice, all of them fair, and are told only that the three faces sum to 9. With that information, how likely is it that a 3 appears on one or more of the dice? Reply with a fully reduced fraction such as 2/7 and nothing else.",
+    "kind": "text",
+    "expect": "13/25"
+  },
+  {
+    "id": "reason-w28",
+    "prompt": "Start a list of numbers with 9 and then 4. To extend the list, look at its last two numbers and add them: an odd total has 5 added to it and the result is appended to the list, whereas an even total is halved and the half is appended. (So 18 comes third and 11 comes fourth.) Which number is 19th on the list? Reply in digits only.",
+    "kind": "text",
+    "expect": "1062"
+  },
+  {
+    "id": "reason-w29",
+    "prompt": "A radio archive wants to store ten plays on tapes. The plays run for 53, 51, 43, 42, 31, 29, 28, 26, 24 and 16 minutes, a tape has room for 90 minutes of recording, and every play must fit entirely on one tape. How many tapes are needed at the very least? Digits only, please.",
+    "kind": "text",
+    "expect": "5"
+  },
+  {
+    "id": "reason-w30",
+    "prompt": "Shops in the mountain republic of Tarn accept four kinds of coin, worth 1, 8, 13 and 30 skell. A customer who owes exactly 80 skell will not receive any change and wishes to hand over as few coins as she can. List the coins she hands over. Format: a JSON array of numbers, one entry per coin (so a value appears as many times as it is used), sorted from the highest value to the lowest, with no other text.",
+    "kind": "json",
+    "expect": [
+      30,
+      13,
+      13,
+      8,
+      8,
+      8
+    ]
+  },
+  {
+    "id": "reason-w31",
+    "prompt": "For a delivery run of 150 miles a truck keeps to a constant 60 miles per hour. Its engine uses 35 litres of diesel for each 100 km travelled, diesel is sold at 1.50 marks a litre, and the driver's wage is 20 marks per hour on the road. Treat one mile as exactly 1.6 km. Adding the diesel bill to the driver's wage, how many marks does the run cost? Reply with digits only.",
+    "kind": "text",
+    "expect": "176"
+  },
+  {
+    "id": "reason-w32",
+    "prompt": "Two stations, Norwick and Sedge, are joined by 330 km of railway on which trains going in opposite directions use separate tracks. At 07:45 a goods train pulls out of Norwick bound for Sedge. It runs at 75 km/h, except that it stands still for 18 minutes at a signal 55 km from Norwick before going on at 75 km/h again. At 08:20 a passenger train pulls out of Sedge bound for Norwick and runs non-stop at 120 km/h. When do the two trains meet? Reply with the clock time only, written HH:MM.",
+    "kind": "text",
+    "expect": "09:55"
+  },
+  {
+    "id": "reason-w33",
+    "prompt": "A stable keeps hay, oats and barley, and at the start of the month the weights in store are in the proportion 8 : 5 : 3. During the month the horses eat 26 kg of the hay and 20 kg of the oats, and a farmer drops off a further 14 kg of barley. The proportion hay : oats : barley is now 7 : 4 : 5. What was the combined weight, in kilograms, of the three feeds at the start of the month? Answer in digits only.",
+    "kind": "text",
+    "expect": "192"
+  },
+  {
+    "id": "reason-w34",
+    "prompt": "A round table has eight places at equal intervals, and Aldo, Britt, Cai, Dunya, Eamon, Freya, Goran and Hilde occupy them, each looking towards the centre of the table. Freya is exactly opposite Aldo. Aldo sits two places clockwise from Eamon, so exactly one person sits between them. Cai and Eamon are neighbours, Freya and Goran are neighbours, and Goran and Hilde are neighbours. Dunya is not a neighbour of Aldo. Set out the seating as a JSON array of names with eight entries, starting at Aldo and proceeding clockwise; reply with the array alone.",
+    "kind": "json",
+    "expect": [
+      "Aldo",
+      "Britt",
+      "Hilde",
+      "Goran",
+      "Freya",
+      "Dunya",
+      "Eamon",
+      "Cai"
+    ]
+  },
+  {
+    "id": "reason-w35",
+    "prompt": "I want to get from Marlow Cross to Tidewell as early as possible, and I arrive at the coach stop in Marlow Cross at 08:20. Leg 1 is a coach to Penhallow: first departure 06:40, then one every 35 minutes; journey time 37 minutes. Leg 2 is a ferry from Penhallow to Rook Island: first departure 07:10, then one every 40 minutes; crossing time 45 minutes. Leg 3 is a cable car from Rook Island to Tidewell, leaving at 15 and 50 minutes past each hour and taking 22 minutes. Walking from the coach to the ferry takes 8 minutes, and from the ferry to the cable car 6 minutes. I can board anything whose departure time is not earlier than the moment I get to it. What is the earliest possible arrival time at Tidewell? Reply as HH:MM only.",
+    "kind": "text",
+    "expect": "10:37"
+  },
+  {
+    "id": "reason-w36",
+    "prompt": "A counter sits on the lattice point (0,0) and has to reach (5,5). It is moved one step at a time, and a step either increases x by 1 or increases y by 1 (never both, and never a decrease). Three lattice points are forbidden - (1,2), (3,3) and (4,1) - and the counter must not land on any of them. In how many distinct ways can the trip be made? Reply with digits only.",
+    "kind": "text",
+    "expect": "56"
+  },
+  {
+    "id": "reason-w37",
+    "prompt": "Take the integers 3000, 3001, and so on up to 8999. How many of them satisfy all three of these conditions: the number is odd; its four digits are all different; one of its digits is an 8? Reply with the count alone.",
+    "kind": "text",
+    "expect": "588"
+  },
+  {
+    "id": "reason-w38",
+    "prompt": "In a four-team round robin (each pair of teams met once) the scoring was 3 points to the winner of a match, 0 to the loser, and 1 point each if it was drawn. The table at the end read: Comets 3, Dynamos 7, Rovers 2, Titans 4. What happened in the Dynamos v Rovers match? If one side won, reply with just that team's name; if it was drawn, reply with just the word draw.",
+    "kind": "text",
+    "expect": "draw"
+  },
+  {
+    "id": "reason-w39",
+    "prompt": "Beside a pump stand two empty cans with no markings, one of capacity 8 litres and one of capacity 13 litres. Three kinds of action are allowed, and each counts as one action: (a) fill a can completely at the pump; (b) pour out everything in a can onto the ground; (c) pour water from one can into the other, continuing until the receiving can is full or the pouring can is empty. Find the minimum number of actions that leaves exactly 7 litres in one of the cans. Reply with digits only.",
+    "kind": "text",
+    "expect": "12"
+  },
+  {
+    "id": "reason-w40",
+    "prompt": "A canoe can take 22 kg of gear and no more. The gear on the bank, with each item's weight and its usefulness score, is: flares (6 kg, score 28), axe (4 kg, score 19), harness (8 kg, score 30), goggles (3 kg, score 13), cooker (7 kg, score 31), ladder (4 kg, score 17), dinghy (9 kg, score 34) and boots (5 kg, score 20). Items cannot be divided. Choose the items to pack so that the combined score is as high as possible while the combined weight stays within the limit. Reply with nothing except a JSON array of the packed items' names sorted A to Z.",
+    "kind": "json",
+    "expect": [
+      "axe",
+      "boots",
+      "cooker",
+      "flares"
+    ]
+  }
+]
