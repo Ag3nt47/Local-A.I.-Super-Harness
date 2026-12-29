@@ -1,0 +1,100 @@
+{"seconds": 0.021583, "answer": "261053", "finish": "stop", "tokens": 0, "id": "code-w01", "passed": true}
+{"seconds": 0.002397, "answer": "17 10 18", "finish": "stop", "tokens": 0, "id": "code-w02", "passed": true}
+{"seconds": 3.562736, "answer": "To achieve the desired output, you can modify your code to print the sum of the remaining seats and the maximum value from the last eight elements in the `gone` list. Here's how you can do it:\n\n```python\nfrom collections import deque\n\nseats = deque(range(1, 361))\n", "finish": "length", "tokens": 64, "id": "code-w03", "passed": false}
+{"seconds": 1.328212, "answer": "```json\n[170, 3, 5]\n```", "finish": "stop", "tokens": 15, "id": "code-w04", "passed": false}
+{"seconds": 1.182758, "answer": "```json\n[10, 29]\n```", "finish": "stop", "tokens": 12, "id": "code-w05", "passed": false}
+{"seconds": 1.989646, "answer": "```json\n[\n    8,\n    [2, 3],\n    [10, 5],\n    [6]\n]\n```", "finish": "stop", "tokens": 29, "id": "code-w06", "passed": false}
+{"seconds": 0.84219, "answer": "'awl'", "finish": "stop", "tokens": 4, "id": "code-w07", "passed": false}
+{"seconds": 0.005572, "answer": "raeg tlob 56", "finish": "stop", "tokens": 0, "id": "code-w08", "passed": true}
+{"seconds": 0.624832, "answer": "-1", "finish": "stop", "tokens": 2, "id": "code-w09", "passed": false}
+{"seconds": 0.826196, "answer": "123", "finish": "stop", "tokens": 3, "id": "code-w10", "passed": false}
+{"seconds": 3.197652, "answer": "```json\n{\n  \"ten\": 10,\n  \"eleon\": 10,\n  \"neon\": 10,\n  \"none\": 10,\n  \"net\": 10,\n  \"tent\": 10,\n  \"teen\": 10,\n  \"", "finish": "length", "tokens": 64, "id": "code-w11", "passed": false}
+{"seconds": 1.360383, "answer": "```json\n[1, 2, 3]\n```", "finish": "stop", "tokens": 13, "id": "code-w12", "passed": false}
+{"seconds": 0.850309, "answer": "1", "finish": "stop", "tokens": 1, "id": "code-w13", "passed": false}
+{"seconds": 3.036142, "answer": "To achieve the desired output, you can modify the code to directly print the final string without any quotes or explanation. Here's how you can do it:\n\n```python\ncode = \"lighthouse\"\nfor n in range(4):\n    mid = len(code) // 2 - n\n    code = code[mid", "finish": "length", "tokens": 64, "id": "code-w14", "passed": false}
+{"seconds": 0.0157, "answer": "137 11 12", "finish": "stop", "tokens": 0, "id": "code-w15", "passed": true}
+{"seconds": 1.563059, "answer": "1 0", "finish": "stop", "tokens": 3, "id": "code-w16", "passed": false}
+{"seconds": 1.870056, "answer": "```json\n[3, 6, 9, 12]\n```", "finish": "stop", "tokens": 17, "id": "code-w17", "passed": false}
+{"seconds": 1.806457, "answer": "```json\n[\n    3,\n    [10, 4],\n    [2, 6]\n]\n```", "finish": "stop", "tokens": 25, "id": "code-w18", "passed": false}
+{"seconds": 3.530526, "answer": "```python\n100 // 4 + 0 + 5 + 3 = 27\nok\nZ\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok", "finish": "length", "tokens": 64, "id": "code-w19", "passed": false}
+{"seconds": 1.668928, "answer": "1071 1", "finish": "stop", "tokens": 6, "id": "code-w20", "passed": false}
+{"seconds": 1.27506, "answer": "4 12 36 50", "finish": "stop", "tokens": 10, "id": "code-w21", "passed": false}
+{"seconds": 3.301597, "answer": "Here's the Python 3 program that prints the exact line this Python 3 program prints, with nothing added:\n\n```python\ndef bij3(n):\n    out = ''\n    while n > 0:\n        n, r = divmod(n, 3)\n        if r == 0:\n            n,", "finish": "length", "tokens": 64, "id": "code-w22", "passed": false}
+{"seconds": 1.515964, "answer": "The correct answer is B) lambda o: o[0].", "finish": "stop", "tokens": 13, "id": "code-w23", "passed": false}
+{"seconds": 0.786219, "answer": "A", "finish": "stop", "tokens": 1, "id": "code-w24", "passed": false}
+{"seconds": 0.010088, "answer": "D", "finish": "stop", "tokens": 0, "id": "code-w25", "passed": true}
+{"seconds": 1.21276, "answer": "D) int(a / b + 0.5)", "finish": "stop", "tokens": 12, "id": "code-w26", "passed": false}
+{"seconds": 3.28843, "answer": "```json\n[\n  [\"0\", \"1\", \"2\", \"3\"],\n  \"ab\",\n  [1, 2],\n  null,\n  undefined,\n  true,\n  0.5,\n  \"-1\",\n  {},\n  NaN,\n  '1.0'\n]\n```", "finish": "stop", "tokens": 60, "id": "code-w27", "passed": false}
+{"seconds": 3.41707, "answer": "To convert the given JavaScript function into a JSON representation, we need to ensure that the closures capture their own variables and not affect the global scope. Here's how you can achieve this:\n\n```javascript\nfunction wire() {\n  const taps = [];\n  let pool = 0;\n  \n  for (let i = ", "finish": "length", "tokens": 64, "id": "code-w28", "passed": false}
+{"seconds": 3.533742, "answer": "To achieve the desired output, you can modify the `sort` method to use a custom comparator that sorts numbers in ascending order. Here's how you can do it:\n\n```javascript\nconst ns = [];\nfor (let i = 0; i < 24; i++) ns.push((i * 2", "finish": "length", "tokens": 64, "id": "code-w29", "passed": false}
+{"seconds": 3.702935, "answer": "Certainly! Below is the JavaScript code that unpacks the given object and formats it into a JSON array as specified:\n\n```javascript\nconst pack = {id: 7, dims: {w: 2, h: undefined}, tags: ['red', , 'big', 'old'], meta: null,\n             ", "finish": "length", "tokens": 64, "id": "code-w30", "passed": false}
+{"seconds": 2.356714, "answer": "```json\n[800, 1, 799, 2, 3, 4, 5, 6]\n```", "finish": "stop", "tokens": 32, "id": "code-w31", "passed": false}
+{"seconds": 3.403162, "answer": "```json\n[\n  \"a1\",\n  \"b3\",\n  false,\n  true,\n  false,\n  \"stop\",\n  \"full\",\n  4,\n  \"a1 a2 a3 a4\"\n]\n```", "finish": "stop", "tokens": 48, "id": "code-w32", "passed": false}
+{"seconds": 3.726188, "answer": "To achieve the desired output, we need to ensure that the loop correctly handles the string and integer operations. Here's a step-by-step breakdown of how the code processes each iteration:\n\n1. **Initialization**:\n   - `h` is initialized to 97.\n   - The for loop iterates over each character", "finish": "length", "tokens": 64, "id": "code-w33", "passed": false}
+{"seconds": 0.768971, "answer": "A", "finish": "stop", "tokens": 1, "id": "code-w34", "passed": false}
+{"seconds": 2.358935, "answer": "```json\n[\n  \"frame\",\n  \"spoke\",\n  \"bolt\"\n]\n```", "finish": "stop", "tokens": 19, "id": "code-w35", "passed": false}
+{"seconds": 3.169116, "answer": "```json\n[\n  \"Ayr:1+0=4\",\n  \"Bude:2+3=5\",\n  \"Eyam:2+6=8\"\n]\n```", "finish": "stop", "tokens": 39, "id": "code-w36", "passed": false}
+{"seconds": 0.002982, "answer": "[4,4,3,7,134,51]", "finish": "stop", "tokens": 0, "id": "code-w37", "passed": true}
+{"seconds": 3.654462, "answer": "```json\n[\n  \"Hale\",\n  \"Ives\",\n  \"Jung\",\n  \"Kerr\",\n  \"Lowe\",\n  \"Moss\",\n  \"Nash\"\n]\n```", "finish": "stop", "tokens": 41, "id": "code-w38", "passed": false}
+{"seconds": 2.010902, "answer": "```json\n[100, 200, 300]\n```", "finish": "stop", "tokens": 19, "id": "code-w39", "passed": false}
+{"seconds": 4.310661, "answer": "The correct answer is C) RANK(). The `RANK()` function in SQL returns the rank of each row within a partition, starting from 1. This means that if there are ties in the ranking, the next row will have the same rank as the previous one.\n\nHere's how you can implement this in", "finish": "length", "tokens": 64, "id": "code-w40", "passed": false}
+{"seconds": 2.635036, "answer": "```json\n{\n  \"foot\": 130,\n  \"cyclist\": 4 * 5 + 7,\n  \"car\": 4 * 5 + 7 + 18\n}\n```", "finish": "stop", "tokens": 46, "id": "reason-w01", "passed": false}
+{"seconds": 3.199212, "answer": "To solve this problem, we need to set up a system of equations based on the given information. Let's denote the number of 3 kg crates as \\( x \\), the number of 8 kg crates as \\( y \\), and the number of 14 kg crates as \\( z \\).\n\nFrom the problem", "finish": "length", "tokens": 64, "id": "reason-w02", "passed": false}
+{"seconds": 1.03508, "answer": "10:35", "finish": "stop", "tokens": 5, "id": "reason-w03", "passed": false}
+{"seconds": 1.043223, "answer": "10:35", "finish": "stop", "tokens": 5, "id": "reason-w04", "passed": false}
+{"seconds": 1.019974, "answer": "Friday 07:30", "finish": "stop", "tokens": 7, "id": "reason-w05", "passed": false}
+{"seconds": 0.864828, "answer": "18:00", "finish": "stop", "tokens": 5, "id": "reason-w06", "passed": false}
+{"seconds": 0.794263, "answer": "2044-10-04", "finish": "stop", "tokens": 10, "id": "reason-w07", "passed": false}
+{"seconds": 0.975939, "answer": "2030-14-14", "finish": "stop", "tokens": 10, "id": "reason-w08", "passed": false}
+{"seconds": 0.778895, "answer": "12.0", "finish": "stop", "tokens": 4, "id": "reason-w09", "passed": false}
+{"seconds": 3.333446, "answer": "To determine the percentage of punch that remains in the urn after the changes, we need to follow these steps:\n\n1. Calculate the amount of fruit concentrate in the original 80 litres of punch.\n2. Determine the remaining volume after taking out 30 litres and stirring until everything is uniform.\n3. Calculate the", "finish": "length", "tokens": 64, "id": "reason-w10", "passed": false}
+{"seconds": 3.185543, "answer": "```json\n{\n  \"Amara\": \"parrot\",\n  \"Felix\": \"rabbit\",\n  \"Hester\": \"tortoise\",\n  \"Joss\": \"ferret\",\n  \"Tariq\": \"goldfish\"\n}\n```", "finish": "stop", "tokens": 52, "id": "reason-w11", "passed": false}
+{"seconds": 2.164718, "answer": "```json\n[\n  \"Corin\",\n  \"Devi\",\n  \"Farah\",\n  \"Lukas\",\n  \"Odile\"\n]\n```", "finish": "stop", "tokens": 32, "id": "reason-w12", "passed": false}
+{"seconds": 2.144534, "answer": "```json\n[\n  \"Bea\",\n  \"Chidi\",\n  \"Edda\",\n  \"Marek\",\n  \"Sunil\",\n  \"Wren\"\n]\n```", "finish": "stop", "tokens": 37, "id": "reason-w13", "passed": false}
+{"seconds": 1.409576, "answer": "```json\n[\"Viggo\", \"Xavi\", \"Yusuf\"]\n```", "finish": "stop", "tokens": 18, "id": "reason-w14", "passed": false}
+{"seconds": 0.630799, "answer": "Renata", "finish": "stop", "tokens": 2, "id": "reason-w15", "passed": false}
+{"seconds": 1.775481, "answer": "```json\n{\n  \"any\": 15,\n  \"washed_out\": 3\n}\n```", "finish": "stop", "tokens": 23, "id": "reason-w16", "passed": false}
+{"seconds": 1.70354, "answer": "```json\n{\n  \"days\": 12,\n  \"spare\": 4\n}\n```", "finish": "stop", "tokens": 22, "id": "reason-w17", "passed": false}
+{"seconds": 3.640719, "answer": "To solve this problem, we need to determine the minimum number of hours required for all eight maintenance jobs to be completed. We can use a greedy approach to ensure that the most efficient job is started first.\n\nHere's the step-by-step breakdown:\n\n1. **Identify the jobs and their durations:**\n   - A", "finish": "length", "tokens": 64, "id": "reason-w18", "passed": false}
+{"seconds": 0.965172, "answer": "10", "finish": "stop", "tokens": 2, "id": "reason-w19", "passed": false}
+{"seconds": 0.400344, "answer": "1", "finish": "stop", "tokens": 1, "id": "reason-w20", "passed": false}
+{"seconds": 3.023172, "answer": "To solve this problem, we need to count the integers \\( n \\) with 1 <= \\( n \\leq 1400 \\) that satisfy the following conditions:\n\n1. \\( n \\) is divisible by 10.\n2. \\( n \\) is divisible by 14 or by", "finish": "length", "tokens": 64, "id": "reason-w21", "passed": false}
+{"seconds": 0.571103, "answer": "10", "finish": "stop", "tokens": 2, "id": "reason-w22", "passed": false}
+{"seconds": 0.001133, "answer": "18", "finish": "stop", "tokens": 0, "id": "reason-w23", "passed": true}
+{"seconds": 0.583966, "answer": "1234", "finish": "stop", "tokens": 4, "id": "reason-w24", "passed": false}
+{"seconds": 2.993915, "answer": "To solve this problem, we need to find a six-digit number \\(4X517Y\\) that is divisible by 72. Let's break down the steps:\n\n1. **Divisibility by 72**: A number is divisible by 72 if and only if it can be expressed as", "finish": "length", "tokens": 64, "id": "reason-w25", "passed": false}
+{"seconds": 3.048392, "answer": "To solve this problem, we need to calculate the probability that three socks pulled out are of exactly two colors (not all the same color and not all different). Here's a step-by-step approach:\n\n1. **Calculate the total number of ways to choose 3 socks from 14:**\n   \\[\n  ", "finish": "length", "tokens": 64, "id": "reason-w26", "passed": false}
+{"seconds": 2.99236, "answer": "To determine the probability that a 3 appears on one or more of the three dice, we need to follow these steps:\n\n1. **Identify the total number of possible outcomes when rolling three six-sided dice:**\n   Each die has 6 faces, so the total number of outcomes is:\n   \\[\n  ", "finish": "length", "tokens": 64, "id": "reason-w27", "passed": false}
+{"seconds": 0.466618, "answer": "19", "finish": "stop", "tokens": 2, "id": "reason-w28", "passed": false}
+{"seconds": 3.079569, "answer": "To determine the minimum number of tapes needed to store ten plays on tapes, we need to consider both the total recording time and the space available per tape. Here's a step-by-step breakdown:\n\n1. **Calculate the total recording time:**\n   - The plays run for 53, 51, ", "finish": "length", "tokens": 64, "id": "reason-w29", "passed": false}
+{"seconds": 1.127972, "answer": "```json\n[13, 8, 1, 1]\n```", "finish": "stop", "tokens": 17, "id": "reason-w30", "passed": false}
+{"seconds": 0.548684, "answer": "104", "finish": "stop", "tokens": 3, "id": "reason-w31", "passed": false}
+{"seconds": 0.754889, "answer": "17:45", "finish": "stop", "tokens": 5, "id": "reason-w32", "passed": false}
+{"seconds": 0.556016, "answer": "10", "finish": "stop", "tokens": 2, "id": "reason-w33", "passed": false}
+{"seconds": 1.892914, "answer": "```json\n[\"Aldo\", \"Freya\", \"Cai\", \"Dunya\", \"Eamon\", \"Goran\", \"Hilde\"]\n```", "finish": "stop", "tokens": 33, "id": "reason-w34", "passed": false}
+{"seconds": 0.991208, "answer": "17:50", "finish": "stop", "tokens": 5, "id": "reason-w35", "passed": false}
+{"seconds": 0.543307, "answer": "12", "finish": "stop", "tokens": 2, "id": "reason-w36", "passed": false}
+{"seconds": 0.372465, "answer": "1", "finish": "stop", "tokens": 1, "id": "reason-w37", "passed": false}
+{"seconds": 0.49399, "answer": "Dynamos", "finish": "stop", "tokens": 2, "id": "reason-w38", "passed": false}
+{"seconds": 0.490215, "answer": "1", "finish": "stop", "tokens": 1, "id": "reason-w39", "passed": false}
+{"seconds": 1.783877, "answer": "```json\n[\"boots\", \"ladder\", \"cooker\", \"goggles\", \"axe\", \"dinghy\"]\n```", "finish": "stop", "tokens": 28, "id": "reason-w40", "passed": false}
+{"seconds": 4.372087, "answer": "```json\n{\n  \"Aberlyn\": 19 * 2,\n  \"Coldwater\": 19 * 3,\n  \"Strand End\": 19 * 4,\n  \"Wickham Sands\": 19 * 5\n}\n```", "finish": "stop", "tokens": 58, "id": "general-w01", "passed": false}
+{"seconds": 3.304852, "answer": "```json\n[\n  \"Katya\",\n  \"Dorje\",\n  \"Runa\",\n  \"Aksel\",\n  \"Mairead\",\n  \"Calum\"\n]\n```", "finish": "stop", "tokens": 39, "id": "general-w02", "passed": false}
+{"seconds": 1.793367, "answer": "Westbrook 68.07", "finish": "stop", "tokens": 8, "id": "general-w03", "passed": false}
+{"seconds": 3.910025, "answer": "To solve this problem, we need to calculate the total time the lifeguard was unattended and the number of distinct spells that made up that time. Here's a step-by-step breakdown:\n\n1. **Identify the start and end times for each guard:**\n   - Tobias 13:05-1", "finish": "length", "tokens": 64, "id": "general-w04", "passed": false}
+{"seconds": 1.506042, "answer": "15.0", "finish": "stop", "tokens": 4, "id": "general-w05", "passed": false}
+{"seconds": 1.639897, "answer": "10.9", "finish": "stop", "tokens": 4, "id": "general-w06", "passed": false}
+{"seconds": 2.179207, "answer": "12.50", "finish": "stop", "tokens": 5, "id": "general-w07", "passed": false}
+{"seconds": 3.773103, "answer": "```json\n{\n  \"Calista\": 10.5,\n  \"Dov\": 27.5,\n  \"Henrike\": 34.1,\n  \"Ignace\": 34.1,\n  \"Lowri\": 60,\n  \"Mateus\": 6", "finish": "length", "tokens": 64, "id": "general-w08", "passed": false}
+{"seconds": 4.152994, "answer": "```json\n{\n  \"beaker\": -1,\n  \"burette\": -2,\n  \"clamp\": -3,\n  \"flask\": -4,\n  \"funnel\": -5,\n  \"pipette\": -6,\n  \"tongs\": -7\n}\n```", "finish": "stop", "tokens": 61, "id": "general-w09", "passed": false}
+{"seconds": 5.009448, "answer": "To solve this problem, we need to identify the lowest ticket number for each distinct buyer based on the given criteria. Here's a step-by-step approach:\n\n1. **Identify Unique Buyers**: First, we need to extract unique buyers from the table.\n\n2. **Check Email and Phone Numbers**:\n   - For", "finish": "length", "tokens": 64, "id": "general-w10", "passed": false}
+{"seconds": 4.01099, "answer": "To convert the usable offcuts into millimetres, we need to follow these steps:\n\n1. Convert the material names from their original units (m and yd) to mm.\n2. Calculate the total length of each material in millimeters.\n\nLet's go through each step in detail:\n\n### Step 1:", "finish": "length", "tokens": 64, "id": "general-w11", "passed": false}
+{"seconds": 3.135779, "answer": "The first login to be blocked is 11:40:05, and the time of the entry that triggered the block is 11:43:00.", "finish": "stop", "tokens": 38, "id": "general-w12", "passed": false}
+{"seconds": 3.798564, "answer": "```json\n{\n  \"Mill Race\": [\n    {\"holder\": \"Thackeray\", \"plot\": 18},\n    {\"holder\": \"Okonkwo\", \"plot\": 7}\n  ],\n  \"Glebe Field\": [\n    {\"holder\": \"Abernathy\", \"plot\":", "finish": "length", "tokens": 64, "id": "general-w13", "passed": false}
+{"seconds": 3.973178, "answer": "To solve this problem, we need to calculate the number of days each cleaning contract will be on site based on its \"from\" and \"to\" dates. We also need to exclude the three days the building is closed: 2027-10-25, 2027-1", "finish": "length", "tokens": 64, "id": "general-w14", "passed": false}
+{"seconds": 4.027924, "answer": "To achieve the desired renaming of files according to your specifications, we need to follow these steps:\n\n1. **Convert the date format**: Convert `DDMMYYYY` to `YYYY-MM-DD`.\n2. **Remove revision tags**: Remove any `#` followed by a number.\n3. **Lowercase letters and spaces", "finish": "length", "tokens": 64, "id": "general-w15", "passed": false}
+{"seconds": 3.429499, "answer": "{Greta Lindholm}, the {85mm portrait lens} you borrowed should have come back on {2027-07-02}; that was {1 day ago}. You currently owe ${0.45}.", "finish": "stop", "tokens": 49, "id": "general-w16", "passed": false}
+{"seconds": 1.470351, "answer": "Benedetta / Philippa", "finish": "stop", "tokens": 6, "id": "general-w17", "passed": false}
+{"seconds": 3.818753, "answer": "To sort the table by points in descending order, we need to identify the clubs with the highest points and then arrange them from there. Here's how you can do it:\n\n1. Identify the clubs with the highest points:\n   - Marlins: 3 points\n   - Gannets: 4 points", "finish": "length", "tokens": 64, "id": "general-w18", "passed": false}
+{"seconds": 4.061249, "answer": "```json\n{\n  \"Aroha\": 420,\n  \"Dusan\": 75,\n  \"Chiamaka\": 96,\n  \"Eilidh\": 132,\n  \"Faisal\": 120,\n  \"Greetje\": 5", "finish": "length", "tokens": 64, "id": "general-w19", "passed": false}
+{"seconds": 4.778235, "answer": "```json\n{\n  \"Bronagh\": 1680.0,\n  \"Cyprian\": 2000.0,\n  \"Leilani\": 2240.0,\n  \"Thibault\": 1840.0,\n  \"Zofia", "finish": "length", "tokens": 64, "id": "general-w20", "passed": false}

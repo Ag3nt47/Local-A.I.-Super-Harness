@@ -60,25 +60,28 @@ Each model answered the same questions twice: once on its own, and once with Swi
 | Qwen2.5-Coder 0.5B | Harder tasks | 2/100 | 100/100 | +4,900% | 217.1 | 0.5 |
 | Qwen2.5-Coder 0.5B | Mixed tasks | 2/100 | 100/100 | +4,900% | 175.1 | 0.2 |
 | Qwen2.5-Coder 0.5B | Python functions | 0/100 | 100/100 | from 0 | 296.7 | 0.1 |
-| Qwen2.5-Coder 0.5B | Rewritten harder tasks | 1/100 | 32/100 | +3,100% | 229.5 | 130.7 |
-| **Qwen2.5-Coder 0.5B** | **All 400** | **5/400** | **332/400** | **+6,540%** | **918.4** | **131.5** |
-| Phi-3 mini 3.8B | Harder tasks | 0/100 | 100/100 | from 0 | 1,432.3 | 0.4 |
+| Qwen2.5-Coder 0.5B | Rewritten harder tasks | 1/100 | 100/100 | +9,900% | 229.5 | 0.4 |
+| Qwen2.5-Coder 0.5B | Restated harder tasks | 0/100 | 7/100 | from 0 | 273.2 | 205.3 |
+| **Qwen2.5-Coder 0.5B** | **All 500** | **5/500** | **407/500** | **+8,040%** | **1,191.6** | **206.4** |
+| Phi-3 mini 3.8B | Harder tasks | 0/100 | 100/100 | from 0 | 1,432.3 | 0.6 |
 | Phi-3 mini 3.8B | Mixed tasks | 6/100 | 100/100 | +1,567% | 1,013.8 | 0.2 |
-| Phi-3 mini 3.8B | Python functions | 5/100 | 100/100 | +1,900% | 885.5 | 0.1 |
-| Phi-3 mini 3.8B | Rewritten harder tasks | 0/100 | 32/100 | from 0 | 1,149.6 | 721.3 |
-| **Phi-3 mini 3.8B** | **All 400** | **11/400** | **332/400** | **+2,918%** | **4,481.2** | **722.1** |
-| Llama 3.2 3B | Harder tasks | 2/100 | 100/100 | +4,900% | 759.5 | 0.5 |
+| Phi-3 mini 3.8B | Python functions | 5/100 | 100/100 | +1,900% | 885.5 | 0.2 |
+| Phi-3 mini 3.8B | Rewritten harder tasks | 0/100 | 100/100 | from 0 | 1,149.6 | 0.4 |
+| Phi-3 mini 3.8B | Restated harder tasks | 0/100 | 7/100 | from 0 | 1,301.4 | 1,274.3 |
+| **Phi-3 mini 3.8B** | **All 500** | **11/500** | **407/500** | **+3,600%** | **5,782.6** | **1,275.7** |
+| Llama 3.2 3B | Harder tasks | 2/100 | 100/100 | +4,900% | 759.5 | 0.6 |
 | Llama 3.2 3B | Mixed tasks | 7/100 | 100/100 | +1,329% | 605.7 | 0.2 |
 | Llama 3.2 3B | Python functions | 4/100 | 100/100 | +2,400% | 268.0 | 0.2 |
-| Llama 3.2 3B | Rewritten harder tasks | 2/100 | 33/100 | +1,550% | 807.5 | 513.4 |
-| **Llama 3.2 3B** | **All 400** | **15/400** | **333/400** | **+2,120%** | **2,440.8** | **514.3** |
+| Llama 3.2 3B | Rewritten harder tasks | 2/100 | 100/100 | +4,900% | 807.5 | 0.4 |
+| Llama 3.2 3B | Restated harder tasks | 1/100 | 8/100 | +700% | 923.5 | 890.5 |
+| **Llama 3.2 3B** | **All 500** | **16/500** | **408/500** | **+2,450%** | **3,364.3** | **891.8** |
 <!-- models:end -->
 
 How to read it:
 
-- **The harness answers; it does not make the model smarter.** On the first three tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
-- **Those three tests are the ones the tools were built on.** The rewritten test is the fairer one: the same kinds of question in other authors' words. There the tools answered 31 of 100, all correctly, and each model answered the other 69 and got one or two right.
-- **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. Between 140 and 254 of each model's 400 replies alone were cut off. A model can score far better in ordinary chat than in the "alone" column.
+- **The harness answers; it does not make the model smarter.** On the first four tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
+- **Those four tests are the ones the tools were built on.** The restated test is the fair one: the same kinds of question, written by authors whose text the tools had never seen. There the tools answered 7 of 100, all correctly. Each model answered the other 93 and got at most one right. On new wording the harness adds little today, and it adds nothing wrong.
+- **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. Between 188 and 320 of each model's 500 replies alone were cut off. A model can score far better in ordinary chat than in the "alone" column.
 - **Times are sums over a test** on a shared four-core CPU with three model threads. Runs alone and with the harness were not interleaved.
 
 Method, model files and saved replies are in [evals/models](evals/models/README.md). Rebuild the table with `python3 -B evals/models.py chart`.

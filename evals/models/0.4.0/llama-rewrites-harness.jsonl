@@ -1,0 +1,100 @@
+{"seconds": 0.010893, "answer": "424114", "finish": "stop", "tokens": 0, "id": "code-v01", "passed": true}
+{"seconds": 0.002605, "answer": "33 23 1515", "finish": "stop", "tokens": 0, "id": "code-v02", "passed": true}
+{"seconds": 2.828505, "answer": "300 2 13", "finish": "stop", "tokens": 5, "id": "code-v03", "passed": false}
+{"seconds": 5.763689, "answer": "[\n  0,\n  4,\n  2,\n  1,\n  3\n]", "finish": "stop", "tokens": 22, "id": "code-v04", "passed": false}
+{"seconds": 11.469977, "answer": "```json\n[\n  2,\n  3,\n  5,\n  8,\n  13,\n  21\n]\n```\n\nExplanation:\nThe provided code chops an endless number stream into rising runs. A fresh run begins whenever a value is smaller than the one before it.\n\nHere's how the", "finish": "length", "tokens": 64, "id": "code-v05", "passed": false}
+{"seconds": 5.350909, "answer": "[\n  11,\n  21,\n  31,\n  41,\n  51\n]", "finish": "stop", "tokens": 22, "id": "code-v06", "passed": false}
+{"seconds": 0.003039, "answer": "OtSoIiNwWlLn", "finish": "stop", "tokens": 0, "id": "code-v07", "passed": true}
+{"seconds": 0.009467, "answer": "ya ha 437", "finish": "stop", "tokens": 0, "id": "code-v08", "passed": true}
+{"seconds": 0.002482, "answer": "-27", "finish": "stop", "tokens": 0, "id": "code-v09", "passed": true}
+{"seconds": 0.020646, "answer": "2456", "finish": "stop", "tokens": 0, "id": "code-v10", "passed": true}
+{"seconds": 0.00463, "answer": "{\"road\": 605, \"boat\": 807, \"tuba\": 303}", "finish": "stop", "tokens": 0, "id": "code-v11", "passed": true}
+{"seconds": 0.004237, "answer": "[21, 137, 405, 9, 67]", "finish": "stop", "tokens": 0, "id": "code-v12", "passed": true}
+{"seconds": 0.004163, "answer": "119", "finish": "stop", "tokens": 0, "id": "code-v13", "passed": true}
+{"seconds": 0.002413, "answer": "pDokkEoBngE", "finish": "stop", "tokens": 0, "id": "code-v14", "passed": true}
+{"seconds": 0.008402, "answer": "95 12 36", "finish": "stop", "tokens": 0, "id": "code-v15", "passed": true}
+{"seconds": 0.008392, "answer": "16 17", "finish": "stop", "tokens": 0, "id": "code-v16", "passed": true}
+{"seconds": 0.004908, "answer": "[13, 22, 28, 43, 52, 1, 3, -5]", "finish": "stop", "tokens": 0, "id": "code-v17", "passed": true}
+{"seconds": 0.004028, "answer": "[14, 10, 15, 2, 8, 5, 1]", "finish": "stop", "tokens": 0, "id": "code-v18", "passed": true}
+{"seconds": 0.003653, "answer": "26 +b?9+2q!", "finish": "stop", "tokens": 0, "id": "code-v19", "passed": true}
+{"seconds": 0.007062, "answer": "350 71 82", "finish": "stop", "tokens": 0, "id": "code-v20", "passed": true}
+{"seconds": 0.041424, "answer": "239 50 353 1408", "finish": "stop", "tokens": 0, "id": "code-v21", "passed": true}
+{"seconds": 2.494638, "answer": "T01", "finish": "stop", "tokens": 2, "id": "code-v22", "passed": false}
+{"seconds": 2.806649, "answer": "B", "finish": "stop", "tokens": 1, "id": "code-v23", "passed": false}
+{"seconds": 2.799626, "answer": "C", "finish": "stop", "tokens": 1, "id": "code-v24", "passed": true}
+{"seconds": 0.007649, "answer": "B", "finish": "stop", "tokens": 0, "id": "code-v25", "passed": true}
+{"seconds": 12.750256, "answer": "The correct answer is A) abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1).\n\nHere's why:\n\n- `abs(a)` and `abs(b)` ensure that both numbers are positive, which allows us to perform integer division.\n-", "finish": "length", "tokens": 64, "id": "code-v26", "passed": false}
+{"seconds": 0.006918, "answer": "[806,\"obj;boo;num;\",2,\"2031\",1,\"1object\"]", "finish": "stop", "tokens": 0, "id": "code-v27", "passed": true}
+{"seconds": 0.005348, "answer": "[5,19,61,126,634,2540]", "finish": "stop", "tokens": 0, "id": "code-v28", "passed": true}
+{"seconds": 0.005588, "answer": "[86,9,92,93,3,9,12,25,30,8]", "finish": "stop", "tokens": 0, "id": "code-v29", "passed": true}
+{"seconds": 0.005347, "answer": "[3,6,8,0,1,null,\"auto\",\"x2\",\"name\",3,9,\"83\"]", "finish": "stop", "tokens": 0, "id": "code-v30", "passed": true}
+{"seconds": 0.013419, "answer": "[5,10,9,8,4]", "finish": "stop", "tokens": 0, "id": "code-v31", "passed": true}
+{"seconds": 0.005388, "answer": "[4,21,true,22,23,\"end\",true,\"f5 f11 f25\"]", "finish": "stop", "tokens": 0, "id": "code-v32", "passed": true}
+{"seconds": 0.005257, "answer": "[2026834505,15,\"49\",2,28,-3,1,6]", "finish": "stop", "tokens": 0, "id": "code-v33", "passed": true}
+{"seconds": 2.983676, "answer": "D", "finish": "stop", "tokens": 1, "id": "code-v34", "passed": true}
+{"seconds": 0.003639, "answer": "[\"top/src/lib/ext/tmp=94\",\"top/src/app=44\",\"top/doc/img/raw=65\",\"top/doc/pdf=22\"]", "finish": "stop", "tokens": 0, "id": "code-v35", "passed": true}
+{"seconds": 0.003416, "answer": "[\"C4-4\",\"B5-6\",\"A4-6\",\"E1-4\"]", "finish": "stop", "tokens": 0, "id": "code-v36", "passed": true}
+{"seconds": 0.002954, "answer": "[755,3,5,0,10,95]", "finish": "stop", "tokens": 0, "id": "code-v37", "passed": true}
+{"seconds": 0.00349, "answer": "[\"Wen\",\"Uma\",\"Remy\",\"Xavi\",\"Sato\"]", "finish": "stop", "tokens": 0, "id": "code-v38", "passed": true}
+{"seconds": 0.004271, "answer": "[33,73,54,62,94,102]", "finish": "stop", "tokens": 0, "id": "code-v39", "passed": true}
+{"seconds": 12.89162, "answer": "The correct answer is B) LAG(val, 1, val).\n\nThis will return the previous value of 'val' for each row. If there's no previous row (i.e., it's the first reading), then it returns the current value ('val').", "finish": "stop", "tokens": 54, "id": "code-v40", "passed": false}
+{"seconds": 12.182084, "answer": "To solve this problem, we can start by setting up equations based on the given information.\n\nLet's denote the number of stalls as S, circle seats as C, and gallery seats as G. We know that:\n\n1. The total number of seats is 140: S + C + G = 140\n2", "finish": "length", "tokens": 64, "id": "reason-v01", "passed": false}
+{"seconds": 11.210851, "answer": "Let's denote the number of 2 kg parcels as 'a', the number of 5 kg parcels as 'b' and the number of 13 kg parcels as 'c'. \n\nWe know that a + b + c = 40 (since there are 40 parcels in total) \nand 2a", "finish": "length", "tokens": 64, "id": "reason-v02", "passed": false}
+{"seconds": 13.052406, "answer": "To solve this problem, we need to calculate the rate at which each pipe fills or drains the tank.\n\nThe north pipe can fill the tank in 10 hours, so its rate is 1/10 of the tank per hour.\nThe south pipe can fill the tank in 15 hours, so its rate is ", "finish": "length", "tokens": 64, "id": "reason-v03", "passed": false}
+{"seconds": 4.521962, "answer": "08:30, 07:15, 08:45", "finish": "stop", "tokens": 13, "id": "reason-v04", "passed": false}
+{"seconds": 12.107093, "answer": "To determine the day and time Tomas touches down in Marrow, we need to calculate his arrival time in Sennick and then add 8 hours.\n\nTomas takes off from Harlow Bay at 23:15 on Tuesday. The flight takes 7 hours 35 minutes, so he arrives in Sennick", "finish": "length", "tokens": 64, "id": "reason-v05", "passed": false}
+{"seconds": 2.463376, "answer": "18:54", "finish": "stop", "tokens": 3, "id": "reason-v06", "passed": false}
+{"seconds": 2.212076, "answer": "2032-08-13", "finish": "stop", "tokens": 6, "id": "reason-v07", "passed": false}
+{"seconds": 2.129992, "answer": "2028-01-03", "finish": "stop", "tokens": 6, "id": "reason-v08", "passed": false}
+{"seconds": 1.660436, "answer": "45", "finish": "stop", "tokens": 1, "id": "reason-v09", "passed": false}
+{"seconds": 10.98855, "answer": "Let's break down the problem step by step:\n\nInitially, the tub contains 60 litres of squash with 20% cordial. This means there are 0.2 * 60 = 12 litres of cordial.\n\nWhen 18 litres are ladled out, the amount of cordial left is:\n12", "finish": "length", "tokens": 64, "id": "reason-v10", "passed": false}
+{"seconds": 9.243044, "answer": "{\n  \"Tessa\": \"flute\",\n  \"Ulrich\": \"drums\",\n  \"Vera\": \"harp\",\n  \"Wim\": \"banjo\",\n  \"Yara\": \"cello\"\n}", "finish": "stop", "tokens": 47, "id": "reason-v11", "passed": false}
+{"seconds": 11.260362, "answer": "```json\n[\n  \"Greta\",\n  \"Jonas\",\n  \"Inez\",\n  \"Hugo\",\n  \"Kira\"\n]\n```\n\nExplanation:\n\n1. Since Hugo's stall is the very next one to the east of the pottery stall, and Inez's stall has a higher number than Hugo", "finish": "length", "tokens": 64, "id": "reason-v12", "passed": false}
+{"seconds": 5.476428, "answer": "[\"Rosa\", \"Lars\", \"Nico\", \"Pete\", \"Opal\", \"Stan\", \"Mona\"]", "finish": "stop", "tokens": 27, "id": "reason-v13", "passed": false}
+{"seconds": 3.392045, "answer": "[\"Liv\", \"Nadia\"]", "finish": "stop", "tokens": 7, "id": "reason-v14", "passed": false}
+{"seconds": 2.182733, "answer": "Deepak", "finish": "stop", "tokens": 2, "id": "reason-v15", "passed": false}
+{"seconds": 5.145275, "answer": "```\n{\n  \"normal\": 19,\n  \"flooded\": 23\n}\n```", "finish": "stop", "tokens": 21, "id": "reason-v16", "passed": false}
+{"seconds": 4.938189, "answer": "```\n{\n  \"weeks\": 15,\n  \"slack\": 7\n}\n```", "finish": "stop", "tokens": 19, "id": "reason-v17", "passed": false}
+{"seconds": 2.390605, "answer": "24", "finish": "stop", "tokens": 1, "id": "reason-v18", "passed": false}
+{"seconds": 3.093544, "answer": "74", "finish": "stop", "tokens": 1, "id": "reason-v19", "passed": false}
+{"seconds": 1.560525, "answer": "3,600", "finish": "stop", "tokens": 3, "id": "reason-v20", "passed": false}
+{"seconds": 0.926866, "answer": "936", "finish": "stop", "tokens": 1, "id": "reason-v21", "passed": false}
+{"seconds": 0.001169, "answer": "1757", "finish": "stop", "tokens": 0, "id": "reason-v22", "passed": true}
+{"seconds": 0.909225, "answer": "16", "finish": "stop", "tokens": 1, "id": "reason-v23", "passed": false}
+{"seconds": 2.587793, "answer": "8 4 6 7", "finish": "stop", "tokens": 7, "id": "reason-v24", "passed": false}
+{"seconds": 1.264825, "answer": "312996", "finish": "stop", "tokens": 2, "id": "reason-v25", "passed": false}
+{"seconds": 10.952644, "answer": "To find the probability that the three beads show exactly two different colors between them, we need to consider all possible combinations of 3 beads from the pouch and count those with exactly two different colors.\n\nTotal number of beads = 6 (amber) + 2 (violet) + 7 (teal) =", "finish": "length", "tokens": 64, "id": "reason-v26", "passed": false}
+{"seconds": 10.23311, "answer": "To find the probability that at least one of the dice shows a 3, we need to consider two cases: \n\n1. Exactly one die shows a 3.\n2. At least two dice show a 3.\n\nLet's calculate the number of outcomes for each case:\n\nCase 1: Exactly one die shows", "finish": "length", "tokens": 64, "id": "reason-v27", "passed": false}
+{"seconds": 1.69472, "answer": "17", "finish": "stop", "tokens": 1, "id": "reason-v28", "passed": false}
+{"seconds": 1.587015, "answer": "6", "finish": "stop", "tokens": 1, "id": "reason-v29", "passed": false}
+{"seconds": 10.757489, "answer": "To pay a fare of exactly 85 pips using as few coins as possible, we can use the following combination:\n\n[\n24,\n16,\n7,\n9\n]\n\nHowever, since there is no coin worth 9 pips, this solution cannot be achieved. Let's try another combination.\n\nWe can use:\n[\n", "finish": "length", "tokens": 64, "id": "reason-v30", "passed": false}
+{"seconds": 8.190046, "answer": "Fuel cost: 20 * 1.50 / (100/16) = 11.875\nDriver's wages: 175 * 16 = 2800\nTotal: 2815.875", "finish": "stop", "tokens": 43, "id": "reason-v31", "passed": false}
+{"seconds": 2.672496, "answer": "11:30", "finish": "stop", "tokens": 3, "id": "reason-v32", "passed": false}
+{"seconds": 1.706618, "answer": "120", "finish": "stop", "tokens": 1, "id": "reason-v33", "passed": false}
+{"seconds": 11.281818, "answer": "Given the constraints, we can deduce the seating arrangement as follows:\n\n1. Leif is in the chair immediately clockwise from Nadim.\n2. Jarek is in the chair immediately clockwise from Maud.\n3. Piotr is directly across the table from Leif.\n\nSince there are 8 equally spaced", "finish": "length", "tokens": 64, "id": "reason-v34", "passed": false}
+{"seconds": 12.381343, "answer": "To find the earliest time to reach Stowe, we need to calculate the time it takes for each leg of the journey and add them up.\n\n1. Tram from Pell to Quill:\n   - Departure: 06:50\n   - Arrival at Quill: 07:25 (06:50", "finish": "length", "tokens": 64, "id": "reason-v35", "passed": false}
+{"seconds": 1.808302, "answer": "342", "finish": "stop", "tokens": 1, "id": "reason-v36", "passed": false}
+{"seconds": 1.016956, "answer": "3", "finish": "stop", "tokens": 1, "id": "reason-v37", "passed": false}
+{"seconds": 1.800421, "answer": "Draw", "finish": "stop", "tokens": 1, "id": "reason-v38", "passed": false}
+{"seconds": 1.739387, "answer": "6", "finish": "stop", "tokens": 1, "id": "reason-v39", "passed": false}
+{"seconds": 11.723627, "answer": "To maximize the total value, we need to select items that are within the mule's 20 kg limit and have the highest value-to-weight ratio.\n\nHere is a possible selection:\n\n- Barrel (6 kg, worth 24)\n- Drum (4 kg, worth 19)\n- Kettle (3 kg,", "finish": "length", "tokens": 64, "id": "reason-v40", "passed": false}
+{"seconds": 12.15268, "answer": "{\n    \"Dunmore\": 54,\n    \"Kettlewick\": 31,\n    \"Saltford\": 45,\n    \"Thistledown\": 0\n}", "finish": "stop", "tokens": 38, "id": "general-v01", "passed": false}
+{"seconds": 14.5217, "answer": "To generate the shortlist of tutors, we need to filter the data based on the given constraints and then sort it according to the specified criteria.\n\nHere's a Python code snippet that accomplishes this:\n\n```python\nimport json\n\n# Define the data as a list of dictionaries\ndata = [\n    {\"name\": \"", "finish": "length", "tokens": 64, "id": "general-v02", "passed": false}
+{"seconds": 4.931309, "answer": "Region 8.15", "finish": "stop", "tokens": 5, "id": "general-v03", "passed": false}
+{"seconds": 14.026732, "answer": "To find the number of minutes nobody was on the line and the separate uncovered periods, we need to analyze each shift.\n\n1. Mirek 06:50-07:35: The phone is covered from 08:15 to 20:30.\n2. Jun 10:05-11:45", "finish": "length", "tokens": 64, "id": "general-v04", "passed": false}
+{"seconds": 3.709425, "answer": "1558.95", "finish": "stop", "tokens": 4, "id": "general-v05", "passed": false}
+{"seconds": 14.176781, "answer": "To calculate the total cost, we need to apply the rules for each parcel.\n\n1. N01: North, 2.4 kg, plants worth $48\n   - Starting fee: $5.50\n   - Weight beyond 3 kg: 2.4 - 3 = -0.6", "finish": "length", "tokens": 64, "id": "general-v06", "passed": false}
+{"seconds": 14.16984, "answer": "To calculate the sum of all late charges, we need to determine how many days each bill was late and then apply the corresponding charge.\n\n1. T01: Due on 2026-09-10, settled on 2026-09-10 (0 days late)\n2. T02: Due on ", "finish": "length", "tokens": 64, "id": "general-v07", "passed": false}
+{"seconds": 12.520365, "answer": "{\"Odalys\": 266, \"Ferenc\": 182, \"Maelle\": 90, \"Corwin\": 434, \"Zuri\": 182, \"Halvard\": 182, \"Petronel\": 434, \"Bashir\": 266}", "finish": "stop", "tokens": 61, "id": "general-v08", "passed": false}
+{"seconds": 10.410404, "answer": "{\n  \"button\": -115,\n  \"felt\": -18,\n  \"needle\": -98,\n  \"ribbon\": -13,\n  \"thread\": -51,\n  \"zipper\": -11\n}", "finish": "stop", "tokens": 45, "id": "general-v09", "passed": false}
+{"seconds": 14.357909, "answer": "To clean up the list of raffle entries, we will treat two entries as one entrant when their email addresses match with letter case disregarded or when their mobile numbers are left with identical digits after stripping out everything that is not a digit. We will ignore the names completely.\n\nHere's the cleaned-up list:\n\n1", "finish": "length", "tokens": 64, "id": "general-v10", "passed": false}
+{"seconds": 12.917716, "answer": "Here's the JSON object with total milliliters of each liquid:\n\n```\n{\n  \"apple juice\": 900,\n  \"oat milk\": 5*473 = 2365,\n  \"rice vinegar\": (650 + 4*473 + 1.4*1000) - 3", "finish": "length", "tokens": 64, "id": "general-v11", "passed": false}
+{"seconds": 13.916148, "answer": "To determine which badge is the first to be suspended and when, we need to find a sequence of four DENIED swipes where the earliest one is at most 15 minutes older than the latest.\n\nLooking at the log, we can see that K-114 has a sequence of DENIED swipes starting from 09", "finish": "length", "tokens": 64, "id": "general-v12", "passed": false}
+{"seconds": 12.74421, "answer": "```json\n{\n  \"Orchard Lane\": [\n    {\"plate\": \"KD21 XRT\", \"bay\": 3},\n    {\"plate\": \"RU69 BYH\", \"bay\": 9},\n    {\"plate\": \"BT22 WLC\", \"bay\": 14}\n  ],\n  \"", "finish": "length", "tokens": 64, "id": "general-v13", "passed": false}
+{"seconds": 12.759393, "answer": "To calculate the chargeable days for each hire, we need to first determine which days are chargeable and then count them.\n\nChargeable days: Mondays to Fridays, excluding 2026-09-21, 2026-10-12, and 2026-11-11.\n\nLet's create a Python", "finish": "length", "tokens": 64, "id": "general-v14", "passed": false}
+{"seconds": 12.770189, "answer": "Here are the new names in a JSON array, most recent date first and earliest date last:\n\n```json\n[\n  \"2026-11-03__roof_survey_signed.pdf\",\n  \"2025-07-04__smoke_alarm_test.png\",\n  \"2025-09-19__lift_inspection", "finish": "length", "tokens": 64, "id": "general-v15", "passed": false}
+{"seconds": 8.757207, "answer": "Dear Lucinda Okafor, the pressure washer was due back on November 25, which makes it 0 days late. Late charge so far: $0.00", "finish": "stop", "tokens": 35, "id": "general-v16", "passed": false}
+{"seconds": 5.427053, "answer": "Winner: Ragnhild\nLoser: Ulrich", "finish": "stop", "tokens": 12, "id": "general-v17", "passed": false}
+{"seconds": 13.353626, "answer": "```json\n[\n  [\"Ravens\", 16],\n  [\"Wolds\", 10],\n  [\"Stoats\", 9],\n  [\"Pikes\", 7],\n  [\"Moths\", 5],\n  [\"Tarns\", 3]\n]\n```\n\nExplanation:\n- Ravens have", "finish": "length", "tokens": 64, "id": "general-v18", "passed": false}
+{"seconds": 13.814061, "answer": "Here is the JSON object with each person's balance:\n\n```\n{\n  \"Anika\": -24,\n  \"Bolaji\": -18,\n  \"Cathal\": -13,\n  \"Daisuke\": -15,\n  \"Elif\": -12,\n  \"Frode\": -", "finish": "length", "tokens": 64, "id": "general-v19", "passed": false}
+{"seconds": 13.159759, "answer": "```\n{\n  \"Ignatius\": 341.20,\n  \"Marit\": 742.40,\n  \"Deshawn\": 541.60,\n  \"Xiomara\": 720.00\n}\n```", "finish": "stop", "tokens": 48, "id": "general-v20", "passed": false}
