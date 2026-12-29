@@ -10,13 +10,24 @@ Ruff syntax nodes identify selected method references, translation tables, delet
 
 ## Generators and iterators
 
-The guest moved from Monty 1.7.0 to the 1.8.0 beta for generator functions, classes and `deque`. A beta can change, so the complete Python set and every stored suite were run again on it. Three small rewrites cover what the beta lacks. Each one makes the run fail, and so defer, where it cannot reproduce Python.
+The guest moved from Monty 1.7.0 to the 1.8.0 beta for generator functions, classes and `deque`. A beta can change, so the complete Python set and every stored suite were run again on it. Four small rewrites cover what the beta lacks. Each one makes the run fail, and so defer, where it cannot reproduce Python.
 
 - `zip` and `enumerate` return whole lists in the interpreter. A program that can observe how far a shared iterator has advanced gets lazy definitions of both.
 - A generator expression consumed whole by one call, such as `sum(f(k) for k in ks)`, is built as a list. The interpreter charges nested generators heavily against its recursion limit, and recursion through such a call stopped at a depth near 20.
 - Generators have no `close`. The rewrite passes a sentinel through `send` and raises an exception at the paused `yield`, which runs the same `finally` blocks. Closing a generator that has not started, or one that swallows the request, fails the run.
 
 A printed object that shows a memory address is never returned as an answer.
+
+`functools.wraps` is missing. It copies a function's name, documentation and attributes onto its wrapper, so a program that reads none of them gets a decorator that returns the wrapper unchanged. A program that reads one keeps the import, which fails the run.
+
+## Answers that must match CPython
+
+The host sets a third mode bit when it will give the result as the answer to a question. Explicit `/python` commands do not set it. With the bit set, [two checks](src/strict.rs) run on the source first, and either can refuse the program.
+
+- **Set order.** A set here keeps insertion order. CPython orders a set by hash, so `print({3, 1, 2})` differs. The check follows sets by variable name through assignments, containers, parameters and return values. It allows the uses that cannot show an order: set operators and methods, membership, comparison, `len`, `sum` of integers, `min`, `max` and `sorted` without a key, and comprehensions over a set that feed one of these and call nothing with an effect. Any other use refuses the run, including iterating, printing, unpacking, `pop` and passing a set to code the check cannot follow. A program without sets is not affected.
+- **Handled errors.** The interpreter reports a missing feature as an ordinary exception, and the wording of built-in messages follows a newer CPython. Every handler is given a first statement that looks at what it caught. An exception the program raised itself passes. One the interpreter raised passes only when the handler leaves it unnamed and it is a `KeyError`, `IndexError`, `ZeroDivisionError`, `ValueError`, `StopIteration`, `AssertionError` or `OverflowError`, the kinds that plain data produces. Anything else asks for a missing name, which ends the run. An `__exit__` that can return a true value is refused, because it handles errors out of the check's sight.
+
+Both checks only ever refuse. They were compared with CPython 3.13 on programs written for the purpose: of about 80 that use sets or handlers in varied ways, the guest answered 46, all as CPython does, and declined the rest.
 
 ## Prepared instances
 
@@ -41,6 +52,6 @@ cargo test --locked --manifest-path python-vm/Cargo.toml
 cargo test --locked --test guest --test guest_strings --test output_contract
 ~~~
 
-The current module's SHA-256 is `972cba90bfce4f5fabb731e645ce07bd118dd668b03cf4af31877f11153b1a8c`. It is 14.1 MB and built for speed with `opt-level = 3`. The preceding module, `345bd6d8896c6c252b3395dc6cff98d3c1f70150dfa84033ffabd19aa8ad99f9`, used Monty 1.7.0 and was 3.3 MB smaller. Toolchain and build environment differences can affect the bytes. Review dependency changes in the guest's own Cargo.lock. The Wasmi host and the native app use a separate Cargo.lock.
+The current module's SHA-256 is `3ea7fcd47918a7ba334bf33f948bd8bfcf65ae76f6eddfb6389967b52e3c395f`. It is 14.2 MB and built for speed with `opt-level = 3`. The module before the checks for exact answers was `972cba90bfce4f5fabb731e645ce07bd118dd668b03cf4af31877f11153b1a8c`. The last module on Monty 1.7.0, `345bd6d8896c6c252b3395dc6cff98d3c1f70150dfa84033ffabd19aa8ad99f9`, was 3.4 MB smaller than the current one. Toolchain and build environment differences can affect the bytes. Review dependency changes in the guest's own Cargo.lock. The Wasmi host and the native app use a separate Cargo.lock.
 
 The Monty license and the included CPython modules' license and notice are in this directory. Run `lash licenses` to read them from an installed standalone binary.

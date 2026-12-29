@@ -1488,7 +1488,8 @@ fn run_guest(
     question: &str,
     requested: Option<&str>,
 ) -> Option<String> {
-    use super::vm::{evaluate, Output};
+    // The guest refuses what it could not run as CPython does.
+    use super::vm::{exact as evaluate, Output};
     let literal = format.contains("literal") || format.contains("repr");
     if question
         .split_whitespace()
@@ -1547,7 +1548,8 @@ fn run_guest(
 // a single declarative context sentence and an explicit, whole-program target.
 // Never extract and execute just a convenient subset of the provided body.
 fn described_python(task: &str) -> Option<String> {
-    use super::vm::{evaluate, Output};
+    // The guest refuses what it could not run as CPython does.
+    use super::vm::{exact as evaluate, Output};
     let (intro, body) = task.split_once('\n')?;
     if intro.len() > 400 || !intro.is_ascii() || task.len() > 4096 {
         return None;
@@ -1618,7 +1620,7 @@ fn described_python(task: &str) -> Option<String> {
         if !identifier(name, false) || c[2].eq_ignore_ascii_case("object") && c.get(3).is_some() {
             return None;
         }
-        let source = format!("{code}\nimport json as _sb_json\n_sb_json.dumps({name})");
+        let source = format!("{code}\nimport json as __sb_json\n__sb_json.dumps({name})");
         let answer = evaluate(&source, Output::Value)?;
         let value: serde_json::Value = serde_json::from_str(&answer).ok()?;
         if c[2].eq_ignore_ascii_case("object") {
