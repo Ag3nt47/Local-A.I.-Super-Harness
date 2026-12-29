@@ -2,3 +2,4 @@
 __pycache__/
 /python-vm/target/
 /code-vm/target/
+*.partial

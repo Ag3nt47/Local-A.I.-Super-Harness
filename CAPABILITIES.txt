@@ -130,8 +130,14 @@ print(sum(x*x for x in range(8)))
   compiled module. The server keeps instances prepared and restores that
   memory in full after each request. One question uses the guests at a time. Source prompts up to 4096 bytes, 24 MiB
   linear memory, 1024 output bytes and fuel in 25-million-unit slices.
-  Release builds stop refilling after 80 ms. A running slice can finish later.
-  A Python loop of about 100,000 simple steps fits. Heavier work is refused.
+  Release builds stop refilling once a program has used its time allowance.
+  A running slice can finish later. The allowance is 300 ms on the reference
+  machine. A server times a fixed loop at start-up and scales the allowance
+  between 150 ms and 2.4 s, so the same programs fit on slower and faster
+  machines. It also sets how many instances stay prepared from the
+  processors and the memory. "lash pace" prints what it chose, and
+  LASH_PACE=off keeps the fixed settings. A Python loop of several hundred
+  thousand simple steps fits. Heavier work is refused.
   Supported traces include JSON arrays and objects from named variables,
   string translation, selected method callbacks, list and dictionary deletion,
   and byte literals. Interpreter limits still apply to loops and codecs.
@@ -144,10 +150,17 @@ print(sum(x*x for x in range(8)))
   For supported output-only questions, put the language and requested
   format on the first line, with the code below it. Additional routes cover
   JavaScript expressions and scalar console logs, Promise microtasks and
-  single-column, read-only SQLite queries over inline data. Each uses a
+  single-column, read-only SQLite queries over inline data, optionally after
+  statements that create and fill tables in the private database. Each uses a
   new Wasmi instance with the same limits. No Node APIs, timers, external
   database connections, file opens or loadable extensions. The JavaScript
   guest drains up to 256 pending jobs. See code-vm/ and lash licenses.
+
+  When a question offers lettered replacements for a blank and states
+  examples, such as a call with its required result or the rows a query
+  must return, each replacement is run against them. The reply is the one
+  replacement that alone meets them. Otherwise the question goes to the
+  model.
 
   The first line may open with a sentence of background. It must still name
   one language, ask for the printed line or for one variable by name, and
