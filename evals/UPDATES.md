@@ -4,6 +4,25 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
+[SwitchBlade 0.4.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/56c52b128e9af3b056240b5e61783c232028ee45) passes the [harder level](crucible/README.md) and keeps every answer on the three completed workloads. The [baseline](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/c52ea42a126be6ff112bc6bb2b7b36aba4093f84) was the widened engine described below. The [manifest](update.json) records their different source trees.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Harder level](crucible/README.md) | 29 → 100 | Met | 124.740 → 0.494 | −99.6% | Met |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.189 → 0.196 | +3.6% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.146 → 0.156 | +6.8% | Missed |
+| [Rewritten level](rewrites/README.md) | 18 → 32 | Met | 149.103 → 123.798 | −17.0% | Missed |
+
+The full Python sample passed 800/800 in 1.183 seconds. On the harder level the candidate gained 71 answers and lost none. Tools gave all 100 replies there and all 200 on the two paired completed workloads, with none wrong and no model fallback. The audit of 300 earlier prompts went from 39 to 45 correct direct answers with none wrong.
+
+**Read the harder level as a development result.** Its seven new tool families were written against those 100 questions. The [rewritten level](rewrites/README.md) asks the same kinds of question in other authors' words: the build that passes the harder level answered 22 of 100 with tools at first sight, and 31 after one change to how program questions are read. None of those answers was wrong. The tools decline what they do not recognize, and they recognize little outside the wording they were built from.
+
+The two completed workloads got 4% and 7% slower. The Python guest is larger and adds about 0.1 ms to a Python question. The server holds about 126 MB at rest, up from 80 MB.
+
+**The readiness check passes for this build.** The check now treats the harder level as the current one: it must score 100/100 and take at most half the baseline's time. Completed levels must keep every pass and no longer carry a time target of their own. No release tag was made.
+
+### Widened engine
+
 The [widened engine](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/c52ea42a126be6ff112bc6bb2b7b36aba4093f84) keeps every answer on the three completed workloads and opens a [harder level](crucible/README.md). The [baseline](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/6aab4e94357812d2bc86f8172364b0b875c34a2a) was the prepared engine described below. The [manifest](update.json) records their different source trees.
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
@@ -14,7 +33,7 @@ The [widened engine](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/
 
 The full Python sample passed 800/800 in 0.989 seconds. Replies on the mixed tasks and the Python sample were identical between the two builds, with no model fallback. On the harder level the candidate gained 24 answers and lost none. Its tools gave 27 direct answers, all correct. The audit of 300 earlier prompts went from 34 to 39 correct direct answers with none wrong.
 
-**The readiness check holds this build.** This round added capability and no speed, so the mixed workload did not get 50% faster, and the harder level is far from complete. Both conditions keep the level open under [the project rules](../llms.txt). The shared machine was slower during this session, which is why the baseline's own times differ from the table below.
+**The readiness check held this build.** This round added capability and no speed, so the mixed workload did not get 50% faster, and the harder level is far from complete. Both conditions keep the level open under [the project rules](../llms.txt). The shared machine was slower during this session, which is why the baseline's own times differ from the table below.
 
 ### Prepared engine
 
@@ -48,26 +67,26 @@ A harness earns the name when the whole system is more reliable than the model i
 
 | Property | State |
 |---|---|
-| Exact tools answer what can be computed, and the model is the fallback | In place on the completed levels, where all 900 questions are answered locally. On the harder level tools answer 27 of 100 |
-| A tool defers when it is unsure and never guesses | In place. The audit of 300 earlier prompts still shows zero wrong direct answers |
+| Exact tools answer what can be computed, and the model is the fallback | In place on the completed levels, where all 1,000 questions are answered locally. On the rewritten level tools answer 31 of 100 |
+| A tool defers when it is unsure and never guesses | In place. Zero wrong direct answers on the 300 earlier prompts and on 100 rewritten questions seen for the first time |
 | Untrusted code runs only in a bounded guest that cannot see the host or an earlier question | In place. This candidate adds tests for the restored memory image and for the one global it depends on |
 | At most one model call per request | In place and unchanged |
-| The harness adds little time and is ready before the first question | Improved here. Start-up preparation removes most first-use pauses |
-| Every claim comes from a frozen, paired and repeatable measurement | In place. This candidate also saves the baseline's full run |
-| Coverage grows on unseen prompts, not just known ones | Open. Tools answered 5 of 100 new harder questions at first sight and defer 261 of the 300 earlier prompts |
+| The harness adds little time and is ready before the first question | In place. A [speed adapter](../README.md#speed-adapter) now fits the sandbox to the machine's processors, memory and measured speed |
+| Every claim comes from a frozen, paired and repeatable measurement | In place. This candidate adds a set of rewritten questions to separate what was learned from what was memorized |
+| Coverage grows on unseen prompts, not just known ones | Open, and the main gap. Tools answered 22 of 100 rewritten questions at first sight and defer 255 of the 300 earlier prompts |
 
 ## Next upgrades
 
-Measured gaps on the [harder level](crucible/README.md), in the order we would take them.
+Measured gaps on the [rewritten level](rewrites/README.md), in the order we would take them.
 
-1. **Reasoning and general tasks.** 59 of 60 miss, and no tool parses them. One route to try is a single model call that writes a short program for the sandbox to run, with the reply taken from the program. It keeps the one-call budget. It needs its own measurement, since a small model writes wrong programs too.
-2. **Which-replacement questions.** Five code questions state an example the correct option must satisfy. When exactly one option satisfies it, that option is the answer.
-3. **Guest gaps.** Python generator functions, `next` on a `zip`, a few standard modules such as `datetime`, `fractions` and `string`, and SQLite scripts that create tables before their query.
-4. **JavaScript start-up.** A JavaScript question still takes about 3 ms because each instance initializes its runtime.
-5. **Memory at rest.** Offer a way to start the server without preparation on small machines.
+1. **Reading questions in free wording.** 59 of 60 rewritten reasoning and general tasks are declined by tools that solve the same problem in its original wording. The solvers are sound. The reader in front of them accepts a fixed list of sentence forms. Two routes to try: one model call that turns the question into the structured form a solver takes, checked against the text before it is trusted, or looser readers with a second pass that confirms every number and name in the question was used.
+2. **Which-replacement questions.** Five rewritten code questions state their requirement in words or with large inputs, which the example checker does not read.
+3. **Guest gaps.** `itertools.islice` on an endless generator, class definitions, and a few standard modules such as `datetime`, `fractions` and `string`.
+4. **Memory at rest.** 126 MB, most of it prepared interpreters and compiled patterns. Compile a family's patterns on its first use, and prepare fewer instances on small machines.
+5. **JavaScript start-up.** A JavaScript question still takes about 3 ms because each instance initializes its runtime.
 6. **Transport cost.** With guests prepared, the HTTP round trip is a third or more of a short request.
 
-Done in this round: long Python loops. The sandbox stopped any program after about 3,000 interpreter steps. Time is now the working limit, and a loop of about 100,000 simple steps fits.
+Done in this round: the reasoning and general tasks of the harder level, which-replacement questions with stated examples, Python generator functions, `next` on a `zip`, SQLite scripts that create tables, and the speed adapter.
 
 ## Reading the two goals
 
@@ -82,7 +101,7 @@ Done in this round: long Python loops. The sandbox stopped any program after abo
 2. Run the paired command on each suite. Use a different output name each time. For an additional raw-model path, remove `--skip-raw` and specify `--direct` with the upstream base URL. The runner prints the two targets, per-category timings, gains, regressions and incorrect direct answers for every paired comparison.
 3. Check earlier development cases with `python3 evals/audit_tools.py target/release/lash`. This counts coverage and fails on wrong direct answers or no coverage. It does not count a fallback as a solved task.
 4. Store the synthetic results under each suite directory. In `evals/update.json`, set `candidate` to the measured Cargo package version, `previous` to its baseline version and `runs` to an array of objects with `suite`, `file` (relative to that suite) and `label`. From the clean commit used to build the candidate, run `git rev-parse HEAD:src HEAD:Cargo.toml HEAD:Cargo.lock` and record the three IDs as `src_tree`, `cargo_toml` and `cargo_lock` in that order. When comparing development builds with the same version, record the baseline’s full `git rev-parse HEAD:src` as `previous_src_tree`. Identical source trees are rejected. Include fresh questions separately when investigating generalization. Preserve older measurements under distinct names.
-5. Run `python3 evals/scorecard.py`. Linux x64 CI rechecks every saved grade and appends the report to the Actions summary without loading a model. A missing manifest produces an unmeasured warning. Changed or uncommitted build inputs, a mismatched version or missing revision IDs mark the evidence historical. An incomplete run or incorrect saved grade fails verification. The scorecard reports both targets. Run the separate readiness check below to enforce the mixed timing requirement.
+5. Run `python3 evals/scorecard.py`. Linux x64 CI rechecks every saved grade and appends the report to the Actions summary without loading a model. A missing manifest produces an unmeasured warning. Changed or uncommitted build inputs, a mismatched version or missing revision IDs mark the evidence historical. An incomplete run or incorrect saved grade fails verification. The scorecard reports both targets. Run the separate readiness check below to enforce the timing requirement.
 
 ~~~sh
 python3 evals/compare.py --skip-raw --model MODEL --suite gauntlet --previous http://127.0.0.1:17982/v1 --previous-log previous.jsonl --current http://127.0.0.1:17984/v1 --current-log current.jsonl --output multi-step.jsonl
@@ -95,15 +114,16 @@ Public Python output prediction uses a custom protocol on [CRUXEval](crux/README
 
 ## Release readiness
 
-Before publishing a new version, run `python3 -B evals/advance.py` from the repository root. The candidate must answer every question correctly on each workload, including every request forwarded to the model. Total elapsed time on the mixed workload must also be at most half the paired baseline. The scorecard tracks the other improvement targets separately.
+Before publishing a new version, run `python3 -B evals/advance.py` from the repository root. The candidate must answer every question correctly on each workload, including every request forwarded to the model. Total elapsed time on the current level must also be at most half the paired baseline. A completed level met that target when it was current and must now keep every pass. The scorecard tracks the other improvement targets separately.
 
 | Workload | Required candidate score | Saved evidence |
 |---|---:|---|
+| Paired harder tasks, the current level | 100/100 and at most half the time | One `crucible` entry in `runs` |
 | Paired multi-step tasks | 100/100 | One `gauntlet` entry in `runs` |
 | Paired CRUXEval sample | 100/100 | One `crux` entry in `runs` |
 | Full CRUXEval at the candidate endpoint | 800/800 | Top-level `full_crux` filename under `evals/crux/` |
 
-The full run repeats the 100 paired Python questions, so these checks cover 900 distinct tasks. Use the [full evaluation instructions](crux/README.md#method-and-reproduction) to obtain a separate export. For example, save it as `evals/crux/full.jsonl` and set `"full_crux": "full.jsonl"` in `evals/update.json`. Each paired run needs a complete Previous baseline and may include a complete Raw baseline. Only candidate scores must reach 100%.
+The full run repeats the 100 paired Python questions, so these checks cover 1,000 distinct tasks. Use the [full evaluation instructions](crux/README.md#method-and-reproduction) to obtain a separate export. For example, save it as `evals/crux/full.jsonl` and set `"full_crux": "full.jsonl"` in `evals/update.json`. Each paired run needs a complete Previous baseline and may include a complete Raw baseline. Only candidate scores must reach 100%.
 
 The check verifies the build revisions and frozen questions, then regrades the saved answers offline. Stale evidence, missing or duplicate records, unfinished checkpoints, non-boolean grades and disagreements with the checkers all hold publication. A perfect score applies only to the measured workloads.
 

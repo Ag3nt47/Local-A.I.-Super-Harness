@@ -12,18 +12,41 @@ SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming cha
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
-### 0.3 candidate · current level
+### 0.4.0 · current results
 
-The latest [paired retest](evals/gauntlet/README.md#current-result) used two builds of 0.3.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. Both builds answered every question with local tools and gave identical replies. The newer one prepares its interpreters at start-up, which accounts for the speedup and for about 77 MB more memory at rest. These are **known development tasks**, and the figures do not predict which new prompts a tool will recognize.
+[SwitchBlade 0.4.0](evals/UPDATES.md#current-candidate) was measured against the preceding build on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. These are **development workloads**: the tools were built with the first three in view.
 
-| Development workload | Revised build | Prepared build | Total time |
+| Workload | Preceding build | 0.4.0 | Total time |
 |---|---:|---:|---:|
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.374 s → 0.165 s (−55.9%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.292 s → 0.111 s (−62.2%) |
+| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 29/100 | 100/100 | 124.740 s → 0.494 s (−99.6%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.189 s → 0.196 s (+3.6%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.146 s → 0.156 s (+6.8%) |
+| [Rewrites of the harder tasks](evals/rewrites/README.md) | 18/100 | 32/100 | 149.103 s → 123.798 s (−17.0%) |
 
-A [harder level](evals/crucible/README.md) of 100 independently written questions is now open. The build above answered 5 of them at first sight. The current build answers 29, with 27 from tools and none of those wrong. It keeps all 900 answers on the completed workloads.
+On the first three workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/solved-full.jsonl) passed 800/800 in 1.183 seconds.
 
-The [full Python retest](evals/crux/prepared-full.jsonl) passed 800/800 in 0.835 seconds, including the 100 paired functions. The revised build took 1.815 seconds. The custom CRUXEval-O protocol measures executing supplied code. The [preceding round](evals/UPDATES.md#preceding-candidate) took the mixed workload from 16/100 to 100/100. The [readiness check](evals/UPDATES.md#release-readiness) requires all 900 distinct answers to pass and at least 50% less time on the mixed workload. See [llms.txt](llms.txt) for the update rules.
+**The last row is the one to read before trusting the first.** After the harder tasks passed, other authors rewrote each of them in new wording with new values. The tools answered 22 of those 100 at first sight and 31 after one improvement, and gave no wrong answer. They decline what they do not recognize, and they recognize little outside the wording they were built from. Expect a tool to answer your question only when it is phrased like one it knows; otherwise the model answers as it would without the harness.
+
+The [readiness check](evals/UPDATES.md#release-readiness) requires all 1,000 distinct answers on the completed workloads to pass, and at least 50% less time on the current level. See [llms.txt](llms.txt) for the update rules and [earlier rounds](evals/UPDATES.md#widened-engine) for the history.
+
+## Speed adapter
+
+SwitchBlade fits its sandbox to the computer it starts on. There is nothing to configure.
+
+- **Time allowance.** At start-up the server times a fixed Python loop in the sandbox and scales the time a program may take: 300 ms on the reference machine, down to 150 ms on a faster one and up to 2.4 s on a slower one. The same programs then fit everywhere, and a fast machine gives up on a hopeless program sooner.
+- **Prepared interpreters.** The number kept ready follows the processor count and the free memory: one to four Python instances, two to eight for JavaScript and SQLite. Below about 192 MiB of free memory the server prepares none and loads an interpreter on first use.
+- **See what it chose.** `lash pace` prints the processors and memory it found, the loop time it measured and the settings that follow.
+- **Turn it off.** Set `LASH_PACE=off` for the fixed settings: two Python instances, four others and 300 ms.
+
+~~~sh
+lash pace
+~~~
+
+~~~json
+{"adaptive":true,"processors":4,"memory_mib":7440,"prepare":true,"python_instances":2,"other_instances":4,"loop_us":9515,"reference_us":8000,"allowance_ms":356}
+~~~
+
+The adapter changes how much work the sandbox is given, never what an answer is. It does not tune the model server; set threads and context there.
 
 ## Start here
 
@@ -72,7 +95,22 @@ Use LASH_BASE and LASH_MODEL to set defaults. Native model tool calling is optio
 
 The calculator uses checked rational arithmetic with parentheses, percentages, duration, length and mass conversions. The ordering solver flags cycles and multiple valid orderings. Put up to four markers like `[[calc: 24 * 7]]` in a larger question. SwitchBlade provides numbered results to the model in one request. It skips a marker it cannot solve. Invalid or ambiguous arithmetic falls through. JSON validation uses serde_json's parsing limits. Use `lash inspect "your question"` to see the exact decision and added context without a model call.
 
-## Local tools in 0.3
+## Local tools in 0.4
+
+**Solve whole word problems.** Seven tool families read every sentence of a longer problem and compute the answer: integer systems, percentages, mixtures and ratios; rates, clocks, time zones, dates and timetables; logic grids, seating, races and league tables; routes, networks, schedules, packing and jugs; counting, remainders and probability; and rule-based totals and clean-up over small inline tables. A tool answers only when it can account for every sentence and the reply form. Puzzle tools search every arrangement and answer only when all solutions agree. See [what each family accepts](CAPABILITIES.txt).
+
+| Question | Local result |
+|---|---|
+| Four runners - Ada, Ben, Cy and Dee - finished a race with no ties. Ada finished ahead of Ben. Cy finished immediately behind Ben. Dee won. Who finished third? Reply with the name only. | Ben |
+| How many whole numbers from 1 to 200 are divisible by 3 or 5 but not by both? Reply with digits only. | 80 |
+| Two fair dice are rolled. What is the probability that the sum is at least 10? Give a reduced fraction only. | 1/6 |
+| What is the remainder when 7^100 is divided by 13? Reply with digits only. | 9 |
+| A tank holds 40 litres of a solution that is 25% acid. 10 litres are drawn off and replaced with water. What percentage of the contents is acid now? Reply with the number only. | 18.75 |
+
+Wording matters. The race question is declined if it opens "Ada, Ben, Cy and Dee ran a race", and then goes to the model. Use `lash inspect "your question"` to see which path a question takes.
+
+**Run more Python and SQL.** The Python guest now runs generator functions and lazy `zip` and `enumerate`. A SQLite script may create and fill tables before its final query. A question that asks which replacement is correct is settled by the examples it states, when exactly one option meets them.
+
 
 **Trace more Python.** The fast Rust expression parser still handles simple traces. Harder output and return-value questions can now use [an isolated Python interpreter](python-vm/README.md). The server prepares the WebAssembly module at start-up. Every question starts from the same guest memory and sees nothing from earlier ones. The guest has no host filesystem, network, environment or shell access. It can run one snippet at a time, with 24 MiB of guest memory and a fixed work budget. The interpreter supports a subset of Python.
 

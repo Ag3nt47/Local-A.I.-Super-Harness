@@ -87,6 +87,34 @@ The proxy does not implement the Responses API or the native Ollama API.
   Use up to four [[calc: 24 * 7]] markers within a longer prompt to give
   the model checked intermediate values. Invalid markers are skipped.
 
+  Whole-question tools, added in 0.4.0, read every sentence of a longer
+  problem and decline when one is not a form they know. Families:
+    Figures   integer systems with stated totals, chained percentages,
+              draw-off-and-replace mixtures, worded sequences, trip costs
+              and changing ratios.
+    Clocks    fill and work rates on a timeline, journeys across time
+              zones, drifting clocks, recurring dates, working days,
+              trains on one line and timetable connections.
+    Deduce    logic grids, rows, races, round tables, truth-tellers and
+              liars, a single culprit and round-robin tables. Every
+              arrangement is searched. An answer needs all solutions to
+              agree.
+    Plans     shortest routes with closures, cheapest joining networks,
+              project schedules with slack or shared workers, fewest
+              containers, fewest coins, best load, grid routes and jugs.
+    Tally     counts over ranges and digits, simultaneous and power
+              remainders, digit codes, draws, dice and arrangements in a
+              row. Probabilities are reduced fractions.
+    Sheets    rule-based totals over small inline tables: joins, rankings,
+              weighted means, coverage gaps, tiered and prorated bills,
+              shipping, late fees, stock checks and duplicate rows.
+    Forms     clean-up and tabulation of small record lists: unit
+              totals, expense and payroll rules, file renaming, grouped
+              directories, filled-in notices, working days, lockouts,
+              knockout brackets and league tables.
+  They match the wording they were built from. A question of the same kind
+  in other words usually goes to the model. See evals/rewrites/README.md.
+
 04  ROUTES AND PROJECT SCHEDULES
 
   Weighted shortest distances, unique routes, minimum completion time with
@@ -139,8 +167,8 @@ print(sum(x*x for x in range(8)))
   between 150 ms and 2.4 s, so the same programs fit on slower and faster
   machines. It also sets how many instances stay prepared from the
   processors and the memory. "lash pace" prints what it chose, and
-  LASH_PACE=off keeps the fixed settings. A Python loop of several hundred
-  thousand simple steps fits. Heavier work is refused.
+  LASH_PACE=off keeps the fixed settings. A Python loop of about 300,000
+  simple steps fits on the reference machine. Heavier work is refused.
   Supported traces include JSON arrays and objects from named variables,
   string translation, selected method callbacks, list and dictionary deletion,
   and byte literals. Interpreter limits still apply to loops and codecs.

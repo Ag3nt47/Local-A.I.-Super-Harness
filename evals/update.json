@@ -1,21 +1,26 @@
 {
-  "candidate": "0.3.0",
+  "candidate": "0.4.0",
   "previous": "0.3.0",
-  "src_tree": "fe987af1d8848efae7766a29b48f2ceb7a143664",
-  "cargo_toml": "c1dfd7ff3a2cf470fdde00014abfc9a46a36ba03",
-  "cargo_lock": "3d0e0aabda4ada092a9b04d0c12c3740c584c18e",
-  "full_crux": "widened-full.jsonl",
+  "src_tree": "ccaca0e262bc1d53f00d6f72089484683353681d",
+  "cargo_toml": "ac8c15c9a85df791d3e18be20e349dd684bba262",
+  "cargo_lock": "f9d9412329bf6680ea36f6dc9f13da501cfe45d4",
+  "full_crux": "solved-full.jsonl",
   "runs": [
     {
+      "suite": "crucible",
+      "file": "solved.jsonl",
+      "label": "100 harder development tasks"
+    },
+    {
       "suite": "gauntlet",
-      "file": "widened.jsonl",
+      "file": "solved.jsonl",
       "label": "100 multi-step development tasks"
     },
     {
       "suite": "crux",
-      "file": "widened.jsonl",
+      "file": "solved.jsonl",
       "label": "100 Python development tasks"
     }
   ],
-  "previous_src_tree": "283b3b238c09c4206e93bbfc5ab86e96894dfa91"
+  "previous_src_tree": "fe987af1d8848efae7766a29b48f2ceb7a143664"
 }

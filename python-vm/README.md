@@ -27,7 +27,7 @@ A one-shot command builds one instance for each execution. The server calls `har
 - An instance that ran out of budget, trapped or grew its memory is dropped and replaced.
 - The JavaScript and SQLite guests get a new instance for every execution. The helper thread builds the next one ahead of time.
 
-Prepared instances and compiled patterns raise the idle memory of the server. On the development machine it used about 83 MB at rest and 107 MB after the mixed workload. The preceding build started at 6 MB and reached 68 MB on that workload.
+Prepared instances and compiled patterns raise the idle memory of the server. On the development machine it used about 83 MB at rest and 107 MB after the mixed workload. The preceding build started at 6 MB and reached 68 MB on that workload. Version 0.4.0, with the larger interpreter and the patterns of seven more tool families, uses about 126 MB at rest.
 
 ## Rebuild
 

@@ -110,7 +110,7 @@ def render(rows, suite, *, initial=None):
         attribution = (f'<footer><p>CRUXEval by Meta · {len(cases)} Python output problems, with a custom '
                        'prompt and literal checker. This is not an official leaderboard score.</p>'
                        f'<pre>{escape(license_text)}</pre></footer>')
-    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks", "crucible": "Harder multi-step tasks"}.get(suite, suite.title())
+    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks", "crucible": "Harder multi-step tasks", "rewrites": "Rewritten harder tasks"}.get(suite, suite.title())
     return (HEAD + f'<main><header>{icon}<b>SwitchBlade</b> / Local evaluation</header>'
             f'<h1>{len(cases)} tasks · {escape(name)}</h1>'
             f'<section class="cols">{"".join(summaries)}</section>{versions}'

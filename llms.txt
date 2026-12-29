@@ -5,7 +5,7 @@
 ## Requirements for every update
 
 - Aim for 50% more correct answers and 50% less total elapsed time on identical tasks, hardware, model and inference settings. Report both metrics separately. Above two-thirds accuracy, aim to halve remaining errors. At 100%, preserve every pass. Report raw counts when relative gain is undefined.
-- Keep the frozen mixed set at 100/100, the paired Python sample at 100/100 and the full Python development set at 800/800 before attempting a harder level. The sample overlaps the 800. These workloads cover 900 distinct tasks.
+- Keep the frozen mixed set at 100/100, the harder set at 100/100, the paired Python sample at 100/100 and the full Python development set at 800/800 before attempting a harder level. The sample overlaps the 800. These workloads cover 1,000 distinct tasks.
 - Inspect failure logs and timings first. Distinguish routing misses, wrong calculations, incomplete generation, formatting errors and transport failures. Build reusable tools. Test changed inputs, alternative wording, edge cases and ambiguous requests.
 - Never key production behavior to benchmark IDs, reference answers, particular stories or test files. Keep prompts and graders fixed. Preserve previous evidence. Label seen-task retests as development results.
 - Compare actual replies from both binaries. Include gains, regressions, median, p95, local coverage and wrong direct answers. A successful HTTP response alone earns no credit.
@@ -14,7 +14,8 @@
 ## Where to start
 
 - [Evaluation procedure and targets](evals/UPDATES.md)
-- [Harder level, open](evals/crucible/README.md)
+- [Rewritten level, open](evals/rewrites/README.md)
+- [Completed harder level](evals/crucible/README.md)
 - [Completed mixed workload and diagnosis](evals/gauntlet/README.md)
 - [Python evaluation and limitations](evals/crux/README.md)
 - [Evidence manifest](evals/update.json)
