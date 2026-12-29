@@ -4,20 +4,20 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-[SwitchBlade 0.4.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/56c52b128e9af3b056240b5e61783c232028ee45) passes the [harder level](crucible/README.md) and keeps every answer on the three completed workloads. The [baseline](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/c52ea42a126be6ff112bc6bb2b7b36aba4093f84) was the widened engine described below. The [manifest](update.json) records their different source trees.
+[SwitchBlade 0.4.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/432757210b1f30f58a1b3e764422bf0c73feb05a) passes the [harder level](crucible/README.md) and keeps every answer on the three completed workloads. The [baseline](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/c52ea42a126be6ff112bc6bb2b7b36aba4093f84) was the widened engine described below. The [manifest](update.json) records their different source trees.
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|
-| [Harder level](crucible/README.md) | 29 → 100 | Met | 124.740 → 0.494 | −99.6% | Met |
-| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.189 → 0.196 | +3.6% | Missed |
-| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.146 → 0.156 | +6.8% | Missed |
+| [Harder level](crucible/README.md) | 29 → 100 | Met | 134.377 → 0.522 | −99.6% | Met |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.189 → 0.198 | +4.7% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.152 → 0.164 | +8.1% | Missed |
 | [Rewritten level](rewrites/README.md) | 18 → 32 | Met | 149.103 → 123.798 | −17.0% | Missed |
 
-The full Python sample passed 800/800 in 1.183 seconds. On the harder level the candidate gained 71 answers and lost none. Tools gave all 100 replies there and all 200 on the two paired completed workloads, with none wrong and no model fallback. The audit of 300 earlier prompts went from 39 to 45 correct direct answers with none wrong.
+The full Python sample passed 800/800 in 1.202 seconds. The rewritten level was measured one commit earlier, before a change that only affects test builds. On the harder level the candidate gained 71 answers and lost none. Tools gave all 100 replies there and all 200 on the two paired completed workloads, with none wrong and no model fallback. The audit of 300 earlier prompts went from 39 to 45 correct direct answers with none wrong.
 
 **Read the harder level as a development result.** Its seven new tool families were written against those 100 questions. The [rewritten level](rewrites/README.md) asks the same kinds of question in other authors' words: the build that passes the harder level answered 22 of 100 with tools at first sight, and 31 after one change to how program questions are read. None of those answers was wrong. The tools decline what they do not recognize, and they recognize little outside the wording they were built from.
 
-The two completed workloads got 4% and 7% slower. The Python guest is larger and adds about 0.1 ms to a Python question. The server holds about 126 MB at rest, up from 80 MB.
+The two completed workloads got 5% and 8% slower. The Python guest is larger and adds about 0.1 ms to a Python question. The server holds about 126 MB at rest, up from 80 MB.
 
 **The readiness check passes for this build.** The check now treats the harder level as the current one: it must score 100/100 and take at most half the baseline's time. Completed levels must keep every pass and no longer carry a time target of their own. No release tag was made.
 

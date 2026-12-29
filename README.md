@@ -18,12 +18,12 @@ On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21
 
 | Workload | Preceding build | 0.4.0 | Total time |
 |---|---:|---:|---:|
-| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 29/100 | 100/100 | 124.740 s → 0.494 s (−99.6%) |
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.189 s → 0.196 s (+3.6%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.146 s → 0.156 s (+6.8%) |
+| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 29/100 | 100/100 | 134.377 s → 0.522 s (−99.6%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.189 s → 0.198 s (+4.7%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.152 s → 0.164 s (+8.1%) |
 | [Rewrites of the harder tasks](evals/rewrites/README.md) | 18/100 | 32/100 | 149.103 s → 123.798 s (−17.0%) |
 
-On the first three workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/solved-full.jsonl) passed 800/800 in 1.183 seconds.
+On the first three workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/retimed-full.jsonl) passed 800/800 in 1.202 seconds.
 
 **The last row is the one to read before trusting the first.** After the harder tasks passed, other authors rewrote each of them in new wording with new values. The tools answered 22 of those 100 at first sight and 31 after one improvement, and gave no wrong answer. They decline what they do not recognize, and they recognize little outside the wording they were built from. Expect a tool to answer your question only when it is phrased like one it knows; otherwise the model answers as it would without the harness.
 

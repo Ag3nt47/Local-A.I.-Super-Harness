@@ -8,16 +8,16 @@ The questions were [locked](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/
 
 ## Final result
 
-The [paired export](solved.jsonl) compares the [0.4.0 build](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/56c52b128e9af3b056240b5e61783c232028ee45) with the widened build described below, on the same machine and model.
+The [paired export](retimed.jsonl) compares the [0.4.0 build](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/432757210b1f30f58a1b3e764422bf0c73feb05a) with the widened build described below, on the same machine and model.
 
 | Work | Widened build | 0.4.0 | Elapsed widened | Elapsed 0.4.0 |
 |---|---:|---:|---:|---:|
-| Code | 28/40 | 40/40 | 18.748 s | 0.410 s |
-| Reasoning | 1/40 | 40/40 | 42.628 s | 0.056 s |
-| General | 0/20 | 20/20 | 63.364 s | 0.028 s |
-| All | 29/100 | 100/100 | 124.740 s | 0.494 s |
+| Code | 28/40 | 40/40 | 20.003 s | 0.432 s |
+| Reasoning | 1/40 | 40/40 | 46.492 s | 0.062 s |
+| General | 0/20 | 20/20 | 67.883 s | 0.028 s |
+| All | 29/100 | 100/100 | 134.377 s | 0.522 s |
 
-The run shows 71 gains and no lost answer. Tools gave all 100 replies, with none wrong and no model fallback. The median request fell from 0.759 s to 1.6 ms and p95 from 3.74 s to 14.5 ms. Total time fell 99.6%, because no question waits for the model any more.
+The run shows 71 gains and no lost answer. Tools gave all 100 replies, with none wrong and no model fallback. The median request fell from 0.778 s to 1.8 ms and p95 from 4.06 s to 14.2 ms. An [earlier run](solved.jsonl) of the same comparison, one commit before, took 124.740 s and 0.494 s. Total time fell 99.6%, because no question waits for the model any more.
 
 What was built:
 
@@ -29,7 +29,7 @@ How far this goes:
 
 - **Seen questions.** Each family was built by a separate author working from its share of these 100 questions, with tests that use other names, values and sentence orders. The authors' own checks against brute-force scripts found no wrong answer, and the tools answer nothing wrongly in the 400 earlier prompts either.
 - **New wording.** The tools match the sentence forms they were given. Asked the same kinds of question in someone else's words, they mostly decline. The [rewrites](../rewrites/README.md) measure that and are the next level.
-- **Speed on completed levels.** The mixed set went from 0.189 s to 0.196 s and the Python sample from 0.146 s to 0.156 s. The larger interpreter costs about 0.1 ms per Python question. The server holds about 126 MB at rest, up from 80 MB.
+- **Speed on completed levels.** The mixed set went from 0.189 s to 0.198 s and the Python sample from 0.152 s to 0.164 s. The larger interpreter costs about 0.1 ms per Python question. The server holds about 126 MB at rest, up from 80 MB.
 
 ## First attempt
 
@@ -75,12 +75,12 @@ All of these pass in the final result above.
 ~~~sh
 python3 -B evals/compare.py --suite crucible --replay evals/crucible/first.jsonl
 python3 -B evals/compare.py --suite crucible --replay evals/crucible/widened.jsonl
-python3 -B evals/compare.py --suite crucible --replay evals/crucible/solved.jsonl
+python3 -B evals/compare.py --suite crucible --replay evals/crucible/retimed.jsonl
 ~~~
 
 ~~~text
 1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32  Qwen2.5-Coder-0.5B-Instruct Q4_K_M GGUF
 35c50ab1ae9af68edb61d2b1a35dce8634a728ca0c228f51f30a78e45bd152d1  Build on main (6aab4e9)
 0b83b890c53f92646e6009fdf2c70776fbba5336706253d20aedc6173f8cb039  Widened (c52ea42)
-2006c1c8e39acb00e900c10f4fb67c1309ce3ce86b5357b0acf0cd8d967dd38f  0.4.0 (56c52b1)
+0a9802dd9b0fcb40fa316064c09e0551785c923c25147408c776493f2d8df974  0.4.0 (4327572)
 ~~~
