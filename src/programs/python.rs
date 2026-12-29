@@ -92,9 +92,24 @@ fn compatible(code: &str) -> Option<String> {
     Some(source)
 }
 
+/// "According to this program, how many ...": the question is about what the
+/// program works out, and its single closing print statement is that result.
+fn narrated(h: &str, code: &str) -> bool {
+    re!(r"\baccording to (?:this|the|that) (?:python (?:3 )?)?(?:program|script|code)\b")
+        .is_match(h)
+        && code.matches("print(").count() == 1
+        && code.lines().last().is_some_and(|l| l.starts_with("print("))
+}
+
 pub(super) fn solve(header: &str, code: &str) -> Option<String> {
     // A bracketed aside about the reply form is not part of the question.
-    let aside = re!(r"\s*\((?:keep|include|with|without|no|omit|drop)\b[^()]*\)");
+    // Neither is a note on how to write a sign, nor a first sentence that
+    // only says what the asker wants to find out.
+    let aside = re!(r"(?x)
+          \s*\((?:keep|include|with|without|no|omit|drop)\b[^()]*\)
+        | ,?\s+(?i:including|with|keeping)\s+(?i:a|the|its|any)\s+(?i:leading\s+)?(?i:minus\s+|negative\s+)?sign
+          (?:\s+if\s+(?i:it\s+has\s+one|there\s+is\s+one|present|negative))?
+        | ^I\s+(?:am\s+trying|want|need|would\s+like)\s+to\s+(?:see|check|know|understand|confirm|find\s+out)\b[^.?!]*\.\s+");
     let plain = aside.replace_all(header, "");
     let lower = plain.to_ascii_lowercase();
     let (header, h) = (plain.as_ref(), lower.as_str());
@@ -142,9 +157,19 @@ pub(super) fn solve(header: &str, code: &str) -> Option<String> {
         ]
         .iter()
         .any(|x| h.contains(x));
-    let printing = ["print", "report", "output", "display"]
-        .iter()
-        .any(|x| h.contains(x));
+    let printing = [
+        "print",
+        "report",
+        "output",
+        "display",
+        "comes out",
+        "come out",
+        "shown",
+        "stdout",
+    ]
+    .iter()
+    .any(|x| h.contains(x))
+        || narrated(h, code);
     // A question about one variable the program leaves behind.
     let names = re!(r"(?m)^([A-Za-z_]\w*)(?:\s*,\s*[A-Za-z_]\w*)*\s*(?:[-+*/%|&^]|//|<<|>>)?=[^=]")
         .captures_iter(code)

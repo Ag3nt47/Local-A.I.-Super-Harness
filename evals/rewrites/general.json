@@ -1,0 +1,250 @@
+[
+ {
+  "id": "general-v01",
+  "prompt": "The bike co-op needs April workshop takings broken down by village. Every sign-up names a rider and a workshop: the rider's record tells you the village, and the workshop's record tells you the fee per place. Sign-ups marked settled or owing both count; withdrawn ones do not. The takings for one sign-up are its number of places multiplied by the fee. Answer with a JSON object and nothing else: one key per village, with that village's total takings as an integer. Any village that has riders but took nothing still has to be listed, with the value 0.\n\nRiders\nid,name,village\nC1,Ansel,Dunmore\nC2,Bea,Kettlewick\nC3,Chidi,Dunmore\nC4,Dagny,Saltford\nC5,Emeka,Marrow Green\nC6,Fenna,Kettlewick\nC7,Goran,Saltford\nC8,Hye,Thistledown\n\nWorkshops\ncode,title,fee\nBK,Brake tune-up,18\nWT,Spoke truing,26\nPX,Puncture clinic,12\nGR,Gear indexing,31\nFB,Full bike check,45\n\nSign-ups\nref,rider,workshop,places,status\nS01,C2,WT,2,settled\nS02,C5,PX,3,owing\nS03,C1,FB,1,settled\nS04,C8,GR,2,withdrawn\nS05,C4,BK,2,settled\nS06,C3,PX,4,withdrawn\nS07,C6,GR,1,owing\nS08,C7,FB,2,withdrawn\nS09,C1,WT,3,owing\nS10,C2,BK,1,settled\nS11,C5,FB,1,withdrawn\nS12,C3,GR,2,settled\nS13,C8,PX,1,withdrawn\nS14,C4,WT,1,owing\nS15,C6,PX,5,settled\nS16,C7,BK,3,settled\nS17,C5,GR,1,settled",
+  "kind": "json",
+  "expect": {
+   "Dunmore": 185,
+   "Kettlewick": 161,
+   "Saltford": 116,
+   "Marrow Green": 67,
+   "Thistledown": 0
+  }
+ },
+ {
+  "id": "general-v02",
+  "prompt": "We need a shortlist of tutors for the Saturday programme. A tutor stays on the list only with a first-aid certificate, a punctuality score of at least 92, and no more than 3 complaints on file. Order whoever is left by sessions taught, highest first. Where sessions are equal, the tutor with fewer complaints comes first; if still level, the better punctuality score; if still level, alphabetical order of name. Give the first four names, in order, as a JSON array.\n\nname | first aid | punctuality | sessions | complaints\nAnouk | yes | 95 | 148 | 2\nBertil | no | 99 | 171 | 0\nCosima | yes | 91 | 166 | 1\nDesmond | yes | 94 | 152 | 3\nElspeth | yes | 97 | 152 | 1\nFintan | yes | 92 | 160 | 4\nGreer | yes | 96 | 148 | 2\nHamza | yes | 92 | 157 | 3\nIsolde | yes | 97 | 152 | 1\nJarrah | yes | 96 | 148 | 2\nKwame | no | 93 | 158 | 2\nLiesel | yes | 98 | 139 | 0\nMordecai | yes | 93 | 152 | 1\nNilufar | yes | 90 | 175 | 0",
+  "kind": "json",
+  "expect": [
+   "Hamza",
+   "Elspeth",
+   "Isolde",
+   "Mordecai"
+  ]
+ },
+ {
+  "id": "general-v03",
+  "prompt": "A gym chain asked members to rate every site out of 10. For each region, compute the average rating weighted by the number of ratings: multiply each site's rating count by its average, sum those products across the region, and divide by the region's total rating count. Sites that collected fewer than 30 ratings are left out altogether. Round every regional figure to two decimals. Which region comes out on top? Reply with a single line shaped like Region 8.15.\n\nsite,region,ratings,average\nJetty,Coastal,64,7.9\nDune,Coastal,28,9.6\nLighthouse,Coastal,41,8.4\nCove,Coastal,90,7.6\nBeacon,Uplands,35,9.4\nTor,Uplands,52,7.2\nFell,Uplands,29,9.9\nCairn,Uplands,30,9.0\nArcade,Midtown,120,8.3\nPlaza,Midtown,45,8.6\nExchange,Midtown,18,5.2\nLock,Lakeside,33,8.9\nBoathouse,Lakeside,76,7.8\nShore,Lakeside,24,9.8\nMarina,Lakeside,31,8.3",
+  "kind": "text",
+  "expect": "Midtown 8.38"
+ },
+ {
+  "id": "general-v04",
+  "prompt": "Corbel Library promises that someone is on its phone help line from 08:15 to 20:30. Below are today's cover shifts, listed in a random order. Shifts may overlap one another, and a few run before or after the promised hours. When one shift finishes at the exact minute another starts, the line stays covered. Within the promised hours, for how many minutes was nobody on the line, and how many separate uncovered periods were there? Answer in the form minutes/periods, e.g. 30/1.\n\nJun 16:00-17:25\nAoife 08:30-10:20\nTamsin 13:15-13:50\nSefa 11:45-12:30\nLucan 20:10-21:00\nMirek 06:50-07:35\nAoife 12:55-14:10\nJun 10:05-11:45\nSefa 18:40-19:15\nLucan 14:30-15:35\nMirek 17:10-18:05\nTamsin 19:15-19:50",
+  "kind": "text",
+  "expect": "140/6"
+ },
+ {
+  "id": "general-v05",
+  "prompt": "Pinemoor Gas works out each customer's bill for the quarter like this. Units used are the closing meter reading less the opening reading. Units 1 to 20 are charged at $0.80 apiece, units 21 to 50 (the next 30) at $1.40 apiece, and anything above 50 units at $2.20 apiece. Customers on the assist scheme have 15% taken off what they owe for units. After that a standing charge of $7.25 is added to every bill, and the discount never applies to it. Add up the bills of all nine customers. Reply with the figure alone, to two decimal places, without a currency symbol.\n\ncustomer,opening,closing,assist\nG1,3310,3324,no\nG2,870,890,yes\nG3,5126,5169,no\nG4,1404,1404,yes\nG5,2290,2340,no\nG6,761,838,yes\nG7,4015,4071,no\nG8,1999,2030,yes\nG9,642,707,no",
+  "kind": "text",
+  "expect": "484.93"
+ },
+ {
+  "id": "general-v06",
+  "prompt": "Mossgate Nursery wants to know what today's parcels will cost to send. Work out each parcel with the rules below and report the sum.\n\n1. Starting fee by region: North $5.50, South $7.00, Islands $12.00.\n2. That fee includes up to 3 kg. Beyond 3 kg, each further kilogram or fraction of one adds $1.25 for North and South and $2.50 for Islands.\n3. A priority parcel is charged 1.6 times the amount from rules 1 and 2 combined.\n4. When the plants in a parcel are worth $120 or more the parcel goes free, unless it is priority or bound for the Islands.\n\nGive only the total cost, with two decimals and no dollar sign.\n\nparcel,region,kg,plants_worth,priority\nN01,North,2.4,48,no\nN02,South,3.0,119.99,no\nN03,Islands,5.2,60,no\nN04,North,6.0,120,no\nN05,South,3.1,135,yes\nN06,Islands,3.0,240,no\nN07,North,7.6,75,yes\nN08,South,9.3,88,no\nN09,South,4.5,300,no\nN10,Islands,8.9,95,yes\nN11,North,1.2,160,yes",
+  "kind": "text",
+  "expect": "143.75"
+ },
+ {
+  "id": "general-v07",
+  "prompt": "Quillfeather Music School puts a late charge on tuition bills. No charge applies when a bill is settled early or exactly on its due date. For any other bill, the number of days late is the settlement date minus the due date. Each of the first 7 late days costs $3.00 and each late day beyond the seventh costs $1.75, with the charge limited to at most 20% of the bill's amount. A bill shown as open counts as settled on 2026-11-30. September and November have 30 days, October has 31. What is the sum of all the late charges? Answer with just the amount, two decimals, no currency symbol.\n\nbill,amount,due,settled\nT01,210,2026-09-10,2026-09-10\nT02,145,2026-09-25,2026-10-02\nT03,80,2026-10-05,2026-10-19\nT04,360,2026-10-20,2026-11-06\nT05,95,2026-10-31,2026-11-01\nT06,400,2026-09-18,2026-09-12\nT07,250,2026-11-12,open\nT08,520,2026-09-28,2026-11-20\nT09,66,2026-11-27,open",
+  "kind": "text",
+  "expect": "229.25"
+ },
+ {
+  "id": "general-v08",
+  "prompt": "Pinecrest Marina charges for berths by the day. February 2027 has 28 days. Each line below is charged the berth type's monthly price multiplied by the number of days occupied and divided by 28; the day of arrival and the day of departure are both occupied days. An owner who appears on several lines pays the total of those lines. Any owner whose February total works out below $70 is billed a flat $70. Monthly prices: Dinghy $182, Cruiser $266, Yacht $434. Answer with a JSON object only, giving each owner's February bill in dollars as a number.\n\nowner,berth,arrival day,departure day\nOdalys,Cruiser,1,28\nFerenc,Dinghy,9,28\nMaelle,Dinghy,1,12\nMaelle,Yacht,13,28\nCorwin,Yacht,1,18\nZuri,Cruiser,4,14\nZuri,Yacht,15,21\nHalvard,Dinghy,20,28\nPetronel,Yacht,25,28\nBashir,Cruiser,21,28",
+  "kind": "json",
+  "expect": {
+   "Odalys": 266,
+   "Ferenc": 130,
+   "Maelle": 326,
+   "Corwin": 279,
+   "Zuri": 213,
+   "Halvard": 70,
+   "Petronel": 70,
+   "Bashir": 76
+  }
+ },
+ {
+  "id": "general-v09",
+  "prompt": "Please balance the storeroom at Wren & Thimble. Take the starting quantities, work through the movement log in order, and set what you get against the hand count at the bottom. DELIVERY puts units into stock and SOLD takes them out; REFUND puts returned units back; DAMAGED takes units out; RELABEL a->b n removes n units from item a and adds them to item b (stock that was filed under the wrong name). Answer with a JSON object only. It should list just the items where the hand count and your figure disagree, each with the hand count minus your figure.\n\nStarting: button=340, felt=75, needle=150, ribbon=60, thread=110, zipper=48\n\nMovements:\nSOLD button 85\nDELIVERY ribbon 40\nSOLD thread 26\nRELABEL needle->button 30\nDAMAGED felt 4\nSOLD zipper 19\nREFUND thread 2\nSOLD ribbon 33\nDELIVERY zipper 24\nSOLD needle 45\nRELABEL ribbon->felt 12\nSOLD felt 28\nDAMAGED zipper 3\nREFUND button 10\nSOLD button 120\nDELIVERY thread 50\nSOLD thread 61\nSOLD needle 18\n\nHand count: button=175, felt=57, needle=52, ribbon=55, thread=75, zipper=49",
+  "kind": "json",
+  "expect": {
+   "felt": 2,
+   "needle": -5,
+   "zipper": -1
+  }
+ },
+ {
+  "id": "general-v10",
+  "prompt": "Clean up this list of raffle entries. Treat two entries as one entrant when their email addresses match with letter case disregarded, or when their mobile numbers are left with identical digits after stripping out everything that is not a digit. An empty mobile field never matches anything. Ignore the names completely. Matching carries through: when entry A matches entry B and entry B matches entry C, all three belong to a single entrant. For every entrant take the smallest entry number, and reply with those numbers as a JSON array sorted from low to high.\n\nentry | entrant | email | mobile\n1 | Odile Marchetti | odile.m@postal.example | 0161 555 0131\n2 | Tavish Reid | tavish@reidjoinery.example | 555-0188\n3 | Priyanka Nair | p.nair@postal.example |\n4 | O. Marchetti | odile@marchetti.example | (0161) 555-0131\n5 | Tav Reid | TAVISH@ReidJoinery.example | 555 0164\n6 | Lorenzo Abbiati | lorenzo@postal.example | 555-0102\n7 | Priyanka N. | P.Nair@Postal.example | 555.0147\n8 | T. Reid | treid@postal.example | 5550164\n9 | Wilhelmina Daku | mina@daku.example | 555-0120\n10 | Lorenzo Abbiati | l.abbiati@postal.example |\n11 | P. Nair | priya@nairfamily.example | 555 0147\n12 | Soren Vik | soren.vik@postal.example |\n13 | Mina Daku | wdaku@postal.example | 555-0120\n14 | Soren Vik | soren_vik@postal.example |\n15 | Odile M. | Odile@Marchetti.example |",
+  "kind": "json",
+  "expect": [
+   1,
+   2,
+   3,
+   6,
+   9,
+   10,
+   12,
+   14
+  ]
+ },
+ {
+  "id": "general-v11",
+  "prompt": "Add up how much of each liquid the kitchen kept from this delivery note. A line reads liquid, amount. Where a third field says SENT BACK, that line does not count at all. The liquid names vary only in capitalisation and extra spaces, so merge those and report every name in lower case with one space between words. Unit spellings can be upper, lower or mixed case. Express everything in millilitres, taking 1 l = 1000 ml, 1 gal = 3785 ml and 1 pt = 473 ml. Answer with a JSON object whose keys are the liquid names and whose values are the total millilitres as integers.\n\nOlive Oil, 3.5 L\napple  juice, 3 gal\nRICE VINEGAR, 650 ml\n Soy Sauce, 2 pt\nolive oil, 1 GAL\nApple Juice, 1.75 l, SENT BACK\noat milk, 6 l\nRice  Vinegar, 4 PT\nSOY SAUCE, 0.6 L\nOat Milk, 2 gal, SENT BACK\napple juice, 900 ML\nolive  oil, 3 pt\nsoy sauce, 250 ml\nOAT MILK, 5 Pt\nrice vinegar, 1.4 l\nOlive Oil, 300 ml, SENT BACK",
+  "kind": "json",
+  "expect": {
+   "olive oil": 8704,
+   "apple juice": 12255,
+   "rice vinegar": 3942,
+   "soy sauce": 1796,
+   "oat milk": 8365
+  }
+ },
+ {
+  "id": "general-v12",
+  "prompt": "Here is the swipe log from the side door, one line per swipe: time, badge, outcome. A badge gets suspended the instant its last four swipes have all been DENIED, provided the earliest of those four is at most 15 minutes older than the latest. A GRANTED swipe counts as a swipe as well, so it interrupts a string of DENIED ones. Swipes by other badges make no difference to a badge's own sequence. Which badge is the first to be suspended, and when? Answer in the form badge HH:MM:SS.\n\n09:02:10 K-114 DENIED\n09:03:45 P-027 DENIED\n09:05:20 T-390 GRANTED\n09:06:05 K-114 DENIED\n09:08:30 P-027 DENIED\n09:10:15 K-114 DENIED\n09:12:40 P-027 DENIED\n09:13:05 R-552 DENIED\n09:14:50 K-114 GRANTED\n09:17:30 K-114 DENIED\n09:18:00 R-552 DENIED\n09:19:10 P-027 DENIED\n09:20:05 K-114 DENIED\n09:21:30 R-552 DENIED\n09:22:45 K-114 DENIED\n09:24:00 P-027 DENIED\n09:25:00 R-552 GRANTED\n09:26:10 K-114 DENIED\n09:27:20 P-027 DENIED\n09:28:40 T-390 DENIED",
+  "kind": "text",
+  "expect": "K-114 09:26:10"
+ },
+ {
+  "id": "general-v13",
+  "prompt": "Convert this permit list to JSON for the barrier software. The result is a single object keyed by car park name. Under each key goes an array of objects, each having exactly two keys: \"plate\" (a string) and \"bay\" (a number). Within each array, order the objects by bay number from lowest to highest. Skip every permit whose state is not valid, and drop any car park left with no permits at all. Return only the JSON.\n\nplate | car park | bay | state\nKD21 XRT | Orchard Lane | 14 | valid\nPF19 OMB | Canal Side | 207 | expired\nYS70 HJN | Tannery Yard | 31 | valid\nBT22 WLC | Orchard Lane | 3 | valid\nMV18 ZPA | Foundry Row | 52 | revoked\nGN23 EKU | Canal Side | 219 | valid\nLC68 RDY | Tannery Yard | 8 | pending\nHX20 TFS | Canal Side | 201 | valid\nWA24 JQB | Orchard Lane | 27 | expired\nSE71 NVG | Foundry Row | 49 | pending\nDO17 CIM | Tannery Yard | 12 | valid\nRU69 BYH | Orchard Lane | 9 | valid\nFJ25 KAZ | Canal Side | 230 | revoked",
+  "kind": "json",
+  "expect": {
+   "Orchard Lane": [
+    {
+     "plate": "BT22 WLC",
+     "bay": 3
+    },
+    {
+     "plate": "RU69 BYH",
+     "bay": 9
+    },
+    {
+     "plate": "KD21 XRT",
+     "bay": 14
+    }
+   ],
+   "Tannery Yard": [
+    {
+     "plate": "DO17 CIM",
+     "bay": 12
+    },
+    {
+     "plate": "YS70 HJN",
+     "bay": 31
+    }
+   ],
+   "Canal Side": [
+    {
+     "plate": "HX20 TFS",
+     "bay": 201
+    },
+    {
+     "plate": "GN23 EKU",
+     "bay": 219
+    }
+   ]
+  }
+ },
+ {
+  "id": "general-v14",
+  "prompt": "Every hire in the list covers all the days from its first date to its last date, with both of those dates counted. Work out how many chargeable days each hire contains. Chargeable days are Mondays to Fridays, except for the three days the depot is shut: 2026-09-21, 2026-10-12 and 2026-11-11. To help with the calendar, 2026-09-01 falls on a Tuesday; September and November have 30 days and October has 31. Answer with a JSON object that maps each hire code to its count of chargeable days.\n\nhire,first,last\nR1,2026-09-01,2026-09-11\nR2,2026-09-17,2026-09-30\nR3,2026-09-26,2026-10-04\nR4,2026-10-09,2026-10-13\nR5,2026-10-10,2026-10-12\nR6,2026-10-05,2026-11-13\nR7,2026-11-09,2026-11-20",
+  "kind": "json",
+  "expect": {
+   "R1": 9,
+   "R2": 9,
+   "R3": 5,
+   "R4": 2,
+   "R5": 0,
+   "R6": 28,
+   "R7": 9
+  }
+ },
+ {
+  "id": "general-v15",
+  "prompt": "These documents need new names before they go into the records folder. Do the following to each one:\n1. Every name opens with a date in the form MM.DD.YYYY. Change it to YYYY-MM-DD.\n2. Delete any draft tag - a number in square brackets such as [2] - and the space just before it.\n3. Make all letters lower case, the extension included.\n4. In the title (everything after the date and before the extension) replace each space and each hyphen with an underscore.\n5. Put two underscores between the date and the title.\nExample: 06.09.2024 Old-Notes Copy [7].Md becomes 2024-06-09__old_notes_copy.md\nReply with the new names in a JSON array, most recent date first and earliest date last.\n\n03.11.2026 Roof Survey-Signed.PDF\n11.03.2026 Tenant-List [2].Ods\n07.04.2025 Boiler Service Log.RTF\n04.07.2025 Smoke-Alarm Test [5].Png\n12.30.2025 Annual Accounts-Draft [1].ODS\n01.02.2026 Key Register.Csv\n02.01.2026 Gas-Safety North Block [3].PDF\n09.19.2025 Lift Inspection.pdf",
+  "kind": "json",
+  "expect": [
+   "2026-11-03__tenant_list.ods",
+   "2026-03-11__roof_survey_signed.pdf",
+   "2026-02-01__gas_safety_north_block.pdf",
+   "2026-01-02__key_register.csv",
+   "2025-12-30__annual_accounts_draft.ods",
+   "2025-09-19__lift_inspection.pdf",
+   "2025-07-04__boiler_service_log.rtf",
+   "2025-04-07__smoke_alarm_test.png"
+  ]
+ },
+ {
+  "id": "general-v16",
+  "prompt": "Write the late-return reminder for the hirer in the list whose item is furthest past its return date, taking today as 2026-11-23. The number of days late is 2026-11-23 minus the return-by date. Complete the template below and reply with nothing but the filled-in text:\n\nDear {first name}, the {item} was due back on {return-by date}, which makes it {days} days late. Late charge so far: ${charge}\n\nThe return-by date should read full month name, day, comma, year, like April 9, 2025. Trade accounts are charged $1.40 for each day late and Casual accounts $2.25 for each day late; the charge stops growing at $60.00 and is always written with two decimals. October has 31 days.\n\nhirer | account | item | return by\nBenedikt Aalto | Casual | tile cutter | 2026-10-15\nShanthi Perera | Trade | cement mixer | 2026-10-13\nRoisin Gallagher | Casual | floor sander | 2026-11-02\nEmre Yildiz | Trade | scaffold tower | 2026-10-31\nLucinda Okafor | Casual | pressure washer | 2026-11-25\nMatthias Brandt | Trade | wallpaper steamer | 2026-10-20",
+  "kind": "text",
+  "expect": "Dear Shanthi, the cement mixer was due back on October 13, 2026, which makes it 41 days late. Late charge so far: $57.40"
+ },
+ {
+  "id": "general-v17",
+  "prompt": "Six kart drivers, seeded 1 to 6, race a knockout. Seeds 1 and 2 skip the opening round. Opening heats: seed 3 against seed 6, and seed 4 against seed 5. In semi-final A seed 1 faces whoever won the 4 against 5 heat; in semi-final B seed 2 faces whoever won the 3 against 6 heat. The semi-final winners contest the final. Each race is settled by the lap times listed for that round, in seconds, and the quicker (lower) time goes through. When both drivers set the same time, the driver carrying the larger seed number advances. Listed below is the time each driver sets in every round they get to. Who takes the title, and who is beaten in the final? Answer as Winner/Loser.\n\nseed | driver | heat | semi | final\n1 | Ragnhild | bye | 71.4 | 69.8\n2 | Caius | bye | 70.2 | 70.5\n3 | Thandi | 72.6 | 69.9 | 71.0\n4 | Ulrich | 73.1 | 70.8 | 68.9\n5 | Marisol | 73.1 | 71.4 | 70.1\n6 | Enzo | 72.9 | 70.0 | 68.5",
+  "kind": "text",
+  "expect": "Marisol/Thandi"
+ },
+ {
+  "id": "general-v18",
+  "prompt": "Build the closing table of the six-team indoor hockey league from the scores below. Four points go to the winner of a match, two to each side for a draw and none for a defeat. There is one extra rule: a team beaten by exactly one goal picks up 1 consolation point. Rank the teams on points; teams level on points are separated by number of wins, then by goal difference (goals for minus goals against), and finally alphabetically by name. Every line gives the home side, home goals-away goals, and the away side. Answer with a JSON array, top of the table first, in which every element is a two-item array [team, points], such as [[\"A\",12],[\"B\",7]].\n\nRavens 1-1 Stoats\nPikes 1-3 Wolds\nTarns 1-2 Moths\nStoats 4-1 Pikes\nWolds 1-2 Ravens\nMoths 2-3 Pikes\nTarns 1-1 Stoats\nRavens 1-0 Tarns\nWolds 1-0 Moths\nStoats 0-0 Wolds\nPikes 3-2 Tarns\nMoths 2-1 Ravens",
+  "kind": "json",
+  "expect": [
+   [
+    "Wolds",
+    11
+   ],
+   [
+    "Ravens",
+    11
+   ],
+   [
+    "Moths",
+    10
+   ],
+   [
+    "Stoats",
+    10
+   ],
+   [
+    "Pikes",
+    8
+   ],
+   [
+    "Tarns",
+    5
+   ]
+  ]
+ },
+ {
+  "id": "general-v19",
+  "prompt": "Six colleagues - Anika, Bolaji, Cathal, Daisuke, Elif and Frode - split the costs of a conference trip. On each line you get the person who paid, how many dollars, and who the cost is shared among, always in equal portions. \"all\" stands for the whole group of six. Whoever paid only owes a portion when their own name is in the sharing list. Find each person's balance: everything they paid out, less the sum of the portions they owe. Answer with a JSON object giving that balance for each of the six names as a number, where a positive figure means the person is owed money and a negative one means they owe it.\n\npayer | dollars | shared among\nAnika | 540 | all\nBolaji | 132 | Bolaji, Cathal, Elif, Frode\nCathal | 75 | Anika, Daisuke, Elif\nDaisuke | 210 | all\nElif | 96 | Elif, Anika\nFrode | 64 | Bolaji, Cathal, Daisuke, Frode\nBolaji | 180 | all\nCathal | 57 | Cathal, Frode, Daisuke\nElif | 88 | Anika, Bolaji, Cathal, Frode\nDaisuke | 39 | Daisuke, Elif, Anika",
+  "kind": "json",
+  "expect": {
+   "Anika": 277,
+   "Bolaji": 86,
+   "Cathal": -113,
+   "Daisuke": 21,
+   "Elif": -90,
+   "Frode": -181
+  }
+ },
+ {
+  "id": "general-v20",
+  "prompt": "Work out gross pay for the warehouse team for the week. The length of a shift is its finish time minus its start time. Any shift lasting more than 5 hours loses 45 minutes as an unpaid meal break; shifts of 5 hours exactly, or shorter, lose nothing. From Monday to Friday, up to 7 paid hours in a shift are paid at the standard hourly rate, and paid hours past 7 in the same shift are paid at one and a half times that rate. At the weekend (Saturday or Sunday) all paid hours are paid at 1.75 times the standard rate and the time-and-a-half rule is not used. Standard rates per hour: Ignatius $16.00, Marit $19.20, Deshawn $20.80, Xiomara $24.00. Answer with a JSON object only, giving the week's gross pay in dollars for each person as a number.\n\nname,day,start,finish\nIgnatius,Mon,06:00,15:15\nIgnatius,Wed,06:00,11:00\nIgnatius,Sat,07:00,12:30\nMarit,Tue,13:00,21:45\nMarit,Thu,13:00,20:45\nMarit,Fri,14:00,18:30\nMarit,Sun,09:00,17:00\nDeshawn,Mon,05:30,16:00\nDeshawn,Wed,05:30,10:45\nDeshawn,Sat,06:00,16:15\nXiomara,Tue,08:00,13:00\nXiomara,Thu,08:00,18:15\nXiomara,Fri,08:15,16:00\nXiomara,Sun,10:00,14:45",
+  "kind": "json",
+  "expect": {
+   "Ignatius": 361,
+   "Marit": 627.6,
+   "Deshawn": 670.8,
+   "Xiomara": 745.5
+  }
+ }
+]

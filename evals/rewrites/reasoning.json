@@ -1,0 +1,297 @@
+[
+ {
+  "id": "reason-v01",
+  "prompt": "At a charity concert, 140 seats were sold in three price bands: stalls at $11, circle at $7 and gallery at $4. Altogether the box office took in exactly $1230. The number of circle seats sold was eight fewer than three times the number of gallery seats. Work out how many seats were sold in each band. Answer with nothing but a JSON object using the keys \"stalls\", \"circle\" and \"gallery\", each with an integer value.",
+  "kind": "json",
+  "expect": {
+   "stalls": 76,
+   "circle": 46,
+   "gallery": 18
+  }
+ },
+ {
+  "id": "reason-v02",
+  "prompt": "Forty parcels are stacked on a delivery trolley. Every parcel weighs 2 kg, 5 kg or 13 kg, each of the three weights occurs at least once, and the whole load comes to exactly 196 kg. The 13 kg parcels outnumber the 5 kg parcels. How many of the parcels weigh 2 kg? Give your answer as digits only.",
+  "kind": "text",
+  "expect": "28"
+ },
+ {
+  "id": "reason-v03",
+  "prompt": "A rainwater tank has two feed pipes and one outlet. On its own, the north pipe would take 10 hours to fill the tank from empty and the south pipe would take 15 hours; with both pipes off, the open outlet would drain a full tank in 12 hours. Every flow is steady, and flows running together simply combine. The tank is empty at 05:30, when the north pipe is opened with the outlet closed. The south pipe is opened at 06:15. The outlet is opened at 06:45 and closed again at 07:15, and it is closed at every other time. Neither pipe is shut off before the tank is full. When does the tank become full? Answer with the time in HH:MM form.",
+  "kind": "text",
+  "expect": "12:03"
+ },
+ {
+  "id": "reason-v04",
+  "prompt": "Three gardeners are mowing a meadow. Mowing alone, Dara would need 14 hours for the whole meadow, Emil would need 21 hours and Finn 6 hours, each at a constant rate, and their rates add up whenever they mow together. They all begin at 06:30. Finn goes home at 07:15 and does not come back. Dara and Emil keep mowing until 08:15, when they both break off for a rest. Dara starts again at 08:45 and Emil at 09:05, and after that each of them keeps going until the meadow is done. When is the mowing complete? Answer with the 24-hour time as HH:MM and nothing else.",
+  "kind": "text",
+  "expect": "14:29"
+ },
+ {
+  "id": "reason-v05",
+  "prompt": "Tomas travels from Harlow Bay to Marrow with a change of planes in Sennick. Clocks in Sennick always run 4 hours behind those in Harlow Bay, and clocks in Marrow always run 8 hours ahead of those in Sennick. He takes off from Harlow Bay at 23:15 on Tuesday by Harlow Bay time, and that flight takes 7 hours 35 minutes. After a stopover of 3 hours 50 minutes in Sennick he boards a second flight, which takes 9 hours 45 minutes. On what day and at what local time does he touch down in Marrow? Answer with only the weekday written out in full followed by the 24-hour time, in the style Sunday 18:40.",
+  "kind": "text",
+  "expect": "Thursday 00:25"
+ },
+ {
+  "id": "reason-v06",
+  "prompt": "A hall clock and a kitchen clock are both put right at 05:00. After that the hall clock runs fast, gaining exactly 4 minutes for every real hour that passes, while the kitchen clock runs slow, losing exactly 6 minutes for every real hour; both rates are perfectly steady. At the moment the hall clock reads 13:00 on the same day, the kitchen clock (and only the kitchen clock) is put right again, after which it keeps losing time exactly as before. What time is on the kitchen clock at the moment the hall clock reads 21:00 that evening? Answer with the time as HH:MM.",
+  "kind": "text",
+  "expect": "19:15"
+ },
+ {
+  "id": "reason-v07",
+  "prompt": "A sailing regatta takes place each year on the second Saturday of August. You are told that 1 January 2031 is a Wednesday and that the usual calendar applies, with 2032 being a leap year. What is the date of the regatta in 2032? Answer in the form YYYY-MM-DD with nothing else.",
+  "kind": "text",
+  "expect": "2032-08-14"
+ },
+ {
+  "id": "reason-v08",
+  "prompt": "A permit office is open from Monday to Friday, but it stays shut on 24 December, 31 December and 3 January. An application is lodged on Thursday 16 December 2027. The decision is issued on the 10th working day after the day of lodging; the day of lodging does not count as one of the ten. What is the date of the decision? Answer in the form YYYY-MM-DD and nothing else.",
+  "kind": "text",
+  "expect": "2028-01-04"
+ },
+ {
+  "id": "reason-v09",
+  "prompt": "A bookshop prices an atlas at 60% more than the shop itself paid the publisher for it. During a clearance the marked price is reduced by 15%. A loyalty-card holder gets a further 20% off the clearance price, and 5% sales tax is then added to the amount the card holder is charged. The card holder ends up paying $199.92. What did the shop pay the publisher for the atlas, in dollars? Answer with digits only.",
+  "kind": "text",
+  "expect": "175"
+ },
+ {
+  "id": "reason-v10",
+  "prompt": "A tub contains 60 litres of squash that is 20% cordial by volume; everything else in it is water. To begin with, 18 litres are ladled out and 18 litres of a stronger squash, 70% cordial, are poured in, and the tub is mixed well. Next, 12 litres are ladled out and 12 litres of pure water are poured in. What percentage of the tub's contents is now cordial? Answer with the number alone, leaving out the percent sign.",
+  "kind": "text",
+  "expect": "28"
+ },
+ {
+  "id": "reason-v11",
+  "prompt": "Five housemates - Tessa, Ulrich, Vera, Wim and Yara - each play a different instrument (flute, cello, drums, harp or banjo) and each have a different favourite drink (tea, cocoa, cider, milk or juice). Vera's drink is milk. The drummer's drink is tea. Whoever likes cider plays the harp. Tessa plays neither the flute nor the drums. Wim is not the harpist and does not drink tea. Yara does not play the harp, and her drink is neither tea nor cocoa. The person who likes cocoa plays neither the cello nor the flute. The flute player does not drink juice. Which instrument does each housemate play? Answer with only a JSON object that has the five names as keys and, for each, one of the words flute, cello, drums, harp or banjo as the value.",
+  "kind": "json",
+  "expect": {
+   "Tessa": "harp",
+   "Ulrich": "drums",
+   "Vera": "flute",
+   "Wim": "banjo",
+   "Yara": "cello"
+  }
+ },
+ {
+  "id": "reason-v12",
+  "prompt": "Five market stalls stand in a line and are numbered 1 to 5 from west to east. Greta, Hugo, Inez, Jonas and Kira run one stall each, and each stall sells one different thing: honey, candles, pottery, wool or spices. Honey is sold at stall 2. Hugo's stall is the very next one to the east of the pottery stall. Inez's stall has a higher number than Hugo's. Jonas's stall number and Hugo's stall number add up to 5. Kira's stall has an odd number. There are exactly two stalls between the wool stall and the candle stall. The wool stall is right beside Greta's stall. Who runs which stall? Answer with only a JSON array listing the five names in stall order, from stall 1 to stall 5.",
+  "kind": "json",
+  "expect": [
+   "Jonas",
+   "Greta",
+   "Kira",
+   "Hugo",
+   "Inez"
+  ]
+ },
+ {
+  "id": "reason-v13",
+  "prompt": "Seven cyclists - Lars, Mona, Nico, Opal, Pete, Rosa and Stan - completed a hill climb, and no two of them shared a place. Rosa finished ahead of Lars, and Lars finished ahead of Stan. Stan in turn finished ahead of Pete. Opal took the place directly behind Pete. Exactly one rider finished between Nico and Stan, and exactly two riders finished between Lars and Pete. In what order did the seven finish? Answer with only a JSON array of the names in finishing order, winner first.",
+  "kind": "json",
+  "expect": [
+   "Rosa",
+   "Nico",
+   "Lars",
+   "Stan",
+   "Mona",
+   "Pete",
+   "Opal"
+  ]
+ },
+ {
+  "id": "reason-v14",
+  "prompt": "Six guards stand at a castle gate. Each one is either a truth-teller, who only ever says true things, or a liar, who only ever says false things. Kofi says: \"Oskar is a truth-teller.\" Liv says: \"Exactly four of the six of us are liars.\" Milo says: \"Nadia is a truth-teller and Liv is a liar.\" Nadia says: \"Liv and Petra are of the same kind.\" Oskar says: \"Petra is a truth-teller.\" Petra says: \"Nadia is a liar.\" Which guards are the liars? Answer with only a JSON array of the liars' names, sorted alphabetically.",
+  "kind": "json",
+  "expect": [
+   "Liv",
+   "Milo",
+   "Nadia"
+  ]
+ },
+ {
+  "id": "reason-v15",
+  "prompt": "Someone left the paddock gate open last night, and it was exactly one of six stable hands: Agnes, Boris, Carla, Deepak, Enid and Faisal. Agnes says: \"It was Boris or Faisal.\" Boris says: \"It was Deepak or Faisal.\" Carla says: \"It was Deepak.\" Deepak says: \"It was not me.\" Enid says: \"It was Boris, Carla or Deepak.\" Faisal says: \"It was not Agnes.\" Only one of these six statements is true; the other five are false. Who left the gate open? Answer with just the name.",
+  "kind": "text",
+  "expect": "Agnes"
+ },
+ {
+  "id": "reason-v16",
+  "prompt": "Seven hamlets are linked by two-way lanes, and these are the only lanes there are (distances in miles): Penn-Quorn 5, Penn-Salt 19, Quorn-Rudge 7, Quorn-Salt 9, Quorn-Thorpe 18, Rudge-Salt 4, Rudge-Thorpe 9, Salt-Thorpe 3, Thorpe-Upton 13, Thorpe-Wick 10, Upton-Wick 8. How many miles is the shortest way from Penn to Wick when all the lanes can be used, and how many miles is it when the Salt-Thorpe lane is flooded and cannot be used? Answer with only a JSON object that has the keys \"normal\" and \"flooded\", each with an integer value.",
+  "kind": "json",
+  "expect": {
+   "normal": 27,
+   "flooded": 31
+  }
+ },
+ {
+  "id": "reason-v17",
+  "prompt": "Building a footbridge involves eight jobs, which take the following numbers of weeks: J 3, K 5, L 4, M 2, N 6, P 3, Q 5, R 2. No job may begin until every job it relies on is complete: L relies on J; M relies on J and K; N relies on K; P relies on L and M; Q relies on M and N; R relies on P and Q. J and K rely on nothing, and there is no limit on how many jobs can be under way at once. What is the least number of weeks in which the whole bridge can be built, and what is the largest number of extra weeks that job M by itself could take, beyond its stated time, without making that least number any bigger? Answer with only a JSON object with the keys \"weeks\" and \"slack\", both integers.",
+  "kind": "json",
+  "expect": {
+   "weeks": 18,
+   "slack": 4
+  }
+ },
+ {
+  "id": "reason-v18",
+  "prompt": "Fitting out a workshop takes eight jobs with these lengths in hours: K 5, L 6, M 4, N 4, P 3, R 3, S 7, T 2. Some jobs must wait until others have been completed: M needs L; N needs K and L; P needs K and M; R needs L; S needs N and R; T needs L. There are just two fitters. Either fitter can do any job, a fitter works on only one job at a time, and once a job is begun the same fitter carries it through to the end without interruption. What is the smallest number of hours needed to get all eight jobs done? Answer with digits only.",
+  "kind": "text",
+  "expect": "18"
+ },
+ {
+  "id": "reason-v19",
+  "prompt": "Eight mountain huts - Kestrel, Lark, Merlin, Osprey, Plover, Raven, Swift and Teal - are to be linked by footpaths so that a walker can get from any hut to any other, passing through other huts if need be. Paths can be built only along the following lines, and the cost of each is given in hundreds of florins: Kestrel-Merlin 19, Kestrel-Osprey 10, Lark-Merlin 5, Lark-Osprey 13, Lark-Plover 15, Merlin-Osprey 18, Merlin-Plover 4, Osprey-Plover 9, Osprey-Swift 16, Plover-Raven 14, Raven-Swift 6, Raven-Teal 11. A sponsor insists that the Lark-Osprey path be built no matter what. What is the smallest possible total cost, in hundreds of florins, of a set of paths that includes that one and links all eight huts? Answer with digits only.",
+  "kind": "text",
+  "expect": "63"
+ },
+ {
+  "id": "reason-v20",
+  "prompt": "Eight different framed pictures are to hang in one row along a corridor wall: four portraits, two maps and two sketches. How many different left-to-right orders are possible if the four portraits must hang together as one unbroken group and the two maps must not hang next to each other? Answer with the number only.",
+  "kind": "text",
+  "expect": "1728"
+ },
+ {
+  "id": "reason-v21",
+  "prompt": "Among the whole numbers from 1 to 1200 inclusive, how many are multiples of at least one of 8, 12 and 18 without being multiples of 9? Answer with digits only.",
+  "kind": "text",
+  "expect": "167"
+ },
+ {
+  "id": "reason-v22",
+  "prompt": "A crate contains more than 1500 but fewer than 2500 bolts. When the bolts are bagged in eights, 5 are left over; bagged in nines, 2 are left over; bagged in seventeens, 6 are left over. How many bolts does the crate contain? Answer with the number only.",
+  "kind": "text",
+  "expect": "1757"
+ },
+ {
+  "id": "reason-v23",
+  "prompt": "Find the remainder when 6^95 + 10^95 + 11^95 is divided by 17, where ^ denotes exponentiation. Answer with digits only.",
+  "kind": "text",
+  "expect": "12"
+ },
+ {
+  "id": "reason-v24",
+  "prompt": "The combination of a safe is a four-digit number in which no digit is repeated and the digits total 21. The third digit is double the first digit, and the last digit is 1 more than the second digit. What is the combination? Answer with the four digits only.",
+  "kind": "text",
+  "expect": "2748"
+ },
+ {
+  "id": "reason-v25",
+  "prompt": "The six-digit number 31P9Q6 has two unknown digits, shown as P and Q; they could be equal or different. The number is a multiple of 88. What is the number? Answer with the six digits only.",
+  "kind": "text",
+  "expect": "316976"
+ },
+ {
+  "id": "reason-v26",
+  "prompt": "A pouch contains 6 amber beads, 2 violet beads and 7 teal beads. Three beads are taken out at random, one after another, without putting any back. What is the probability that the three beads show exactly two different colours between them? Answer with a fraction in lowest terms, written a/b.",
+  "kind": "text",
+  "expect": "316/455"
+ },
+ {
+  "id": "reason-v27",
+  "prompt": "Three fair six-sided dice are thrown, and the total of the three faces is 12. Given that, what is the probability that at least one of the dice shows a 3? Answer with only a fraction in lowest terms, written a/b.",
+  "kind": "text",
+  "expect": "9/25"
+ },
+ {
+  "id": "reason-v28",
+  "prompt": "The first two terms of a sequence are 7 and 2. Each term after that is found from the two terms just before it: take their sum; when the sum is even the next term is half of it, and when the sum is odd the next term is the sum plus 3. That makes the third term 12 and the fourth term 7. What is the 18th term? Answer with digits only.",
+  "kind": "text",
+  "expect": "682"
+ },
+ {
+  "id": "reason-v29",
+  "prompt": "Nine reels of cable weigh 39, 37, 35, 32, 31, 28, 27, 17 and 13 kg. They are to be loaded onto handcarts, each of which can take a load of at most 65 kg, and a reel cannot be divided between carts. What is the fewest carts needed so that all nine reels are loaded at the same time? Answer with digits only.",
+  "kind": "text",
+  "expect": "5"
+ },
+ {
+  "id": "reason-v30",
+  "prompt": "On the island of Morn the only coins are worth 1, 7, 16 and 24 pips. A fare of exactly 85 pips has to be paid using as few coins as possible, and no change is given. Which coins are used? Answer with only a JSON array of the coin values as numbers, from largest to smallest, listing a value once for every coin of that value used.",
+  "kind": "json",
+  "expect": [
+   24,
+   24,
+   16,
+   7,
+   7,
+   7
+  ]
+ },
+ {
+  "id": "reason-v31",
+  "prompt": "A lorry covers 175 miles at a constant 50 miles per hour. It uses 20 litres of fuel for every 100 km, fuel is priced at 1.50 florins a litre, and the driver earns 16 florins for each hour at the wheel. Counting 1 mile as exactly 1.6 km, what do the fuel and the driver's wages for the journey come to altogether, in florins? Answer with digits only.",
+  "kind": "text",
+  "expect": "140"
+ },
+ {
+  "id": "reason-v32",
+  "prompt": "A double-track railway, with one track for each direction, joins Holm and Yarrow, which are 240 km apart. A stopping train sets out from Holm towards Yarrow at 08:10, travelling at 72 km/h; at a halt 72 km out of Holm it waits for 24 minutes and then continues at 72 km/h. A fast train sets out from Yarrow towards Holm at 08:50 and keeps to a steady 112 km/h with no stops. At what time do the trains pass one another? Answer as HH:MM only.",
+  "kind": "text",
+  "expect": "10:02"
+ },
+ {
+  "id": "reason-v33",
+  "prompt": "A paint shop stocks white, grey and blue paint, and the amounts in stock are in the ratio 7 : 5 : 3 by volume. The shop then sells 24 litres of white and 12 litres of grey and takes delivery of 9 litres of blue, after which the amounts of white, grey and blue are in the ratio 9 : 7 : 6. How many litres of the three paints together did the shop have to begin with? Answer with digits only.",
+  "kind": "text",
+  "expect": "225"
+ },
+ {
+  "id": "reason-v34",
+  "prompt": "Eight colleagues - Ilse, Jarek, Kaya, Leif, Maud, Nadim, Orla and Piotr - take the eight equally spaced chairs at a round table, all facing the middle. Leif is in the chair immediately clockwise from Nadim, and Jarek is in the chair immediately clockwise from Maud. Piotr is directly across the table from Leif. None of Leif, Orla and Piotr sits next to Ilse. Orla does not sit next to Jarek. Who sits where, beginning with Ilse and moving clockwise round the table? Answer with only a JSON array of the eight names in that order.",
+  "kind": "json",
+  "expect": [
+   "Ilse",
+   "Nadim",
+   "Leif",
+   "Orla",
+   "Maud",
+   "Jarek",
+   "Piotr",
+   "Kaya"
+  ]
+ },
+ {
+  "id": "reason-v35",
+  "prompt": "Trams from Pell to Quill start at 06:50 and then run every 20 minutes; the ride takes 35 minutes. Trains from Quill to Roan start at 07:20 and then run every 30 minutes; the ride takes 52 minutes. Boats from Roan to Stowe leave at 17 and 47 minutes past each hour, and the crossing takes 24 minutes. It takes 7 minutes to get from the tram to the train and 5 minutes to get from the train to the boat; you can board any service that leaves at the moment you are ready or later. You get to the tram stop in Pell at 08:05. What is the earliest time at which you can reach Stowe? Answer with the time as HH:MM.",
+  "kind": "text",
+  "expect": "10:41"
+ },
+ {
+  "id": "reason-v36",
+  "prompt": "A robot moves across a grid of points from (0,0) to (6,4). Each move takes it one unit to the right, from (x,y) to (x+1,y), or one unit up, from (x,y) to (x,y+1). The points (3,1), (2,3) and (5,2) are blocked, and the robot may never stand on them. How many different paths can it follow? Answer with digits only.",
+  "kind": "text",
+  "expect": "53"
+ },
+ {
+  "id": "reason-v37",
+  "prompt": "Consider the whole numbers from 4000 to 8999 inclusive. How many of them are odd, have no repeated digit, and include the digit 2? Answer with the number only.",
+  "kind": "text",
+  "expect": "322"
+ },
+ {
+  "id": "reason-v38",
+  "prompt": "Falcons, Herons, Otters and Wolves played a mini-league in which every team met each of the others exactly once. A team gets 3 points for a win, 1 point for a draw and nothing for a defeat. At the end Falcons had 6 points, Herons 5, Otters 4 and Wolves 1. How did the game between Falcons and Herons end? Answer with only the name of the team that won it, or with the one word draw.",
+  "kind": "text",
+  "expect": "Herons"
+ },
+ {
+  "id": "reason-v39",
+  "prompt": "You are given two empty, unmarked buckets, one holding 9 litres and the other 13 litres, and a tap with unlimited water. A single step is one of the following: fill a bucket right up from the tap; tip a bucket's whole contents away; or pour one bucket into the other, stopping as soon as the first is empty or the second is full. What is the fewest steps needed before one of the buckets contains exactly 3 litres? Answer with digits only.",
+  "kind": "text",
+  "expect": "12"
+ },
+ {
+  "id": "reason-v40",
+  "prompt": "A mule can carry no more than 20 kg. Eight items are for sale at the pass: saddle, 6 kg, worth 27 silver; kettle, 3 kg, worth 12; loom, 7 kg, worth 33; flute, 2 kg, worth 10; quilt, 4 kg, worth 21; mirror, 6 kg, worth 29; drum, 4 kg, worth 19; barrel, 6 kg, worth 24. An item must be loaded whole or not at all. Which selection of items is worth the most in total while staying within the mule's limit? Answer with only a JSON array of the names of the chosen items, in alphabetical order.",
+  "kind": "json",
+  "expect": [
+   "drum",
+   "mirror",
+   "quilt",
+   "saddle"
+  ]
+ }
+]

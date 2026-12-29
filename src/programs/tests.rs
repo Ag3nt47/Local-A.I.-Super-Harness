@@ -124,3 +124,25 @@ fn set_up_statements_and_reply_notes() {
         assert_eq!(solve(task), None, "{task}");
     }
 }
+
+#[test]
+fn questions_asked_in_other_words() {
+    // The asker's aim in a first sentence, and a note on writing the sign.
+    answer("I want to see how floor division treats negatives before I rely on it. Which integer does this Python 3 code print? Answer with that integer alone, including a leading minus sign if it has one.\nprint(-9 // 4 - 1)", "-4");
+    answer("Each parcel is weighed twice. What integer comes out when this Python 3 code runs? Reply with just that integer.\nw = [3, 8, 5]\nprint(sum(w) * 2)", "32");
+    // The program works the question out and prints only that.
+    answer("A stair climber takes 1 or 3 steps at a time. According to this Python 3 program, how many ways are there to climb 9 steps? Digits only.\ndef ways(n):\n    return 1 if n == 0 else sum(ways(n - s) for s in (1, 3) if s <= n)\nprint(ways(9))", "19");
+    answer("What value does kept have once this JavaScript has run? Answer with a JSON array only.\nconst kept = [5, 12, 7].filter(v => v > 6);", "[12,7]");
+    answer("Which products does this JavaScript keep? Write total's value as a JSON array and nothing else.\nconst total = [[1, 2], [3, 4]].map(([a, b]) => a * b);", "[2,12]");
+    answer("What does this SQLite query produce? List the rows as strings in a JSON array, in the order they come out.\nWITH t(n) AS (VALUES ('b'),('a'),('c')) SELECT n || n FROM t ORDER BY n DESC;", "[\"cc\",\"bb\",\"aa\"]");
+    for task in [
+        // A condition on the program itself is still a different question.
+        "Which integer does this Python 3 code print if the last line is removed? Answer with that integer alone.\nprint(1)\nprint(2)",
+        // The program prints more than the one result it is said to work out.
+        "According to this Python 3 program, how many ways are there? Digits only.\nprint(3)\nprint(4)",
+        // The possessive must name a variable the program defines.
+        "Write result's value as a JSON array and nothing else, in JavaScript.\nconst total = [1];",
+    ] {
+        assert_eq!(solve(task), None, "{task}");
+    }
+}

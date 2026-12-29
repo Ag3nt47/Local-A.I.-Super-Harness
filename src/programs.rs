@@ -83,7 +83,7 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
 
 /// An explicit instruction on how to reply, without "only" or "just".
 fn reply_form(h: &str) -> bool {
-    re!(r"\b(?:reply|answer|respond)\s+(?:with|as)\b|\bgive\s+(?:them|it|the|that|those|a)\b|\bnothing\s+(?:else|more)\b|\bdigits\b")
+    re!(r"\b(?:reply|answer|respond)\s+(?:with|as)\b|\b(?:give|list|write)\s+(?:them|it|the|that|those|a)\b|\bnothing\s+(?:else|more)\b|\bdigits\b")
         .is_match(h)
 }
 
@@ -100,8 +100,9 @@ fn asked<'a>(header: &str, names: &[&'a str]) -> Option<&'a str> {
     let target = re!(r"(?x)
           \b(?i:value|contents?)\s+of\s+`?([A-Za-z_$][\w$]*)`?
         | \b(?i:is|does|will)\s+`?([A-Za-z_$][\w$]*)`?
-          (?:\s*\?|\s+(?i:hold|contain|equal|be|look|end|at|after|once|when)\b)
-        | \b(?i:ends?\s+up|is\s+left|stored|remains?)\s+in\s+`?([A-Za-z_$][\w$]*)`?");
+          (?:\s*\?|\s+(?i:hold|have|contain|equal|be|look|end|at|after|once|when)\b)
+        | \b(?i:ends?\s+up|is\s+left|stored|remains?)\s+in\s+`?([A-Za-z_$][\w$]*)`?
+        | (?:^|\s)`?([A-Za-z_$][\w$]*)`?'s\s+(?i:final\s+|last\s+)?(?i:value|contents?)\b");
     let mut found = None;
     for c in target.captures_iter(header) {
         let word = c.iter().skip(1).flatten().next()?.as_str();

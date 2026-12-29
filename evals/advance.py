@@ -1,4 +1,4 @@
-"""Require perfect current results and half the mixed workload elapsed time."""
+"""Require perfect results on every level and half the elapsed time on the current one."""
 import argparse
 from contextlib import redirect_stdout
 import hashlib
@@ -20,7 +20,12 @@ FROZEN = {
     "gauntlet": "27399c80863bf90cef2a700f0e5523056da836b5371dec81d6f1769a41cdc642",
     "crux": "fd1d67f7f067281126732075305c6513aa3103d45128daf4b81687cdafff4f3a",
     "full_crux": "13e0ccac96917553e06f10deb0315d7b4e53b0383d231b6e396a8b66bc76f219",
+    "crucible": "3b15bc40d9ca7e2d8c0d1e9c6c78f314e0fae2407f88b9d6d9fd8885a1afd5f5",
 }
+# The level being worked on carries the time target. Completed levels met
+# theirs when they were current and must keep every pass.
+LEVEL = "crucible"
+PAIRED = {"gauntlet", "crux", "crucible"}
 
 
 def unique_fields(pairs):
@@ -83,8 +88,8 @@ def check(folder):
                 or trees[0] == trees[1]):
             raise ValueError("The comparison requires distinct source trees")
     runs = {item["suite"]: item["file"] for item in data["runs"]}
-    if set(runs) != {"gauntlet", "crux"} or len(data["runs"]) != 2:
-        raise ValueError("Expected one gauntlet run and one paired crux run")
+    if set(runs) != PAIRED or len(data["runs"]) != len(PAIRED):
+        raise ValueError("Expected one paired run each for gauntlet, crux and crucible")
     if data["full_crux"] == runs["crux"]:
         raise ValueError("Full CRUXEval requires a separate export")
     runs["full_crux"] = data["full_crux"]
@@ -94,13 +99,14 @@ def check(folder):
         rows = load_rows(root, runs[suite])
         misses, total = verify(suite, rows)
         print(f"- `{suite}` scored {total - len(misses)}/{total}.")
-        if suite == "gauntlet":
+        if suite in ("gauntlet", LEVEL):
             before, after = (scorecard.seconds([r for r in rows if r["path"] == path], "total")
                              for path in ("Previous", "SwitchBlade"))
-            print(f"- Mixed elapsed time went from {before:.3f} s to {after:.3f} s "
+            name = "Current level" if suite == LEVEL else "Completed mixed set"
+            print(f"- {name} elapsed time went from {before:.3f} s to {after:.3f} s "
                   f"({after / before - 1:+.1%}).")
-            if scorecard.metric(before, after) != "met":
-                issues.append("Mixed processing time must fall by at least 50% on the paired run")
+            if suite == LEVEL and scorecard.metric(before, after) != "met":
+                issues.append("Current-level processing time must fall by at least 50% on the paired run")
         if misses:
             sample = ", ".join(misses[:8])
             issues.append(f"{suite} missed {len(misses)} including {sample}")
@@ -122,11 +128,11 @@ def main(argv=None):
             AttributeError, OverflowError) as error:
         issues = [f"Could not verify evidence ({error})"]
     if issues:
-        print("\n**Holding release.** Require 100% correct and at least 50% less time on the mixed workload.\n")
+        print("\n**Holding release.** Require 100% correct on every level and at least 50% less time on the current one.\n")
         for issue in issues:
             print(f"- {issue}")
         return 0 if args.report_only else 1
-    print("\n**Ready.** All workloads and the mixed time target passed for this build.")
+    print("\n**Ready.** All workloads and the current level's time target passed for this build.")
     return 0
 
 

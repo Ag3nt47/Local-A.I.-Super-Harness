@@ -171,7 +171,7 @@ filterTasks();
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "crux", "crux-full"), required=True)
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "crux", "crux-full"), required=True)
     parser.add_argument("--initial", type=Path, help="First complete run, for crux-full only")
     parser.add_argument("--output", type=Path, required=True, help="New HTML file including all answers")
     args = parser.parse_args()

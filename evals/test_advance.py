@@ -30,7 +30,7 @@ def fixture(suite):
 
 class VerificationTest(unittest.TestCase):
     def test_misses_include_model_answers(self):
-        for suite, n in (("gauntlet", 100), ("crux", 100), ("full_crux", 800)):
+        for suite, n in (("gauntlet", 100), ("crux", 100), ("crucible", 100), ("full_crux", 800)):
             with self.subTest(suite=suite):
                 rows = fixture(suite)
                 rows[0].update(answer="invalid answer", passed=False)
@@ -68,7 +68,8 @@ class ReadinessTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.data = dict(previous="0.2.0", candidate="0.3.0", full_crux="full.jsonl",
-                         runs=[dict(suite=s, file="paired.jsonl", label=s) for s in ("gauntlet", "crux")])
+                         runs=[dict(suite=s, file="paired.jsonl", label=s)
+                               for s in ("gauntlet", "crux", "crucible")])
 
     def evaluate(self, stale=False):
         (self.folder / "update.json").write_text(json.dumps(self.data), encoding="utf-8")
@@ -77,7 +78,7 @@ class ReadinessTest(unittest.TestCase):
             return advance.check(self.folder)
 
     def test_all_required_runs_and_current_build(self):
-        for suite in ("gauntlet", "crux", "full_crux"):
+        for suite in ("gauntlet", "crux", "crucible", "full_crux"):
             full = suite == "full_crux"
             root = self.folder / ("crux" if full else suite)
             root.mkdir(exist_ok=True)
@@ -93,21 +94,23 @@ class ReadinessTest(unittest.TestCase):
                 self.evaluate()
         self.data["previous_src_tree"] = "b"*40
         self.assertEqual(self.evaluate(), [])
-        mixed = self.folder / "gauntlet" / "paired.jsonl"
-        original = mixed.read_text(encoding="utf-8")
-        rows = [json.loads(line) for line in original.splitlines()]
-        rows[0]["seconds"] += 0.001
-        mixed.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
-        self.assertIn("50%", self.evaluate()[0])
-        mixed.write_text(original, encoding="utf-8")
+        # A completed level keeps its passes without a new time target.
+        for name, held in (("gauntlet", False), ("crucible", True)):
+            mixed = self.folder / name / "paired.jsonl"
+            original = mixed.read_text(encoding="utf-8")
+            rows = [json.loads(line) for line in original.splitlines()]
+            rows[0]["seconds"] += 0.001
+            mixed.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            self.assertEqual(["50%" in issue for issue in self.evaluate()], [True] * held)
+            mixed.write_text(original, encoding="utf-8")
         self.data["full_crux"] = "paired.jsonl"
         with self.assertRaises(ValueError):
             self.evaluate()
         self.data["runs"].append(self.data["runs"][0])
-        with self.assertRaisesRegex(ValueError, "one gauntlet"):
+        with self.assertRaisesRegex(ValueError, "one paired run each"):
             self.evaluate()
-        self.data["runs"] = self.data["runs"][:1]
-        with self.assertRaisesRegex(ValueError, "one gauntlet"):
+        self.data["runs"] = self.data["runs"][:2]
+        with self.assertRaisesRegex(ValueError, "one paired run each"):
             self.evaluate()
 
     def test_tag_holds_and_branch_summary_on_missing_input(self):
