@@ -4,7 +4,27 @@
 
 **Local AI Super Harness · Windows, macOS and Linux**
 
-SwitchBlade is a free Rust library, command-line tool (`lash`) and streaming chat proxy for local models. It handles exact work on the CPU, chooses one compact skill for open-ended tasks and can search your code or notes in memory. A standard chat request makes **zero or one** upstream calls. No planner model, vector database, paid API or GPU is required.
+SwitchBlade is a free helper that sits between your chat app and an AI model running on your own computer. Small local models are fast and private, but they often get arithmetic, dates, logic puzzles and code output wrong. SwitchBlade catches the questions that have one computable answer and works them out itself, exactly, in a few milliseconds. Everything else goes to your model as usual, sometimes with one short hint added.
+
+### What it is used for
+
+- **Getting right answers from a small model.** Arithmetic, percentages, dates and time zones, schedules, routes, logic puzzles, counting, probability and totals over small tables are computed, not guessed.
+- **Knowing what code really does.** Short Python, JavaScript and SQLite snippets run in a locked sandbox, and you get the actual output.
+- **Making a modest computer useful for AI.** A computed answer needs no model call, no GPU and no internet. The [speed adapter](#speed-adapter) fits the sandbox to your machine.
+- **Asking about your own code or notes.** It can search a folder in memory and hand the model the lines that matter.
+- **Keeping it private.** It listens only on your own computer and talks only to a model on your own computer.
+
+### How it works
+
+1. Point your chat app at SwitchBlade instead of at the model.
+2. For each question, the exact tools try first. A tool answers only when it understands the whole question. Otherwise it steps aside.
+3. If no tool answers, your model gets the question once, unchanged or with a short hint.
+
+### What it is not
+
+It does not make the model itself smarter, and it does not recognize every way of asking. On [questions reworded by other authors](evals/rewrites/README.md) its tools answered about a third and were never wrong, and the model handled the rest as it would alone.
+
+SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ollama, LM Studio, llama.cpp and other OpenAI-compatible servers, and a Rust library. A chat request makes **zero or one** model calls. No planner model, vector database, paid API or GPU is required.
 
 [AI contributor requirements](llms.txt) · [Capabilities, frameworks and tools (.txt)](CAPABILITIES.txt) · [Install and update](INSTALL.md) · [100-task evaluation](evals/RESULTS.md) · [Seven failures explained](evals/REPLAY.md) · [Consilium](https://github.com/Ag3nt47/consilium-ai) · [MIT license](LICENSE)
 
