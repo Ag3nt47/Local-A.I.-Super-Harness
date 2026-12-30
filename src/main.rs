@@ -1,5 +1,6 @@
 mod metrics;
 mod patch;
+mod pipe;
 mod proxy;
 mod update;
 mod work;
@@ -90,6 +91,8 @@ enum Command {
     Bench,
     /// Show the sandbox settings fitted to this machine
     Pace,
+    /// Answer questions from another program: one JSON object per line
+    Engine,
     /// Find and install the newest release
     Update(update::Options),
     #[command(flatten)]
@@ -106,6 +109,12 @@ async fn main() -> Result<()> {
     if matches!(args.command, Command::Pace) {
         println!("{}", harness::pace());
         return Ok(());
+    }
+    if matches!(args.command, Command::Engine) {
+        harness::warm();
+        // The process ends with its input, even while patterns are prepared.
+        pipe::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
+        std::process::exit(0);
     }
     if let Command::Update(options) = &args.command {
         return update::run(options);

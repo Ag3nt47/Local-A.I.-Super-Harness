@@ -4,21 +4,24 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-SwitchBlade 0.6.1 keeps every answer of 0.6.0 and changes how the engine is delivered. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f), so this is a repeat of the 0.6.0 measurement on the new build and not a further gain. The [manifest](update.json) records the source trees.
+SwitchBlade 0.6.2 keeps every answer of 0.6.0. Together with 0.6.1 it changes how the engine is delivered. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f), so this is a repeat of the 0.6.0 measurement on the new build and not a further gain. The [manifest](update.json) records the source trees.
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|
-| [Third wording](restated/README.md) | 7 → 100 | Met | 198.344 → 0.794 | −99.6% | Met |
-| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.426 → 0.584 | +37.1% | Missed |
-| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.495 → 0.626 | +26.5% | Missed |
-| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.213 → 0.244 | +14.3% | Missed |
-| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.176 → 0.165 | −6.3% | Missed |
+| [Third wording](restated/README.md) | 7 → 100 | Met | 218.503 → 0.870 | −99.6% | Met |
+| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.531 → 0.725 | +36.6% | Missed |
+| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.621 → 0.784 | +26.2% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.264 → 0.308 | +16.5% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.207 → 0.188 | −9.4% | Missed |
 
-The full Python sample passed 800/800 in 1.177 seconds. The fourth wording was not measured again.
+The full Python sample passed 800/800 in 1.272 seconds. The fourth wording was not measured again.
 
 - **An app can embed the question engine alone.** `default-features = false` leaves out the command line, server, agent and network libraries. Consilium uses it that way.
 - **JSON answers keep their field order in every host.** Up to 0.6.0 the order depended on an option of serde_json. Without that option, 13 engine tests failed.
 - **`lash update`** finds and installs the newest release. CI starts from an installed 0.4.0 on all five platforms.
+- **`lash engine`** answers questions from another program, one JSON object per line. Consilium uses it to run a newer release than the one built into it.
+
+The two builds ran in turn on a shared CPU that was slower during this run than during the last one. Only the change against the baseline is comparable.
 
 ### Third-wording engine
 

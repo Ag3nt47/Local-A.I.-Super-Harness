@@ -69,3 +69,25 @@ An update takes effect on your next launch. If Windows reports that the file is 
 ## Maintainers
 
 CI builds, tests, lints and exercises the source installer on all five targets. Only pushing a version tag matching the binary's version (for example `v0.1.0`) publishes the native executables and `SHA256SUMS` together. Regular pushes, pull requests and manual CI runs only produce workflow artifacts.
+
+## Use the engine from another app
+
+A Rust app can build the question engine in with `default-features = false`. Any app can also start a released copy and talk to it, which lets the engine update without the app:
+
+~~~sh
+lash engine
+~~~
+
+It first prints its version and the form of its messages, then reads one JSON object per line and prints one for each, in order.
+
+~~~text
+{"engine":"0.6.2","protocol":1}
+> {"id":1,"task":"What is 17.5% of 360?"}
+{"id":1,"route":"math","answer":"63","hint":"","location":null}
+~~~
+
+- `answer` is the exact result, or `null` when a tool has none. `hint` is then short guidance to put before a model, often empty.
+- `location` is the line and column of a diagnostic in the question, or `null`.
+- `error` appears instead when a line is not a question. A line over 1 MiB ends the program, and so does the end of its input.
+- It reads no project, opens no connection and calls no model. Programs in a question run in the sandbox.
+- Stop and restart it if a reply takes longer than your app can wait, and keep a fallback.
