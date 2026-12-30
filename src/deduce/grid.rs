@@ -192,14 +192,14 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
         let chosen = world::decide(n, size, &clues, |w| {
             (0..n).map(|p| w.value(cat, p)).collect::<Option<Vec<_>>>()
         })?;
-        let mut object = serde_json::Map::new();
+        let mut object = crate::harness::ordered::Object::new();
         for (person, value) in doc.people.iter().zip(chosen) {
             object.insert(
                 person.clone(),
                 cats.get(cat)?.values.get(value)?.clone().into(),
             );
         }
-        return serde_json::to_string(&object).ok();
+        return Some(object.to_string());
     }
     // "Which pet does Dana own?" answered with the value itself.
     let caps = re!(r"^(?:which|how) @(\d)$").captures(&question)?;

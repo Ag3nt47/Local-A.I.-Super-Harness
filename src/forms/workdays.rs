@@ -105,13 +105,13 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
     };
     let (start_at, end_at) = if a_starts { (*a, *b) } else { (*b, *a) };
     let holidays: Vec<i64> = r.holidays.iter().map(|d| d.number()).collect();
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for cells in &body {
         let code = *cells.get(code_at)?;
         let start = Date::iso(cells.get(start_at)?)?;
         let end = Date::iso(cells.get(end_at)?)?.number();
         let begin = start.number();
-        if out.contains_key(code) || end < begin || end - begin > MAX_SPAN {
+        if out.get(code).is_some() || end < begin || end - begin > MAX_SPAN {
             return None;
         }
         let mut weekday = start.weekday();
@@ -124,5 +124,5 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         }
         out.insert(code.to_string(), serde_json::Value::from(days));
     }
-    serde_json::to_string(&out).ok()
+    Some(out.to_string())
 }

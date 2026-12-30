@@ -559,12 +559,12 @@ pub(super) fn grid(stmts: &[Stmt], names: &[String]) -> Option<String> {
             .map(|p| w.value(target, p))
             .collect::<Option<Vec<_>>>()
     })?;
-    let mut object = serde_json::Map::new();
+    let mut object = crate::harness::ordered::Object::new();
     for (person, value) in people.iter().zip(chosen) {
         object.insert(
             person.clone(),
             shown.get(target)?.get(value)?.clone().into(),
         );
     }
-    serde_json::to_string(&object).ok()
+    Some(object.to_string())
 }

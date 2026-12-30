@@ -1,6 +1,7 @@
 mod metrics;
 mod patch;
 mod proxy;
+mod update;
 mod work;
 
 use clap::{Parser, Subcommand};
@@ -89,6 +90,8 @@ enum Command {
     Bench,
     /// Show the sandbox settings fitted to this machine
     Pace,
+    /// Find and install the newest release
+    Update(update::Options),
     #[command(flatten)]
     Agent(work::Command),
 }
@@ -103,6 +106,9 @@ async fn main() -> Result<()> {
     if matches!(args.command, Command::Pace) {
         println!("{}", harness::pace());
         return Ok(());
+    }
+    if let Command::Update(options) = &args.command {
+        return update::run(options);
     }
     if matches!(args.command, Command::Licenses) {
         println!(

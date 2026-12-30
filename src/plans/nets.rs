@@ -622,11 +622,11 @@ pub(super) fn shortest(mut page: Page, form: Form) -> Option<String> {
                 goal.find(page.seen())?.start() < sentence.start,
             )?;
             let values = [all_open, distance(&net, from, to, Some(link))?];
-            let mut map = serde_json::Map::new();
+            let mut map = crate::harness::ordered::Object::new();
             for (key, part) in keys.iter().zip(order) {
                 map.insert(key.clone(), serde_json::Value::from(*values.get(part)?));
             }
-            (keys.len() == 2).then(|| serde_json::to_string(&map).ok())?
+            (keys.len() == 2).then(|| Some(map.to_string()))?
         }
         // One number is wanted: with a link out of use, the question must
         // not also ask about the day when every link is open.

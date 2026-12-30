@@ -185,7 +185,7 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
             return None;
         }
     }
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for (key, sum) in totals {
         if sum % UNIT != 0 {
             return None;
@@ -198,5 +198,5 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
     if out.is_empty() {
         return None;
     }
-    serde_json::to_string(&out).ok()
+    Some(out.to_string())
 }

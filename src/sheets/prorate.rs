@@ -381,7 +381,7 @@ pub(super) fn solve(page: &Page) -> Option<String> {
             None => sums.push((name, amount)),
         }
     }
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for (name, sum) in sums {
         // No rounding is stated, so a bill must come to whole cents by itself.
         if sum.checked_mul(100)? % (UNIT * length) != 0 {
@@ -393,5 +393,5 @@ pub(super) fn solve(page: &Page) -> Option<String> {
         }
         out.insert(name.to_string(), serde_json::from_str(&show(bill)).ok()?);
     }
-    serde_json::to_string(&serde_json::Value::Object(out)).ok()
+    Some(out.to_string())
 }

@@ -44,6 +44,17 @@ For the [latest release](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/rel
 | Build now and enable future release updates | `.\install.ps1 -Source -AutoUpdate` | `bash install.sh --source --auto-update` |
 | Disable updates and keep SwitchBlade | `.\install.ps1 -DisableAutoUpdate` | `bash install.sh --disable-auto-update` |
 
+An installed copy of 0.6.1 or later does this by itself, without the script:
+
+| Action | Any system |
+| --- | --- |
+| Find and install the newest release | `lash update` |
+| Only look | `lash update --check` |
+| Also update daily from now on | `lash update --auto` |
+| Stop the daily updates | `lash update --manual` |
+
+It writes to the same per-user location as the installer, also when you started a copy from somewhere else.
+
 Automatic checks are optional and run outside the request path. They contact GitHub once a day when the OS scheduler permits, sending no prompts, responses or model configuration. The scheduled script only installs a higher numeric release version. Until a first release exists, the checks will fail without replacing your source build. Manual source installs always use the local checkout. To preserve custom changes, leave automatic updates disabled.
 
 The installer saves a local copy of the update script and registers one per-user job. If the scheduler is unavailable or local policy prevents registration, keep using manual updates.

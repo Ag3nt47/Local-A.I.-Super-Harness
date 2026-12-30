@@ -157,7 +157,7 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
             None => totals.push((who, earned)),
         }
     }
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for (who, sum) in totals {
         // Fractions of a cent have no stated rounding.
         if sum % 6000 != 0 {
@@ -165,5 +165,5 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         }
         out.insert(who.to_string(), cents_number(sum / 6000)?);
     }
-    serde_json::to_string(&out).ok()
+    Some(out.to_string())
 }

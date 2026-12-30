@@ -1,7 +1,8 @@
 //! Closed list and record transformations. Consume every instruction and data
 //! field. Keep the output alphabet small enough to never echo a chat command.
+use super::ordered::Object;
 use crate::harness::pattern::Regex;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::LazyLock,
@@ -595,7 +596,7 @@ fn object(task: &str) -> Option<String> {
     } else {
         " is "
     };
-    let mut fields = Map::new();
+    let mut fields = Object::new();
     for pair in record.split(',') {
         let (key, value) = pair.split_once(separator)?;
         let (key, value) = (key.trim(), value.trim());
@@ -613,7 +614,6 @@ fn object(task: &str) -> Option<String> {
     }
     if let Some(keys) = request.get(3) {
         let keys = keys.as_str().replace(", and ", ",").replace(" and ", ",");
-        // Some hosts compile serde_json without preserve_order.
         let mut remaining: BTreeSet<_> = fields.keys().map(String::as_str).collect();
         if !keys.split(',').all(|key| remaining.remove(key.trim())) || !remaining.is_empty() {
             return None;
@@ -627,7 +627,7 @@ fn object(task: &str) -> Option<String> {
             return None;
         }
     }
-    Some(Value::Object(fields).to_string())
+    Some(fields.to_string())
 }
 
 // Match a single subject in short affirmative notes. Limit inflection to

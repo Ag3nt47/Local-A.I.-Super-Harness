@@ -400,7 +400,7 @@ pub(super) fn solve(page: &Page) -> Option<String> {
         }
     }
     let stock = worked(&book, &reading(way, None, true))?;
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for (item, held) in count {
         let (_, due) = stock.iter().find(|(name, _)| name == item)?;
         let gap = if first { held - due } else { due - held };
@@ -411,5 +411,5 @@ pub(super) fn solve(page: &Page) -> Option<String> {
             );
         }
     }
-    serde_json::to_string(&serde_json::Value::Object(out)).ok()
+    Some(out.to_string())
 }

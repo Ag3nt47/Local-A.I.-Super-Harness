@@ -184,7 +184,7 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
             *slot = slot.checked_sub(share)?;
         }
     }
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for (person, parts) in people.iter().zip(net) {
         // A net amount that is not whole cents has no stated rounding.
         if parts % PARTS != 0 {
@@ -192,5 +192,5 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         }
         out.insert((*person).to_string(), cents_number(parts / PARTS)?);
     }
-    serde_json::to_string(&out).ok()
+    Some(out.to_string())
 }

@@ -3,6 +3,7 @@
 param(
   [switch]$Source,
   [switch]$AutoUpdate,
+  [switch]$Check,
   [switch]$DisableAutoUpdate
 )
 Set-StrictMode -Version Latest
@@ -50,6 +51,10 @@ function Get-LashRelease([string]$Destination) {
     Write-Host 'SwitchBlade is current or newer.'
     return
   }
+  if ($Check) {
+    Write-Host "lash $version is available. Install it with: lash update"
+    return
+  }
   $file = "lash-$version-windows-x86_64.exe"
   Invoke-WebRequest "$release/download/v$version/$file" -UseBasicParsing -TimeoutSec 180 -OutFile $Destination
   if ((Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -ne $expected) {
@@ -59,6 +64,9 @@ function Get-LashRelease([string]$Destination) {
 }
 
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
+# A program that updates itself cannot delete its old copy while it runs.
+Get-ChildItem -LiteralPath $bin -Directory | Where-Object { $_.Name -match '^[0-9a-f]{32}$' } |
+  Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 $tmp = Join-Path $bin ([Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
@@ -85,7 +93,7 @@ try {
     Write-Host "Installed lash $(Get-LashVersion $target) at $target"
   }
 } finally {
-  Remove-Item -LiteralPath $tmp -Recurse -Force
+  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if ($AutoUpdate) {

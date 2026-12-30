@@ -1,4 +1,4 @@
-SwitchBlade 0.6.0
+SwitchBlade 0.6.1
 Free local AI harness | Windows, macOS and Linux
 https://github.com/Ag3nt47/Local-A.I.-Super-Harness
 
@@ -27,6 +27,7 @@ Standalone
   lash stats
   lash bench
   lash licenses
+  lash update | update --check | update --auto
   lash work --model MODEL --check "python3 -m pytest -q" "Fix the rounding"
   lash runs | show | apply | undo | tell | profile | lesson | cases | map | bus
 

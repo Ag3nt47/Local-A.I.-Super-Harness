@@ -354,7 +354,7 @@ pub(super) fn solve(page: &Page) -> Option<String> {
         (None, false) => true,
         (None, true) => return None,
     };
-    let mut out = serde_json::Map::new();
+    let mut out = crate::harness::ordered::Object::new();
     for (group, sum) in groups.iter().zip(sums) {
         // Totals are whole numbers of money here.
         if sum % UNIT != 0 {
@@ -364,5 +364,5 @@ pub(super) fn solve(page: &Page) -> Option<String> {
             out.insert(group.to_string(), serde_json::from_str(&show(sum)).ok()?);
         }
     }
-    serde_json::to_string(&serde_json::Value::Object(out)).ok()
+    Some(out.to_string())
 }

@@ -34,6 +34,8 @@ mod inference;
 mod multistep;
 #[path = "network.rs"]
 mod network;
+#[path = "ordered.rs"]
+mod ordered;
 #[path = "pace.rs"]
 mod pace;
 #[path = "pattern.rs"]

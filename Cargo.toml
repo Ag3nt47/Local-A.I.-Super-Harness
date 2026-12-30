@@ -1,22 +1,34 @@
 [package]
 name = "lash"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 rust-version = "1.95"
 description = "SwitchBlade for small chat models"
 license = "MIT"
 repository = "https://github.com/Ag3nt47/Local-A.I.-Super-Harness"
 
+[features]
+default = ["app"]
+# The command line, server and agent. An app that embeds only the question
+# engine turns this off, so that none of it, and no option of a library that
+# the app also uses, ends up in its build.
+app = ["dep:axum", "dep:clap", "dep:futures-util", "dep:reqwest", "dep:tokio", "serde_json/preserve_order"]
+
+[[bin]]
+name = "lash"
+path = "src/main.rs"
+required-features = ["app"]
+
 [dependencies]
 wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "simd", "validate", "auto-dispatch"] }
 regex = "1"
-axum = "0.8"
-futures-util = "0.3"
-clap = { version = "4", features = ["derive", "env"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
-serde_json = { version = "1", features = ["preserve_order"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+serde_json = "1"
 inventory = "0.3.29"
+axum = { version = "0.8", optional = true }
+futures-util = { version = "0.3", optional = true }
+clap = { version = "4", features = ["derive", "env"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"], optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"], optional = true }
 
 [profile.release]
 strip = true

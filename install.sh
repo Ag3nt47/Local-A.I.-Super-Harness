@@ -12,6 +12,7 @@ plist="$HOME/Library/LaunchAgents/$label.plist"
 os=$(uname -s)
 source_build=0
 schedule=0
+check=0
 
 die() { printf 'lash: %s\n' "$*" >&2; exit 1; }
 
@@ -116,6 +117,10 @@ install_release() {
       return
     fi
   fi
+  if ((check)); then
+    echo "lash $version is available. Install it with: lash update"
+    return
+  fi
   download "download/v$version/$file" "$tmp/lash"
   if command -v sha256sum >/dev/null; then
     actual=$(sha256sum < "$tmp/lash")
@@ -132,8 +137,9 @@ for arg in "$@"; do
   case "$arg" in
     --source) source_build=1 ;;
     --auto-update) schedule=1 ;;
+    --check) check=1 ;;
     --disable-auto-update) disable; exit ;;
-    *) die "Usage: bash install.sh [--source] [--auto-update] | --disable-auto-update" ;;
+    *) die "Usage: bash install.sh [--source] [--auto-update] | --check | --disable-auto-update" ;;
   esac
 done
 

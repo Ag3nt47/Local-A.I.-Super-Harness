@@ -882,11 +882,11 @@ pub(super) fn plan(mut page: Page, form: Form) -> Option<String> {
                     };
                     let bare: Vec<String> = keys.iter().map(|key| bare_key(key)).collect();
                     let which = order_keys(&bare, roles, clauses, true)?;
-                    let mut object = serde_json::Map::new();
+                    let mut object = crate::harness::ordered::Object::new();
                     for (key, role) in keys.iter().zip(which) {
                         object.insert(key.clone(), serde_json::Value::from(*values.get(role)?));
                     }
-                    serde_json::to_string(&serde_json::Value::Object(object)).ok()?
+                    object.to_string()
                 }
                 _ => return None,
             }

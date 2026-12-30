@@ -1,7 +1,8 @@
 //! A flat table regrouped into one JSON object of sorted arrays.
 
 use super::{table, Doc};
-use serde_json::{Map, Value};
+use crate::harness::ordered::Object;
+use serde_json::Value;
 
 pub(super) fn fits(doc: &Doc) -> bool {
     doc.rows.len() >= 2
@@ -51,7 +52,7 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         )
     };
     // Each group keeps (sort key, object) in the order its rows appear.
-    let mut groups: Vec<(&str, Vec<(SortKey, Value)>)> = Vec::new();
+    let mut groups: Vec<(&str, Vec<(SortKey, Object)>)> = Vec::new();
     let mut emptied = false;
     let mut seen: Vec<&str> = Vec::new();
     for cells in &body {
@@ -72,7 +73,7 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
                 continue;
             }
         }
-        let mut object = Map::new();
+        let mut object = Object::new();
         for (key, at, number) in &r.keys {
             let cell = *cells.get(*at)?;
             let value = if *number {
@@ -94,17 +95,14 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
                 groups.len() - 1
             }
         };
-        groups
-            .get_mut(slot)?
-            .1
-            .push((sort_key, Value::Object(object)));
+        groups.get_mut(slot)?.1.push((sort_key, object));
     }
     emptied |= groups.len() != seen.len();
     // Whether an empty group is listed must have been stated.
     if emptied && !r.drop_empty {
         return None;
     }
-    let mut out = Map::new();
+    let mut out = Object::of();
     for (name, mut members) in groups {
         if let Some((_, down)) = r.sort {
             members.sort_by(|a, b| a.0.cmp(&b.0));
@@ -120,11 +118,18 @@ pub(super) fn solve(doc: &Doc) -> Option<String> {
         }
         out.insert(
             name.to_string(),
-            Value::Array(members.into_iter().map(|(_, v)| v).collect()),
+            format!(
+                "[{}]",
+                members
+                    .iter()
+                    .map(|(_, v)| v.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
         );
     }
     if out.is_empty() {
         return None;
     }
-    serde_json::to_string(&out).ok()
+    Some(out.to_string())
 }

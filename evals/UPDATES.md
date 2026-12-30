@@ -4,7 +4,25 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-SwitchBlade 0.6.0 passes the [third wording](restated/README.md), keeps every answer on the five completed workloads and adds [an agent that works on a project](../AGENT.md). The baseline is [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records their different source trees.
+SwitchBlade 0.6.1 keeps every answer of 0.6.0 and changes how the engine is delivered. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f), so this is a repeat of the 0.6.0 measurement on the new build and not a further gain. The [manifest](update.json) records the source trees.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Third wording](restated/README.md) | 7 → 100 | Met | 198.344 → 0.794 | −99.6% | Met |
+| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.426 → 0.584 | +37.1% | Missed |
+| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.495 → 0.626 | +26.5% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.213 → 0.244 | +14.3% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.176 → 0.165 | −6.3% | Missed |
+
+The full Python sample passed 800/800 in 1.177 seconds. The fourth wording was not measured again.
+
+- **An app can embed the question engine alone.** `default-features = false` leaves out the command line, server, agent and network libraries. Consilium uses it that way.
+- **JSON answers keep their field order in every host.** Up to 0.6.0 the order depended on an option of serde_json. Without that option, 13 engine tests failed.
+- **`lash update`** finds and installs the newest release. CI starts from an installed 0.4.0 on all five platforms.
+
+### Third-wording engine
+
+[SwitchBlade 0.6.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/69cb147) passes the [third wording](restated/README.md), keeps every answer on the five completed workloads and adds [an agent that works on a project](../AGENT.md). The baseline is [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f).
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|
@@ -30,7 +48,7 @@ The full Python sample passed 800/800 in 1.120 seconds. Tools gave every reply o
 
 **Speed work in this round.** The Python guest runs about 15% faster through link-time optimization. Text patterns are compiled for plain ASCII and in full only when needed. Long word lists are indexed, which took 38% off the time for the slowest table questions we profiled.
 
-**The readiness check passes for this build.** It treats the third wording as the level being completed: 100/100 and at most half the baseline's time. Completed levels must keep every pass.
+**The readiness check passed for this build.** It treated the third wording as the level being completed: 100/100 and at most half the baseline's time. Completed levels must keep every pass.
 
 ### Rewritten-level engine
 

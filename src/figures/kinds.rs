@@ -900,7 +900,7 @@ pub(super) fn solve(p: &Loose) -> Option<String> {
     if keys.len() != n {
         return None;
     }
-    let mut object = serde_json::Map::new();
+    let mut object = crate::harness::ordered::Object::new();
     for key in keys {
         let lower = key.to_ascii_lowercase();
         let i = m.kinds.iter().position(|k| k.label == lower)?;
@@ -909,5 +909,5 @@ pub(super) fn solve(p: &Loose) -> Option<String> {
             return None;
         }
     }
-    serde_json::to_string(&object).ok()
+    Some(object.to_string())
 }
