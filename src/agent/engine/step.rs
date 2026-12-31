@@ -116,6 +116,7 @@ impl Engine<'_> {
     pub(super) fn settle(&mut self, from: &str) -> Result<()> {
         let mut changed = self.space.changed(from)?;
         changed.sort();
+        self.search.wake(&mut self.graph, &changed);
         let atlas = &self.kit.atlas;
         self.order
             .retain(|p| !changed.contains(p) && atlas.page(p).is_some());
@@ -124,7 +125,7 @@ impl Engine<'_> {
         Ok(())
     }
 
-    fn finish(&mut self, at: usize, note: &str) -> Result<()> {
+    pub(super) fn finish(&mut self, at: usize, note: &str) -> Result<()> {
         self.settle(&self.space_start(at)?)?;
         self.space.checkpoint(note)?;
         self.graph.steps[at].state = State::Done;
@@ -143,7 +144,7 @@ impl Engine<'_> {
     }
 
     /// Replay edits that solved this before. The checks decide, as always.
-    fn known_fix(&mut self, step: &Step, before: &Standing) -> Result<bool> {
+    pub(super) fn known_fix(&mut self, step: &Step, before: &Standing) -> Result<bool> {
         for (_, calls) in self.memory.recipes(&step.goal, &before.signature) {
             let start = self.space.checkpoint("before a known fix")?;
             let mut last = None;
@@ -172,7 +173,7 @@ impl Engine<'_> {
             .find(&format!("before step {}", self.graph.steps[at].id))
     }
 
-    fn remember(
+    pub(super) fn remember(
         &mut self,
         step: &Step,
         before: &Standing,
@@ -194,7 +195,15 @@ impl Engine<'_> {
                     .pair(&prompt.system, &prompt.user, &solved.raw, raw, model)?;
             }
         }
-        if !lost.is_empty() && !before.cause.is_empty() {
+        if !lost.is_empty() {
+            self.draw_lesson(step, before)?;
+        }
+        Ok(())
+    }
+
+    /// Note what solved a step that had failed before.
+    pub(super) fn draw_lesson(&mut self, step: &Step, before: &Standing) -> Result<()> {
+        if !before.cause.is_empty() {
             let start = self.space.find(&format!("before step {}", step.id))?;
             let lesson = format!(
                 "When \"{}\" came up, this solved it: {}",

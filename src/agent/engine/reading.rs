@@ -3,6 +3,7 @@ use super::{attempt::Form, Engine};
 use crate::agent::{
     backend::{Backend, Reply},
     format::{self, Call, Fields},
+    tools::CUT_OFF,
 };
 use serde_json::json;
 
@@ -17,7 +18,8 @@ impl Engine<'_> {
         backend: &Backend,
     ) -> std::result::Result<Call, String> {
         if form.code {
-            let blocks = format::blocks(&reply.text);
+            let known = |path: &str| self.kit.file(path, focus, &form.new).is_some();
+            let (blocks, open) = format::parts_and_end(&reply.text, &known);
             let done = form.may_finish && blocks.is_empty() && reply.text.contains("DONE");
             let call = if done {
                 Ok(Call {
@@ -30,6 +32,14 @@ impl Engine<'_> {
                 format::value(&reply.text)
                     .and_then(|v| format::call(&v, fields))
                     .map(|c| c.0)
+                    .and_then(|call| {
+                        let half = reply.cut && writes(&call);
+                        (!half).then_some(call).ok_or(CUT_OFF.to_owned())
+                    })
+            } else if reply.cut && blocks.is_empty() {
+                Err(CUT_OFF.into())
+            } else if reply.cut && open {
+                self.kit.from_cut(&blocks, focus, &form.new)
             } else {
                 self.kit.from_blocks(&blocks, focus, &form.new)
             };
@@ -49,7 +59,7 @@ impl Engine<'_> {
                         &format!("The field is {right}, not {wrong}."),
                     );
                 }
-                if reply.cut && matches!(call.tool.as_str(), "write_file" | "edit_file") {
+                if reply.cut && writes(&call) {
                     return Err(
                         "The reply was too long and was cut off.\nMake a smaller edit.".into(),
                     );
@@ -62,4 +72,9 @@ impl Engine<'_> {
             }
         }
     }
+}
+
+/// Whether a call writes text that may have lost its end.
+fn writes(call: &Call) -> bool {
+    matches!(call.tool.as_str(), "write_file" | "edit_file")
 }

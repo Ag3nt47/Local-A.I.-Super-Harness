@@ -295,7 +295,7 @@ fn read(path: &str, text: &str) -> Vec<Symbol> {
 /// Python code with the same lines, in which only code tells how deep a line
 /// is. The map ends a function at the first line that is not deeper, but the
 /// inside of a string and a comment may stand anywhere.
-fn indented(text: &str) -> String {
+pub(super) fn indented(text: &str) -> String {
     let within = within_strings(text);
     let depth = |l: &str| l.len() - l.trim_start().len();
     let mut out: Vec<String> = Vec::new();
@@ -320,7 +320,7 @@ fn indented(text: &str) -> String {
 
 /// For each line of Python code, whether it begins inside of a string. A
 /// string that never ends is taken for a slip and holds no lines.
-fn within_strings(text: &str) -> Vec<bool> {
+pub(super) fn within_strings(text: &str) -> Vec<bool> {
     let mut out = vec![false; text.lines().count()];
     let (mut at, mut line) = (0, 0);
     while let Some(c) = text.as_bytes().get(at) {

@@ -140,7 +140,7 @@ async fn a_run_ends_when_its_units_are_used_up() {
     assert_eq!((report.verdict, report.calls), (Verdict::Failed, 2));
     let kinds = kinds(&report);
     let steps = kinds.iter().filter(|k| *k == "step").count();
-    assert_eq!(steps, 1, "no step is taken up that has no reply left");
+    assert_eq!(steps, 2, "no step is taken up that has no reply left");
 }
 
 #[tokio::test]

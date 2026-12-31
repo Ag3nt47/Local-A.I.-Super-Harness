@@ -1,7 +1,10 @@
 //! Replies in a fixed shape. The schema goes to a server that can hold the
 //! model to it. Whatever comes back is read tolerantly, and a mistake turns
 //! into at most two lines the model can act on.
+use super::{atlas, pattern};
+use regex::Regex;
 use serde_json::{json, Map, Value};
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -262,74 +265,184 @@ impl Loose {
 /// The code blocks of a reply and the file name each may carry. A reply that
 /// is nothing but code counts as one block, and a missing end is forgiven.
 pub fn blocks(reply: &str) -> Vec<(Option<String>, String)> {
+    let mut out = Vec::new();
+    for mut fence in fences(reply, &|_| false).0 {
+        let mut title = fence.title();
+        // A first line such as `# app.py`.
+        if title.is_none() {
+            let first = fence.body.first().filter(|line| {
+                line.len() < 80
+                    && line.trim_start().starts_with(['#', '/'])
+                    && !line.contains("#include")
+            });
+            title = first.and_then(|line| named(line));
+            if title.is_some() {
+                fence.body.remove(0);
+            }
+        }
+        out.push((title, fence.body.join("\n") + "\n"));
+    }
+    out.retain(|(_, body)| !body.trim().is_empty());
+    out
+}
+
+/// The code of a reply, file by file. A line that only names a file, as the
+/// prompt does above each one, starts the part of that file and is no code.
+/// `known` says which paths there are.
+pub fn parts(reply: &str, known: &dyn Fn(&str) -> bool) -> Vec<(Option<String>, String)> {
+    parts_and_end(reply, known).0
+}
+
+/// The parts of a reply, and whether the last of them was still open when the
+/// reply ended.
+pub fn parts_and_end(
+    reply: &str,
+    known: &dyn Fn(&str) -> bool,
+) -> (Vec<(Option<String>, String)>, bool) {
+    let (list, open) = fences(reply, known);
+    let fenced = list.len();
+    let (mut out, mut ends_open) = (Vec::new(), false);
+    for (at, fence) in list.into_iter().enumerate() {
+        let mut title = fence.title();
+        let mut from = 0;
+        let doc = |t: &Option<String>| t.as_deref().is_some_and(|t| is_prose(t) && known(t));
+        let quotes = doc(&title) && fence.is_text();
+        for (n, line) in fence.body.iter().enumerate() {
+            // Text may hold such lines, and so may a string.
+            if quotes || from > 0 && doc(&title) {
+                break;
+            }
+            let first = fence.body[from..n].iter().all(|l| l.trim().is_empty());
+            let Some(path) = heading(line)
+                .filter(|p| known(p) && (first || !line.starts_with([' ', '\t'])))
+                .filter(|_| !atlas::within(&fence.body[from..].join("\n"))[n - from])
+            else {
+                continue;
+            };
+            out.extend(part(title.replace(path.into()), &fence.body[from..n]));
+            from = n + 1;
+        }
+        let last = if from == 0 {
+            Some((title, fence.body.join("\n") + "\n"))
+        } else {
+            part(title, &fence.body[from..])
+        };
+        let last = last.filter(|(_, body)| !body.trim().is_empty());
+        ends_open = open && at + 1 == fenced && last.is_some();
+        out.extend(last);
+    }
+    (out, ends_open)
+}
+
+/// The lines between two headings, without the empty ones around them.
+fn part(title: Option<String>, lines: &[&str]) -> Option<(Option<String>, String)> {
+    let full = |l: &&str| !l.trim().is_empty();
+    let from = lines.iter().position(full)?;
+    let to = lines.iter().rposition(full)?;
+    Some((title, lines[from..=to].join("\n") + "\n"))
+}
+
+/// The path in a line that is nothing but a file's heading: a mark, the path,
+/// and maybe a bracket such as `(54 lines)` with a list of names.
+fn heading(line: &str) -> Option<&str> {
+    static HEADING: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"^\s*(?:==+|#+|//+|--|<!--|/\*+)\s*(?i:file(?:name)?:\s*)?[`*]*(?:\./)?([^\s`*:()]+)[`*]*:?(?:\s*\([^()]*\))?(?:\s*— may not change)?(?:\s+[\w$#?!.]+:\d+(?:\s*,\s*[\w$#?!.]+:\d+)*[\s,.…]*)?\s*(?:==+|#+|-->|\*+/)?\s*$",
+        )
+    });
+    Some(HEADING.captures(line)?.get(1)?.as_str())
+}
+
+/// Whether a file holds text for people, in which code and headings are quoted.
+pub(super) fn is_prose(path: &str) -> bool {
+    let end = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    matches!(end.as_str(), "md" | "markdown" | "txt" | "rst")
+}
+
+/// A block between two lines of backticks.
+struct Fence<'a> {
+    /// What follows the opening backticks.
+    info: &'a str,
+    /// The last line of text before it.
+    above: &'a str,
+    body: Vec<&'a str>,
+}
+
+impl Fence<'_> {
+    fn title(&self) -> Option<String> {
+        named(self.info).or_else(|| named(self.above).filter(|_| self.above.len() < 80))
+    }
+
+    /// Whether the opening line does not say that this is code.
+    fn is_text(&self) -> bool {
+        let word = self.info.split_whitespace().next().unwrap_or("");
+        word.is_empty() || word == "text" || word.contains('.') || is_prose(&format!("a.{word}"))
+    }
+}
+
+/// The blocks of a reply, and whether the last one has no end.
+fn fences<'a>(reply: &'a str, known: &dyn Fn(&str) -> bool) -> (Vec<Fence<'a>>, bool) {
     let text = reply
         .rfind("</think>")
         .map_or(reply, |at| &reply[at + "</think>".len()..]);
-    let name = |line: &str| {
-        let word = line
-            .split_whitespace()
-            .rev()
-            .map(|w| w.trim_matches(['`', '*', ':', '(', ')', '#', '"', ',']))
-            .find(|w| {
-                w.rsplit_once('.').is_some_and(|(a, b)| {
-                    !a.is_empty()
-                        && (1..=5).contains(&b.len())
-                        && b.chars().all(char::is_alphanumeric)
-                })
-            })?;
-        Some(word.trim_start_matches("./").to_owned())
-    };
-    let (mut out, mut open, mut above) = (Vec::new(), None::<(Option<String>, Vec<&str>)>, "");
+    let (mut out, mut open, mut above) = (Vec::new(), None::<Fence>, "");
     for line in text.lines() {
         if line.trim_start().starts_with("```") {
             match open.take() {
-                Some((title, body)) => out.push((title, body.join("\n") + "\n")),
+                Some(fence) => out.push(fence),
                 None => {
-                    let info = line.trim_start().trim_start_matches('`');
-                    open = Some((
-                        name(info).or_else(|| name(above).filter(|_| above.len() < 80)),
-                        Vec::new(),
-                    ));
+                    open = Some(Fence {
+                        info: line.trim_start().trim_start_matches('`'),
+                        above,
+                        body: Vec::new(),
+                    });
                 }
             }
-        } else if let Some((title, body)) = &mut open {
-            // A first line such as `# app.py`.
-            if body.is_empty()
-                && title.is_none()
-                && line.len() < 80
-                && line.trim_start().starts_with(['#', '/'])
-                && !line.contains("#include")
-            {
-                if let Some(found) = name(line) {
-                    *title = Some(found);
-                    continue;
-                }
-            }
-            body.push(line);
+        } else if let Some(fence) = &mut open {
+            fence.body.push(line);
         } else if !line.trim().is_empty() {
             above = line;
         }
     }
-    if let Some((title, body)) = open {
-        out.push((title, body.join("\n") + "\n"));
+    let mut ends_open = open.is_some();
+    out.extend(open);
+    const CODE: [&str; 7] = [
+        "def ",
+        "class ",
+        "import ",
+        "from ",
+        "function ",
+        "fn ",
+        "const ",
+    ];
+    // Code alone, maybe under the name of its file.
+    let code = |l: &str| CODE.iter().any(|w| l.starts_with(w));
+    let mut lines = text.trim().lines();
+    let first = lines.next().unwrap_or("");
+    let mut below = || lines.find(|l| !l.trim().is_empty()).is_some_and(code);
+    if out.is_empty() && (code(first) || heading(first).is_some_and(known) && below()) {
+        out = vec![Fence {
+            info: "",
+            above: "",
+            body: text.trim().lines().collect(),
+        }];
+        ends_open = true;
     }
-    if out.is_empty()
-        && [
-            "def ",
-            "class ",
-            "import ",
-            "from ",
-            "function ",
-            "fn ",
-            "const ",
-        ]
-        .iter()
-        .any(|w| text.trim_start().starts_with(w))
-    {
-        out.push((None, text.trim().to_owned() + "\n"));
-    }
-    out.retain(|(_, body)| !body.trim().is_empty());
-    out
+    (out, ends_open)
+}
+
+/// The last word of a line that looks like the name of a file.
+fn named(line: &str) -> Option<String> {
+    let word = line
+        .split_whitespace()
+        .rev()
+        .map(|w| w.trim_matches(['`', '*', ':', '(', ')', '#', '"', ',']))
+        .find(|w| {
+            w.rsplit_once('.').is_some_and(|(a, b)| {
+                !a.is_empty() && (1..=5).contains(&b.len()) && b.chars().all(char::is_alphanumeric)
+            })
+        })?;
+    Some(word.trim_start_matches("./").to_owned())
 }
 
 /// Read a tool call in any of the common layouts and fit it to the tools on
@@ -572,6 +685,91 @@ mod tests {
         assert_eq!(blocks("```\nx = 1.5\n```"), [(None, "x = 1.5\n".into())]);
         assert_eq!(blocks("def f():\n    return 1").len(), 1);
         assert!(blocks("All done, nothing to change.").is_empty());
+    }
+
+    fn read_parts(reply: &str) -> Vec<(Option<String>, String)> {
+        let known = |p: &str| {
+            [
+                "calc/lexer.py",
+                "calc/parser.py",
+                "notes.py",
+                "web/a.js",
+                "README.md",
+            ]
+            .contains(&p)
+        };
+        parts(reply, &known)
+    }
+
+    #[test]
+    fn a_heading_that_was_copied_is_not_code() {
+        let long = "# calc/parser.py (54 lines) Parser:8, __init__:9, peek:13, take:17, expression:22, term:29, factor:36 …";
+        for head in [
+            "== calc/parser.py (all 54 lines)",
+            "== calc/parser.py (parts of 90 lines) — may not change",
+            "# calc/parser.py (54 lines)",
+            long,
+            "// ./calc/parser.py",
+            "-- `calc/parser.py`:",
+            "<!-- calc/parser.py -->",
+            "# File: calc/parser.py",
+        ] {
+            let parser = (Some("calc/parser.py".to_owned()), "x = 1\n".to_owned());
+            // The line above the fence names another file, and loses.
+            let first = format!("In calc/lexer.py:\n```python\n{head}\nx = 1\n```");
+            assert_eq!(read_parts(&first), std::slice::from_ref(&parser), "{head}");
+            let middle = format!("In calc/lexer.py:\n```python\ny = 1\n\n{head}\n\nx = 1\n```");
+            let lexer = (Some("calc/lexer.py".to_owned()), "y = 1\n".to_owned());
+            assert_eq!(read_parts(&middle), [lexer, parser], "{head}");
+        }
+        for stays in [
+            "# see notes.py for why",
+            "# parser.py helpers",
+            "# calc/parser.py is next",
+            "# calc/other.py (54 lines)",
+            "    # calc/parser.py",
+        ] {
+            let body = format!("def f():\n{stays}\n    return 1\n");
+            let got = read_parts(&format!("```python\n{body}```"));
+            assert_eq!(got, [(None, body)]);
+        }
+        let first = read_parts("```python\n# see notes.py for why\nx = 1\n```");
+        assert_eq!(first, [(None, "# see notes.py for why\nx = 1\n".into())]);
+    }
+
+    #[test]
+    fn text_and_strings_may_hold_headings() {
+        let doc = "# notes.py\nIt calls\n== calc/parser.py\n";
+        let want = [(Some("README.md".to_owned()), doc.to_owned())];
+        assert_eq!(
+            read_parts(&format!("README.md\n```markdown\n{doc}```")),
+            want
+        );
+        assert_eq!(read_parts(&format!("```\n# README.md\n{doc}```")), want);
+        // Where the fence says that it is code, the text above it is no file.
+        let code = read_parts("As README.md says:\n```python\n# notes.py\nx = 1\n```");
+        assert_eq!(code, [(Some("notes.py".into()), "x = 1\n".into())]);
+        for body in [
+            "TEXT = \"\"\"\n== calc/parser.py\n\"\"\"\n",
+            "const text = `\n// web/a.js\n`;\n",
+        ] {
+            assert_eq!(
+                read_parts(&format!("```\n{body}```")),
+                [(None, body.into())]
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_block_without_an_end_is_open() {
+        let open = |reply: &str| parts_and_end(reply, &|p| p == "a.py").1;
+        assert!(open("```python\nx = 1"));
+        assert!(open("def f():\n    x"));
+        assert!(!open("```python\nx = 1\n```\nThis is why"));
+        assert!(!open("```python\nx = 1\n```\n```python\n"));
+        // The next heading shows that what is above it was whole.
+        assert!(!open("```python\nx = 1\n# a.py\n"));
+        assert!(open("# a.py\ndef f():\n    x"));
     }
 
     #[test]

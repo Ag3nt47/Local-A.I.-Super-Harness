@@ -67,11 +67,28 @@ impl Watch {
         edits.insert(state.into());
         (edits.len() >= 3 && edits.len().is_multiple_of(3)).then_some(Stuck::Same)
     }
+
+    /// The harness took the files back to `state`. That is no doing of the
+    /// model, so the next turn without a change is no circle.
+    pub fn back(&mut self, state: &str) {
+        self.idle = 0;
+        self.states.push(state.into());
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_way_back_is_no_circle() {
+        let mut w = Watch::default();
+        w.after("a", None);
+        w.after("b", Some("e"));
+        w.back("a");
+        assert_eq!(w.after("a", None), None, "only looked around");
+        assert_eq!(w.after("b", Some("e")), Some(Stuck::Circle));
+    }
 
     #[test]
     fn going_nowhere_is_noticed() {

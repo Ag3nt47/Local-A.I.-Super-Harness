@@ -116,6 +116,7 @@ pub struct Outcome {
 }
 
 pub const SAME_FILE: &str = "That is what the file holds already.";
+pub const CUT_OFF: &str = "The reply was cut off.\nWrite only the function that changes.";
 
 fn said(text: impl Into<String>) -> Outcome {
     Outcome {
@@ -150,6 +151,10 @@ pub fn is_test(path: &str) -> bool {
         || name.contains(".test.")
         || name.contains(".spec.")
 }
+
+/// Each file with the code that is meant for it, and the file that the end of
+/// the reply is in.
+type Placed = (Vec<(String, String)>, Option<String>);
 
 impl<'a> Kit<'a> {
     pub fn new(space: &'a Space, cage: &'a Cage, gate: &'a Gate, atlas: Atlas) -> Self {
@@ -372,7 +377,10 @@ impl<'a> Kit<'a> {
         let (mut said, mut changed) = (Vec::new(), None);
         for (path, content) in &call.args {
             let done = self.write(path, content.as_str().unwrap_or(""));
-            if !done.ok && !done.text.starts_with("That is what the file holds") {
+            if !done.ok && done.text == SAME_FILE {
+                continue;
+            }
+            if !done.ok {
                 for (path, text) in old {
                     let at = self.space.tree.join(&path);
                     let _ = text.map_or_else(|| fs::remove_file(&at), |text| fs::write(&at, text));
@@ -383,11 +391,26 @@ impl<'a> Kit<'a> {
             changed = changed.or(done.changed);
             said.push(done.text);
         }
+        if changed.is_none() {
+            return refused(SAME_FILE);
+        }
         Outcome {
-            ok: changed.is_some(),
+            ok: true,
             text: said.join("\n"),
             changed,
         }
+    }
+
+    /// The file a reply means by a name: its path, or a name without the
+    /// folder that only one of the open or new files has.
+    pub fn file(&self, name: &str, focus: &[String], new: &[String]) -> Option<String> {
+        if self.atlas.page(name).is_some() || new.iter().any(|n| n == name) {
+            return Some(name.into());
+        }
+        let end = format!("/{name}");
+        let mut found = focus.iter().chain(new).filter(|f| f.ends_with(&end));
+        let first = found.next()?;
+        found.all(|f| f == first).then(|| first.clone())
     }
 
     /// Turn code blocks into file changes. A block belongs to the file it
@@ -398,34 +421,45 @@ impl<'a> Kit<'a> {
         focus: &[String],
         new: &[String],
     ) -> std::result::Result<Call, String> {
+        self.call_of(self.placed(blocks, focus, new)?, false)
+    }
+
+    /// The same for a reply that was cut off inside of its last block. The
+    /// last definition begun there is not whole, and neither is a new file.
+    pub fn from_cut(
+        &self,
+        blocks: &[(Option<String>, String)],
+        focus: &[String],
+        new: &[String],
+    ) -> std::result::Result<Call, String> {
+        self.call_of(self.placed(blocks, focus, new)?, true)
+    }
+
+    /// Each file with the code that is meant for it, and the file that the end
+    /// of the last block is in.
+    fn placed(
+        &self,
+        blocks: &[(Option<String>, String)],
+        focus: &[String],
+        new: &[String],
+    ) -> std::result::Result<Placed, String> {
         let mut parts: Vec<(String, String)> = Vec::new();
-        let mut put = |path: &str, text: &str| match parts.iter_mut().find(|p| p.0 == path) {
-            Some(part) => part.1 += &format!("\n{text}"),
-            None => parts.push((path.into(), text.into())),
+        let mut end = None;
+        let mut put = |path: &str, text: &str| {
+            end = Some(path.to_owned());
+            match parts.iter_mut().find(|p| p.0 == path) {
+                Some(part) => part.1 += &format!("\n{text}"),
+                None => parts.push((path.into(), text.into())),
+            }
         };
         let open = |p: &String| self.may_change(p);
         for (name, body) in blocks {
-            let named = name.as_ref().filter(|n| {
-                self.atlas.page(n).is_some()
-                    || new.contains(n)
-                    || n.contains('/')
-                    || new.is_empty() && !focus.iter().any(|f| f.ends_with(n.as_str()))
-            });
-            let named = named.cloned().or_else(|| {
-                focus
-                    .iter()
-                    .find(|f| name.as_ref().is_some_and(|n| f.ends_with(&format!("/{n}"))))
-                    .cloned()
-            });
-            let known = |n: &String| self.atlas.page(n).is_some() || new.contains(n);
-            if let Some(path) = named.filter(known) {
-                if open(&path) {
-                    put(&path, body);
-                }
+            if let Some(path) = name.as_ref().and_then(|n| self.file(n, focus, new)) {
+                put(&path, body);
                 continue;
             }
             let lines: Vec<&str> = body.lines().collect();
-            let list = super::atlas::symbols(body);
+            let list = super::atlas::outline(body);
             let outer: Vec<_> = list
                 .iter()
                 .filter(|s| !list.iter().any(|o| o.from < s.from && s.to <= o.to))
@@ -441,7 +475,48 @@ impl<'a> Kit<'a> {
                     .or_else(|| self.atlas.pages.iter().find(has))
                     .map(|p| p.path.clone())
             };
-            let owners: Vec<Option<String>> = outer.iter().map(|s| owner(&s.name)).collect();
+            let mut owners: Vec<Option<String>> = outer.iter().map(|s| owner(&s.name)).collect();
+            // Many classes have an `__init__`. One file that has all of the
+            // names is meant before several that have some.
+            let all = |f: &&String| {
+                let has = |name: &str| {
+                    let page = self.atlas.page(f);
+                    page.is_some_and(|p| p.symbols.iter().any(|s| s.name == name))
+                };
+                let mut known = outer.iter().zip(&owners).filter(|(_, o)| o.is_some());
+                open(f) && known.all(|(s, _)| has(&s.name))
+            };
+            let fits: Vec<String> = focus.iter().filter(all).cloned().collect();
+            if let Some(one) = fits.first() {
+                for owner in owners.iter_mut().flatten() {
+                    owner.clone_from(one);
+                }
+            }
+            // A method without its class may belong to several of them.
+            let near = if fits.is_empty() { focus } else { &fits };
+            for (s, owner) in outer.iter().zip(&mut owners) {
+                let mut homes: Vec<(&String, bool)> = Vec::new();
+                for path in near.iter().filter(|p| open(p)) {
+                    let page = self.atlas.page(path);
+                    let named = page.and_then(|p| super::atlas::bare_method(&p.text, body, s.from));
+                    if let Some(named) = named.filter(|_| !homes.iter().any(|h| h.0 == path)) {
+                        homes.push((path, named));
+                    }
+                }
+                if homes.len() < 2 || !homes.iter().any(|h| Some(h.0) == owner.as_ref()) {
+                    continue;
+                }
+                let mut said = homes.iter().filter(|h| h.1);
+                let (Some(one), None) = (said.next(), said.next()) else {
+                    let paths: Vec<&str> = homes.iter().map(|h| h.0.as_str()).collect();
+                    return Err(format!(
+                        "{} is a method in {}.\nWrite it again below the line of its class.",
+                        s.name,
+                        paths.join(" and in ")
+                    ));
+                };
+                *owner = Some(one.0.clone());
+            }
             let main = owners
                 .iter()
                 .flatten()
@@ -462,6 +537,38 @@ impl<'a> Kit<'a> {
                     &(lines[s.from - 1..s.to].join("\n") + "\n"),
                 );
             }
+        }
+        Ok((parts, end))
+    }
+
+    /// The call that writes these parts. `cut` says that the reply has no end.
+    fn call_of(&self, (placed, end): Placed, cut: bool) -> std::result::Result<Call, String> {
+        let mut parts: Vec<(String, String)> = Vec::new();
+        for (path, text) in placed {
+            let cut = cut && end.as_ref() == Some(&path);
+            let prose = super::format::is_prose(&path);
+            let old = self.atlas.page(&path).filter(|_| !prose);
+            let fitted = match old {
+                _ if !self.may_change(&path) => continue,
+                Some(page) => super::atlas::fit(&page.text, &text, cut)?
+                    .filter(|new| !cut || new.trim_end() != page.text.trim_end()),
+                None => None,
+            };
+            match fitted {
+                Some(whole) => parts.push((path, whole)),
+                None if cut => {}
+                None => parts.push((path, text)),
+            }
+        }
+        // What is left of a cut reply may be only what the files hold already.
+        let same = |(path, text): &(String, String)| {
+            let old = self.atlas.page(path).map(|p| p.text.as_str());
+            old.is_some_and(|old| {
+                old == text || super::atlas::splice(old, text).is_some_and(|new| new.0 == old)
+            })
+        };
+        if cut && parts.iter().all(same) {
+            return Err(CUT_OFF.into());
         }
         match parts.len() {
             0 => Err(
@@ -496,10 +603,14 @@ impl<'a> Kit<'a> {
             return refused(format!("The file has a gap: {gap}\nWrite out every line."));
         }
         let mut kept = String::new();
-        if let Some((whole, names)) = old
+        let joined = old
             .as_deref()
-            .and_then(|old| super::atlas::splice(old, &content))
-        {
+            .map_or(Ok(None), |old| super::atlas::joined(old, &content));
+        let joined = match joined {
+            Ok(joined) => joined,
+            Err(hint) => return refused(hint),
+        };
+        if let Some((whole, names)) = joined {
             content = whole;
             let outer: Vec<&str> = names
                 .iter()
@@ -1119,6 +1230,445 @@ mod tests {
                 .unwrap()
                 .contains('5'),
             "all or none"
+        );
+    }
+
+    /// A file, a reply and what the file holds after it.
+    fn reply(path: &str, old: &str, text: &str, cut: bool) -> std::result::Result<String, String> {
+        let s = Scratch::new();
+        s.file(path, old);
+        let (space, cage, gate) = (
+            s.space(),
+            cage::tests::cage(cage::Kind::Off),
+            Gate::default(),
+        );
+        let focus = vec![path.to_owned()];
+        let mut kit = Kit::new(&space, &cage, &gate, Atlas::scan(&space.tree, &focus));
+        let blocks = [(None, text.to_owned())];
+        let call = if cut {
+            kit.from_cut(&blocks, &focus, &[])
+        } else {
+            kit.from_blocks(&blocks, &focus, &[])
+        }?;
+        let done = kit.act(&call, "", 500);
+        assert!(done.ok, "{}", done.text);
+        Ok(fs::read_to_string(space.tree.join(path)).unwrap())
+    }
+
+    const READER: &str = "class Reader:\n    \"\"\"Words, one by one.\"\"\"\n    size = 3\n\n    @timed\n    def next(self):\n        return 1\n\n    def back(self):\n        return 2\n\nLIMIT = 3\n";
+
+    #[test]
+    fn a_bare_method_goes_back_into_its_class() {
+        let go = |old: &str, text: &str| reply("a.py", old, text, false).unwrap();
+        for text in [
+            "def back(self):\n    return 7\n",
+            "    def back(self):\n        return 7\n",
+        ] {
+            assert_eq!(go(READER, text), READER.replace("return 2", "return 7"));
+        }
+        // The only method of a class, and the inside of a string.
+        let one = "class Note:\n    mark = 1\n    def text(self):\n        return ''\n";
+        assert_eq!(
+            go(one, "def text(self):\n    return \"\"\"a\nb\n    c\"\"\"\n"),
+            one.replace("return ''", "return \"\"\"a\nb\n    c\"\"\"")
+        );
+        // A new method goes along with one that has a place.
+        assert_eq!(
+            go(
+                READER,
+                "def back(self):\n    return self.far()\n\ndef far(self):\n    return 7\n"
+            ),
+            READER.replace(
+                "return 2\n",
+                "return self.far()\n\n    def far(self):\n        return 7\n"
+            )
+        );
+        let js = "class Reader {\n  constructor(a) {\n    this.a = a;\n  }\n\n  next(n) {\n    return n;\n  }\n}\n\nmodule.exports = { Reader };\n// end\n";
+        for head in ["next(n)", "function next(n)"] {
+            let text = format!("{head} {{\n  return n + 1;\n}}\n");
+            assert_eq!(
+                reply("a.js", js, &text, false).unwrap(),
+                js.replace("return n;", "return n + 1;")
+            );
+        }
+    }
+
+    #[test]
+    fn a_method_of_two_classes_is_not_placed_by_guess() {
+        let two = format!(
+            "{READER}\n\nclass Writer:\n    def next(self):\n        return 1\n\n\ndef free(x):\n    return x\n"
+        );
+        let bare = "def next(self):\n    return 7\n";
+        let hint = reply("a.py", &two, bare, false).unwrap_err();
+        assert_eq!(
+            hint,
+            "next is a method of Reader and of Writer.\nWrite it again below the line of its class."
+        );
+        // The block may say which one.
+        let (front, back) = two.split_at(two.find("class Writer").unwrap());
+        let want = format!("{front}{}", back.replace("return 1", "return 7"));
+        for head in ["# Writer\n", "class Writer:\n"] {
+            let got = reply("a.py", &two, &format!("{head}{bare}"), false).unwrap();
+            assert_eq!(got, want);
+        }
+        // A function of that name comes first.
+        let free = format!("{READER}\n\ndef back(self):\n    return 1\n");
+        let got = reply("a.py", &free, "def back(self):\n    return 7\n", false).unwrap();
+        assert_eq!(
+            got,
+            free.replace("return 1\n", "return 7\n")
+                .replacen("return 7", "return 1", 1)
+        );
+    }
+
+    #[test]
+    fn a_cut_reply_gives_only_what_is_whole() {
+        let old = "import os\n\n\ndef a(x):\n    return 1\n\n\ndef b(x):\n    y = 2\n    return y\n\n\nprint(a(1))\n";
+        let go = |text: &str| reply("a.py", old, text, true);
+        // The half one would parse, and the end of the file did not come.
+        assert_eq!(
+            go("import os\nimport re\n\n\ndef a(x):\n    return 7\n\n\n@timed\ndef b(x):\n    y = 3\n").unwrap(),
+            format!("import re\n{}", old.replace("return 1", "return 7"))
+        );
+        for nothing in [
+            "def a(x):\n    return 7\n",
+            "import re\n",
+            "def a(x):\n    return 1\n\n\ndef b(x):\n    y = 3\n",
+            // Words of a string that has no end are no code.
+            "def a(x):\n    \"\"\"Take\nclass of x\n",
+            "def a(x):\n    def in_a():\n        return 1\n    y = 3\n",
+        ] {
+            assert_eq!(go(nothing).unwrap_err(), CUT_OFF, "{nothing}");
+        }
+        assert_eq!(
+            go("def c(x):\n    return 3\n\n\ndef a(x):\n    y = 3\n").unwrap(),
+            format!("{old}\n\ndef c(x):\n    return 3\n")
+        );
+        // In a class, with its line and without.
+        let want = READER.replace("return 1", "return 7");
+        for text in [
+            "class Reader:\n    def next(self):\n        return 7\n\n    def back(self):\n        x = 1\n",
+            "def next(self):\n    return 7\n\ndef back(self):\n    x = 1\n",
+        ] {
+            assert_eq!(reply("a.py", READER, text, true).unwrap(), want);
+        }
+        assert_eq!(
+            go("class New:\n    def a(self):\n        return 1\n\n    def b(self):\n        x\n")
+                .unwrap(),
+            format!("{old}\n\nclass New:\n    def a(self):\n        return 1\n")
+        );
+    }
+
+    #[test]
+    fn a_new_file_that_was_cut_is_refused_as_a_whole() {
+        let s = Scratch::new();
+        s.file("a.py", "def a():\n    return 1\n");
+        let (space, cage, gate) = (
+            s.space(),
+            cage::tests::cage(cage::Kind::Off),
+            Gate::default(),
+        );
+        let focus = vec!["a.py".to_owned()];
+        let kit = Kit::new(&space, &cage, &gate, Atlas::scan(&space.tree, &focus));
+        let new = ["new.py".to_owned()];
+        let part = |name: &str, n: u8| {
+            let text = format!("def a():\n    return {n}\n\n\ndef b():\n    x\n");
+            (Some(name.to_owned()), text)
+        };
+        let cut = |blocks: &[_]| kit.from_cut(blocks, &focus, &new);
+        assert_eq!(cut(&[part("new.py", 1)]).unwrap_err(), CUT_OFF);
+        // What came whole before it is used.
+        let call = cut(&[part("a.py", 7), part("new.py", 1)]).unwrap();
+        assert_eq!(call.text("path"), "a.py");
+        assert!(
+            call.text("content").contains("def b"),
+            "this one has its end"
+        );
+    }
+
+    /// The same for a text with fences and several files. What each holds, or
+    /// the hint of the refusal.
+    fn answer(
+        files: &[(&str, &str)],
+        text: &str,
+        cut: bool,
+    ) -> std::result::Result<Vec<String>, String> {
+        let s = Scratch::new();
+        files.iter().for_each(|f| s.file(f.0, f.1));
+        let (space, cage, gate) = (
+            s.space(),
+            cage::tests::cage(cage::Kind::Off),
+            Gate::default(),
+        );
+        let focus: Vec<String> = files.iter().map(|f| f.0.to_owned()).collect();
+        let mut kit = Kit::new(&space, &cage, &gate, Atlas::scan(&space.tree, &focus));
+        let known = |path: &str| kit.file(path, &focus, &[]).is_some();
+        let (blocks, open) = super::super::format::parts_and_end(text, &known);
+        let call = if cut && open {
+            kit.from_cut(&blocks, &focus, &[])
+        } else {
+            kit.from_blocks(&blocks, &focus, &[])
+        }?;
+        let done = kit.act(&call, "", 500);
+        if !done.ok {
+            return Err(done.text);
+        }
+        let read = |f: &(&str, &str)| fs::read_to_string(space.tree.join(f.0)).unwrap();
+        Ok(files.iter().map(read).collect())
+    }
+
+    fn one(path: &str, old: &str, text: &str) -> std::result::Result<String, String> {
+        answer(&[(path, old)], &format!("```\n{text}\n```"), false).map(|mut all| all.remove(0))
+    }
+
+    #[test]
+    fn a_getter_and_a_setter_are_two_functions() {
+        let js = "export class A {\n  get size() {\n    return 1;\n  }\n\n  set size(v) {\n    this.v = v;\n  }\n}\n";
+        let set = "set size(v) {\n  this.v = v + 1;\n}";
+        let want = js.replace("= v;", "= v + 1;");
+        assert_eq!(one("a.js", js, set).unwrap(), want);
+        let class = format!("class A {{\n  {}\n}}", set.replace('\n', "\n  "));
+        assert_eq!(one("a.js", js, &class).unwrap(), want);
+        assert_eq!(
+            one("a.js", js, "get size() {\n  return 7;\n}").unwrap(),
+            js.replace("return 1", "return 7")
+        );
+        // A setter that is new does not take the place of the getter.
+        let only = "class A {\n  get size() {\n    return 1;\n  }\n}\n";
+        assert_eq!(
+            one("a.js", only, &class).unwrap(),
+            only.replace(
+                "1;\n  }\n",
+                "1;\n  }\n\n  set size(v) {\n    this.v = v + 1;\n  }\n"
+            )
+        );
+        let py = "import os\n\n\nclass A:\n    @property\n    def x(self):\n        return self._x\n\n    @x.setter\n    def x(self, v):\n        self._x = v\n\n\ndef g():\n    return 1\n";
+        let get = py.replace("return self._x", "return 7");
+        let set = py.replace("= v", "= v + 1");
+        for (part, want) in [
+            ("def x(self):\n    return 7", &get),
+            ("def x(self, v):\n    self._x = v + 1", &set),
+            ("@x.setter\ndef x(self, v):\n    self._x = v + 1", &set),
+            (
+                "class A:\n    @property\n    def x(self):\n        return 7",
+                &get,
+            ),
+            (
+                "class A:\n    def x(self, v):\n        self._x = v + 1",
+                &set,
+            ),
+        ] {
+            assert_eq!(&one("a.py", py, part).unwrap(), want, "{part}");
+        }
+        let only = "import os\n\n\nclass A:\n    @property\n    def x(self):\n        return 1\n";
+        let set = "    @x.setter\n    def x(self, v):\n        pass\n";
+        assert_eq!(
+            one("a.py", only, &format!("class A:\n{set}")).unwrap(),
+            format!("{only}\n{set}")
+        );
+    }
+
+    #[test]
+    fn a_function_beside_the_written_class_is_no_method_of_it() {
+        let js = "class Cart {\n  total() {\n    return 0;\n  }\n\n  show() {\n    return this.total();\n  }\n}\n\nmodule.exports = { Cart };\n";
+        let free = "function total(items) {\n  return items.length;\n}\n";
+        let part =
+            format!("{free}\nclass Cart {{\n  show() {{\n    return total(this.items);\n  }}\n}}");
+        assert_eq!(
+            one("a.js", js, &part).unwrap(),
+            format!(
+                "{}\n\n{free}",
+                js.replace("this.total()", "total(this.items)")
+            )
+        );
+        let py = "class A:\n    def run(self):\n        return 1\n\n    def go(self):\n        return self.run()\n";
+        let part =
+            "class A:\n    def go(self):\n        return run(self)\n\n\ndef run(self):\n    return 7";
+        assert_eq!(
+            one("a.py", py, part).unwrap(),
+            format!(
+                "{}\n\ndef run(self):\n    return 7\n",
+                py.replace("self.run()", "run(self)")
+            )
+        );
+    }
+
+    #[test]
+    fn a_call_that_takes_a_function_is_no_definition() {
+        for (first, name) in [
+            (
+                "register('a', function (x) {",
+                "register('b', function (x) {",
+            ),
+            ("on('a)', function () {", "on('b)', function () {"),
+            ("setTimeout(function () {", "setTimeout(function () {"),
+        ] {
+            let old = format!("const r = 1;\n\n{first}\n  one(1);\n}});\n\n{name}\n  one(2);\n}});\n\nfunction y(q) {{\n  return q;\n}}\n\nfunction z(q) {{\n  return q;\n}}\n");
+            let call = format!("```js\n{name}\n  one(9);\n}});\n\n");
+            let half = format!("{call}function z(q) {{\n  ret");
+            assert_eq!(answer(&[("a.js", &old)], &half, true).unwrap_err(), CUT_OFF);
+            let more =
+                format!("{call}function y(q) {{\n  return 7;\n}}\n\nfunction z(q) {{\n  ret");
+            assert_eq!(
+                answer(&[("a.js", &old)], &more, true).unwrap(),
+                [old.replacen("return q", "return 7", 1)]
+            );
+        }
+    }
+
+    #[test]
+    fn of_a_function_given_twice_the_last_one_counts() {
+        let want = READER.replace("return 2", "return 7");
+        let class = |n: u8| format!("class Reader:\n    def back(self):\n        return {n}");
+        let bare = |n: u8| format!("def back(self):\n    return {n}");
+        let twice = |write: &dyn Fn(u8) -> String| {
+            let (before, after) = (write(2), write(7));
+            format!("Before:\n```python\n{before}\n```\nAfter:\n```python\n{after}\n```")
+        };
+        for text in [twice(&class), twice(&bare)] {
+            assert_eq!(answer(&[("a.py", READER)], &text, false).unwrap(), [&*want]);
+        }
+        // Each block has another method: both count.
+        let two = "```python\nclass Reader:\n    def next(self):\n        return 8\n```\n```python\nclass Reader:\n    def back(self):\n        return 7\n```";
+        assert_eq!(
+            answer(&[("a.py", READER)], two, false).unwrap(),
+            [want.replace("return 1", "return 8")]
+        );
+        // Two that differ in more than their body may both be meant.
+        let hint = one(
+            "a.py",
+            READER,
+            "@one\ndef back(self):\n    return 1\n\n@two\ndef back(self):\n    return 2",
+        )
+        .unwrap_err();
+        assert!(hint.ends_with("each of them once."), "{hint}");
+    }
+
+    #[test]
+    fn a_method_that_no_class_has_does_not_become_the_file() {
+        let hint = one("a.py", READER, "def far(self):\n    return 7").unwrap_err();
+        assert!(
+            hint.ends_with("Write it again below the line of its class."),
+            "{hint}"
+        );
+        let fixed = "class A:\n    @staticmethod\n    def run(x):\n        return 1\n\n    def go(self):\n        return 2\n";
+        assert_eq!(
+            one("a.py", fixed, "def run(x):\n    return 7").unwrap(),
+            fixed.replace("return 1", "return 7")
+        );
+    }
+
+    #[test]
+    fn a_bare_method_of_two_files_is_not_placed_by_guess() {
+        let class = |name: &str| {
+            format!("class {name}:\n    k = 1\n    def run(self):\n        return 1\n")
+        };
+        let (a, b) = (class("A"), class("B"));
+        let files = [("a.py", &*a), ("b.py", &*b)];
+        let go = |head: &str| {
+            let text = format!("```python\n{head}def run(self):\n    return 7\n```");
+            answer(&files, &text, false)
+        };
+        assert_eq!(
+            go("").unwrap_err(),
+            "run is a method in a.py and in b.py.\nWrite it again below the line of its class."
+        );
+        let want = b.replace("return 1", "return 7");
+        for head in ["# b.py\n", "# B\n", "class B:\n"] {
+            assert_eq!(go(head).unwrap(), [a.clone(), want.clone()], "{head}");
+        }
+    }
+
+    #[test]
+    fn an_import_or_a_decorator_may_take_several_lines() {
+        let old = "import os\n\n\ndef a(x):\n    return 1\n\n\ndef b(x):\n    return 2\n";
+        let import = "from math import (  # both (\n    floor,\n    ceil,\n)\n";
+        let whole = format!("{import}\n\ndef a(x):\n    return floor(x)\n");
+        let want = format!("{import}{}", old.replace("return 1", "return floor(x)"));
+        assert_eq!(one("a.py", old, &whole).unwrap(), want);
+        let half = format!("```python\n{whole}\n\n@route(\n    1,\n)\ndef b(x):\n    y");
+        assert_eq!(answer(&[("a.py", old)], &half, true).unwrap(), [want]);
+        let class = "class N:\n    def a(self):\n        return 7\n";
+        let half = format!(
+            "```python\n{class}\n    @route(\n        1,\n    )\n    def b(self):\n        y"
+        );
+        assert_eq!(
+            answer(&[("a.py", old)], &half, true).unwrap(),
+            [format!("{old}\n\n{class}")]
+        );
+        let js = "const b = 1;\n\nfunction a() {\n  return b;\n}\n";
+        let part = "const {\n  c,\n  d,\n} = require('./c');\n\nfunction a() {\n  return c(d);\n}";
+        assert_eq!(
+            one("a.js", js, part).unwrap(),
+            format!(
+                "const {{\n  c,\n  d,\n}} = require('./c');\n{}",
+                js.replace("return b", "return c(d)")
+            )
+        );
+    }
+
+    #[test]
+    fn a_backtick_in_a_pattern_does_not_hide_a_heading() {
+        let one = |name: &str| format!("function {name}(s) {{\n  return s;\n}}\n");
+        let a = one("a") + "\n" + &one("b");
+        let files = [("a.js", &*a), ("b.js", &one("c"))];
+        let first = "function a(s) {\n  return s.replace(/[/`]/g, '');\n}\n";
+        let second = "function c(s) {\n  return `${s}!`;\n}\n";
+        let text = format!("```js\n// a.js\n{first}\n// b.js\n{second}```");
+        assert_eq!(
+            answer(&files, &text, false).unwrap(),
+            [first.to_owned() + "\n" + &one("b"), second.to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_file_that_stays_the_same_does_not_hide_a_change() {
+        let s = Scratch::new();
+        s.file("a.py", "def a():\n    return 1\n");
+        s.file("b.py", "def b():\n    return 1\n");
+        let (space, cage, gate) = (
+            s.space(),
+            cage::tests::cage(cage::Kind::Off),
+            Gate::default(),
+        );
+        let paths = ["a.py".to_owned(), "b.py".to_owned()];
+        let mut kit = Kit::new(&space, &cage, &gate, Atlas::scan(&space.tree, &paths));
+        let both = |b: u8| {
+            call(
+                json!({"tool":"write_files","a.py":"def a():\n    return 1\n","b.py":format!("def b():\n    return {b}\n")}),
+            )
+        };
+        let got = kit.act(&both(1), "", 500);
+        assert!(!got.ok && got.text == SAME_FILE, "{}", got.text);
+        let got = kit.act(&both(2), "", 500);
+        assert_eq!(
+            (got.ok, got.text.as_str(), got.changed.as_deref()),
+            (true, "Wrote b.py, 2 lines.", Some("b.py"))
+        );
+    }
+
+    #[test]
+    fn a_block_belongs_to_the_file_that_has_all_its_names() {
+        let s = Scratch::new();
+        let class = |name: &str, method: &str| {
+            format!("class {name}:\n    def __init__(self):\n        self.x = 1\n\n    def {method}(self):\n        return 1\n")
+        };
+        s.file("a.py", &class("A", "one"));
+        s.file("b.py", &class("B", "two"));
+        let (space, cage, gate) = (
+            s.space(),
+            cage::tests::cage(cage::Kind::Off),
+            Gate::default(),
+        );
+        let paths = ["a.py".to_owned(), "b.py".to_owned()];
+        let kit = Kit::new(&space, &cage, &gate, Atlas::scan(&space.tree, &paths));
+        let text =
+            "def __init__(self):\n    self.x = 7\n\ndef two(self):\n    return 1\n".to_owned();
+        let call = kit.from_blocks(&[(None, text)], &paths, &[]).unwrap();
+        assert_eq!(call.text("path"), "b.py");
+        assert_eq!(
+            call.text("content"),
+            class("B", "two").replace("x = 1", "x = 7")
         );
     }
 

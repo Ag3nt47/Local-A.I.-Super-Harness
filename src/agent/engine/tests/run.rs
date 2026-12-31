@@ -45,15 +45,9 @@ async fn failing_tests_become_steps_and_every_gain_is_kept() {
             // The step about b first makes c pass. That is not lost.
             &set("c", "1"),
             "I cannot do this.",
-            "I cannot do this.",
-            "I cannot do this.",
-            "I cannot do this.",
-            "I cannot do this.",
-            "I cannot do this.",
-            "I cannot do this.",
-            "I cannot do this.",
+            // The step about c is done by now.
             &set("d", "1"),
-            // The second round comes back to what is left.
+            // Then it is the turn of what is left.
             &set("b", "1"),
         ],
         16384,
@@ -71,7 +65,8 @@ async fn failing_tests_become_steps_and_every_gain_is_kept() {
     assert_eq!(report.changed.len(), 4);
     let kinds = kinds(&report);
     assert_eq!(kinds.iter().filter(|k| *k == "kept").count(), 1);
-    assert_eq!(kinds.iter().filter(|k| *k == "round").count(), 1);
+    assert_eq!(kinds.iter().filter(|k| *k == "visit").count(), 4);
+    assert!(!kinds.contains(&"round".into()));
     let asked = seen.lock().unwrap();
     let first = asked[0].to_string();
     assert!(

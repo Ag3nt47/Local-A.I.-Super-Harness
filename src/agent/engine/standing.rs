@@ -12,6 +12,8 @@ use serde_json::json;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Standing {
     pub(super) ok: bool,
+    /// Checks that passed before the one that failed.
+    pub(super) passed: usize,
     pub(super) cause: String,
     pub(super) signature: String,
     pub(super) digest: String,
@@ -33,7 +35,7 @@ impl Engine<'_> {
             ok: true,
             ..Standing::default()
         };
-        for line in list {
+        for (passed, line) in list.into_iter().enumerate() {
             let ran = self.cage.check(&line, &self.space.tree)?;
             self.record.event("check", json!({
                 "command":line,"ok":ran.ok(),"exit":ran.code,"ms":ran.ms,"cause":if ran.ok() { String::new() } else { trim::cause(&ran.output) },"output":trim::clip(&ran.output, 20_000).text
@@ -42,6 +44,7 @@ impl Engine<'_> {
                 let clip = trim::clip(&ran.output, 1800);
                 out = Standing {
                     ok: false,
+                    passed,
                     cause: trim::cause(&ran.output),
                     signature: trim::signature(&trim::cause(&ran.output)),
                     failing: failing(&ran.output),

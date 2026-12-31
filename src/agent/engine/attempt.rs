@@ -10,9 +10,11 @@ use crate::agent::{
     backend::Backend,
     format::{self, call_schema, Call, Fields},
     graph::Step,
+    needs::Gap,
     place::Aim,
     profile::Fit,
-    space,
+    search, space,
+    suite::Case,
     tools::{self, Moment},
     trim,
     watch::{Stuck, Watch},
@@ -79,6 +81,21 @@ pub(super) struct Attempt<'a, 'j> {
     /// A reply held no code when a block of code was asked for.
     pub(super) codeless: bool,
     pub(super) dead_ends: usize,
+    /// Set for a visit, which goes on by rules of its own.
+    pub(super) visit: Option<Visit>,
+    /// Where the next reply is pointed.
+    pub(super) aim: Aim,
+    /// What the test asks for and the code does not offer.
+    pub(super) gaps: Vec<Gap>,
+}
+
+/// What a visit adds to an attempt.
+#[derive(Default)]
+pub(super) struct Visit {
+    /// Replies that build on the one before.
+    pub(super) follow: usize,
+    /// No usable reply is left, since the model said it all before.
+    pub(super) stale: bool,
 }
 
 pub(super) struct Turn {
@@ -122,6 +139,9 @@ pub(super) struct Solved {
     pub(super) prompt: Prompt,
     pub(super) raw: String,
 }
+
+/// How a note with the word of a person begins.
+pub(super) const USER_SAYS: &str = "The user says:";
 
 const REVIEWER: &str = "Find the bug in this diff. Someone else wrote it. Reply with JSON only.\n\
 bug is true only if you can name an input or case that goes wrong. Style is not a bug.";
@@ -193,7 +213,7 @@ impl Engine<'_> {
 
 impl<'a, 'j> Attempt<'a, 'j> {
     /// An attempt before its first turn.
-    fn begin(
+    pub(super) fn begin(
         engine: &'a mut Engine<'j>,
         given: Given<'a>,
         lost: &'a mut Vec<(Prompt, String)>,
@@ -229,6 +249,9 @@ impl<'a, 'j> Attempt<'a, 'j> {
             missed: 0,
             codeless: false,
             dead_ends: 0,
+            visit: None,
+            aim: Aim::default(),
+            gaps: Vec::new(),
         })
     }
 
@@ -240,15 +263,15 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Whether a person wants the run to wait, to stop or to heed a word.
-    async fn controls(&mut self) -> Result<()> {
+    pub(super) async fn controls(&mut self) -> Result<()> {
         if let Some(word) = self.engine.record.control().await? {
-            self.engine.kit.notes.push(format!("The user says: {word}"));
+            self.engine.kit.notes.push(format!("{USER_SAYS} {word}"));
         }
         Ok(())
     }
 
     /// Whether to watch the failing test at work. The same files are watched once.
-    fn probe(&mut self) {
+    pub(super) fn probe(&mut self) {
         if !self.now.ok && self.probed.as_ref().is_none_or(|p| *p != self.state) {
             self.now.calls = self.engine.probe(&self.step, &self.now);
             self.probed = Some(self.state.clone());
@@ -256,7 +279,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// What the reply has to look like: one of these tools, or a block of code.
-    fn form(&self) -> Form {
+    pub(super) fn form(&self) -> Form {
         let Given {
             backend,
             fit,
@@ -310,7 +333,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// What the model reads. A word on the last turn is said only once.
-    fn prompt(&mut self, form: &Form) -> Prompt {
+    pub(super) fn prompt(&mut self, form: &Form) -> Prompt {
         let pivot = self.pivot.take();
         self.engine.prompt(&View {
             at: self.given.at,
@@ -320,8 +343,8 @@ impl<'a, 'j> Attempt<'a, 'j> {
             focus: &self.focus,
             turns: &self.turns,
             now: &self.now,
-            gaps: &[],
-            aim: &Aim::default(),
+            gaps: &self.gaps,
+            aim: &self.aim,
             failed: self.given.failed,
             pivot: pivot.as_deref(),
             room: self.room(),
@@ -330,6 +353,10 @@ impl<'a, 'j> Attempt<'a, 'j> {
 
     /// How far each sample may stray. Only the very first reply is a best guess.
     fn heats(&self) -> Vec<f64> {
+        if let Some(visit) = &self.visit {
+            let heat = |i| search::heat(self.given.number, visit.follow > 0, i);
+            return (0..self.given.samples).map(heat).collect();
+        }
         let earlier = self.given.number - 1 + self.dead_ends;
         (0..self.given.samples)
             .map(|i| match earlier + i {
@@ -340,7 +367,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Which replies can be used, and else what was wrong with the last one.
-    async fn replies(
+    pub(super) async fn replies(
         &mut self,
         form: &Form,
         prompt: &Prompt,
@@ -366,16 +393,20 @@ impl<'a, 'j> Attempt<'a, 'j> {
                 .await
             {
                 Ok(replies) => replies,
-                Err(why) if self.turns.is_empty() && trials.is_empty() && !self.engine.late() => {
+                Err(why) if self.gives_up() && trials.is_empty() && !self.engine.late() => {
                     return Err(why)
                 }
                 Err(why) => {
                     self.engine
                         .record
                         .event("error", json!({"text":why.to_string()}));
+                    if self.visit.is_some() {
+                        self.engine.search.call_failed();
+                    }
                     break;
                 }
             };
+            self.engine.search.answered();
             for reply in replies {
                 let call = match self
                     .engine
@@ -390,8 +421,12 @@ impl<'a, 'j> Attempt<'a, 'j> {
                 if trials.iter().any(|t| t.call == call) {
                     continue;
                 }
+                if self.judged_before(&call) {
+                    continue;
+                }
                 let (outcome, standing) = self.attempt_call(&call)?;
                 let won = standing.as_ref().is_some_and(|s| s.ok);
+                self.note_judged(&call, won);
                 trials.push(Trial {
                     raw: reply.text,
                     call,
@@ -405,6 +440,36 @@ impl<'a, 'j> Attempt<'a, 'j> {
             }
         }
         Ok((trials, hint))
+    }
+
+    /// Whether a failed model call ends the run without a verdict. A visit
+    /// keeps what other steps have proven, if the model ever answered.
+    fn gives_up(&self) -> bool {
+        match self.visit {
+            Some(_) => self.engine.calls == 0,
+            None => self.turns.is_empty(),
+        }
+    }
+
+    /// Whether an earlier visit made this change to the same files. Its result
+    /// is known, so it is not checked again.
+    fn judged_before(&mut self, call: &Call) -> bool {
+        let Some(visit) = self.visit.as_mut().filter(|_| changes(call)) else {
+            return false;
+        };
+        let trail = self.engine.search.trail(self.step.id);
+        let known = trail.knows(&written(call), &self.state);
+        visit.stale |= known;
+        known
+    }
+
+    /// Remember a change that did not pass. One that passed may be right, even
+    /// if a reviewer sent it back.
+    fn note_judged(&mut self, call: &Call, won: bool) {
+        if self.visit.is_some() && changes(call) && !won {
+            let trail = self.engine.search.trail(self.step.id);
+            trail.note(&written(call), &self.state);
+        }
     }
 
     /// Do a call in the workspace. A change is followed by the checks.
@@ -424,7 +489,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Whether to give up because no reply could be used once more.
-    fn unreadable(&mut self, form: &Form, hint: Option<String>) -> bool {
+    pub(super) fn unreadable(&mut self, form: &Form, hint: Option<String>) -> bool {
         // A reply nobody can read costs a turn, not the attempt.
         self.misread += 1;
         if self.misread > 3 {
@@ -444,7 +509,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Which reply counts. One that was taken back is now done for real.
-    fn choose(&mut self, mut trials: Vec<Trial>, prompt: &Prompt) -> Result<Trial> {
+    pub(super) fn choose(&mut self, mut trials: Vec<Trial>, prompt: &Prompt) -> Result<Trial> {
         let best = (0..trials.len())
             .max_by_key(|i| (worth(&trials[*i], &self.now), std::cmp::Reverse(*i)))
             .unwrap_or(0);
@@ -465,7 +530,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Whether the call leads nowhere: it was made before, or asks for what is there.
-    fn repeated(&mut self, pick: &Trial) -> Option<Stuck> {
+    pub(super) fn repeated(&mut self, pick: &Trial) -> Option<Stuck> {
         let stuck = self.watch.call(&written(&pick.call), &self.state);
         if pick.outcome.text != tools::SAME_FILE || self.changes.is_empty() {
             return stuck;
@@ -479,11 +544,8 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Whether to ask for the other form from now on.
-    fn swap(&mut self, pick: &Trial) {
-        if matches!(
-            pick.call.tool.as_str(),
-            "edit_file" | "write_file" | "write_files"
-        ) {
+    pub(super) fn swap(&mut self, pick: &Trial) {
+        if changes(&pick.call) {
             self.missed = if pick.outcome.ok { 0 } else { self.missed + 1 };
             if self.may_swap() {
                 (self.missed, self.other_form) = swap_form(self.missed, self.other_form);
@@ -492,7 +554,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// What counts as changed so far, and which form the model can use.
-    fn add_change(&mut self, form: &Form, prompt: &Prompt, pick: &Trial) -> Result<()> {
+    pub(super) fn add_change(&mut self, form: &Form, prompt: &Prompt, pick: &Trial) -> Result<()> {
         if pick.outcome.changed.is_none() {
             return Ok(());
         }
@@ -507,7 +569,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Which files are shown from now on: first the one that was changed or read.
-    fn refocus(&mut self, pick: &Trial) {
+    pub(super) fn refocus(&mut self, pick: &Trial) {
         let read = pick.call.tool == "read_file" && pick.outcome.ok;
         let opened = read.then(|| space::inside(pick.call.text("path")).unwrap_or_default());
         if let Some(path) = pick.outcome.changed.clone().or(opened) {
@@ -518,7 +580,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// How things stand now, in words for the model, and whether a gain is kept.
-    fn judge(&mut self, pick: &mut Trial) -> Result<String> {
+    pub(super) fn judge(&mut self, pick: &mut Trial) -> Result<String> {
         let mut result = pick.outcome.text.clone();
         if let Some(next) = pick.standing.take() {
             result += &if next.ok {
@@ -528,7 +590,11 @@ impl<'a, 'j> Attempt<'a, 'j> {
             };
             self.now = next;
             let now = &self.now;
-            if !now.ok && self.given.proof && now.tally.gains(&self.base.tally) {
+            let gain = match self.visit {
+                Some(_) => mended(&self.base, now),
+                None => now.tally.gains(&self.base.tally),
+            };
+            if !now.ok && self.given.proof && gain {
                 // Not there yet, but further. Never fall back behind this.
                 let start = self.engine.space_start(self.given.at)?;
                 self.engine.settle(&start)?;
@@ -549,7 +615,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// Whether the step is solved: done, no worse than before, and no fault found.
-    async fn finished(&mut self, pick: &Trial, result: &mut String) -> Result<bool> {
+    pub(super) async fn finished(&mut self, pick: &Trial, result: &mut String) -> Result<bool> {
         let Given { proof, before, .. } = self.given;
         let now = &self.now;
         let done = if proof {
@@ -589,7 +655,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// What solved the step. A single change goes with the prompt that led to it.
-    fn solved(self, prompt: Prompt, pick: Trial) -> Solved {
+    pub(super) fn solved(self, prompt: Prompt, pick: Trial) -> Solved {
         let (prompt, raw) = match self.first {
             Some(first) if self.changes.len() == 1 => first,
             _ => (prompt, pick.raw),
@@ -602,7 +668,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// What later prompts tell of this turn, in full or in a line.
-    fn write_down(&mut self, pick: &Trial, result: String) {
+    pub(super) fn write_down(&mut self, pick: &Trial, result: String) {
         self.turns.push(Turn {
             call: written(&pick.call),
             short: format!(
@@ -647,6 +713,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
         self.now = self.base.clone();
         self.engine.kit.log = self.now.log.clone();
         self.state = self.engine.space.state()?;
+        self.watch.back(&self.state);
         self.first = None;
         self.pivot = Some(format!(
             "{}\nTried without success: {}. The files are back as they were.",
@@ -678,23 +745,66 @@ fn about(call: &Call) -> String {
         .join(" ")
 }
 
+/// Whether a call is meant to change a file.
+pub(super) fn changes(call: &Call) -> bool {
+    matches!(
+        call.tool.as_str(),
+        "edit_file" | "write_file" | "write_files"
+    )
+}
+
 /// A call as one line, equal for equal calls.
 fn written(call: &Call) -> String {
     json!({"tool":call.tool,"args":call.args}).to_string()
 }
 
 /// How good a trial is compared with where the turn began.
-fn worth(trial: &Trial, before: &Standing) -> i64 {
-    match (&trial.standing, trial.outcome.ok) {
-        (Some(s), _) if s.ok => 1000,
-        (Some(s), _) => match (s.failing, before.failing) {
-            (Some(now), Some(was)) if now != was => 100 + (was as i64 - now as i64) * 10,
-            _ if s.signature != before.signature => 90,
-            _ => 50,
-        },
-        (None, true) => 40,
-        (None, false) => 0,
+pub(super) fn worth(trial: &Trial, before: &Standing) -> i64 {
+    let Some(now) = &trial.standing else {
+        return if trial.outcome.ok { 40 } else { 0 };
+    };
+    if now.ok {
+        return 1000;
     }
+    if mended(before, now) {
+        let fewer = before.tally.red.len().saturating_sub(now.tally.red.len());
+        return 400 + fewer.min(99) as i64;
+    }
+    if now.passed != before.passed {
+        // Another check fails now: a later one is progress, an earlier one not.
+        return if now.passed > before.passed { 300 } else { 30 };
+    }
+    let rise = now.failing.zip(before.failing).map_or(0, |(now, was)| {
+        now.min(1 << 20) as i64 - was.min(1 << 20) as i64
+    });
+    // Damage is worse than no effect. Fewer failures may only mean that the
+    // tests do not load any more, so what is known of each test counts first.
+    if before.tally.known {
+        if !now.tally.known {
+            return 30;
+        }
+        if !now.tally.broken(&before.tally).is_empty() {
+            return 49 - rise.clamp(0, 9);
+        }
+        let loads = |c: &Case| c.whole && now.tally.case(&c.id).is_none();
+        if before.tally.red.iter().any(loads) {
+            return 100;
+        }
+    } else if rise < 0 {
+        return 100 - rise * 10;
+    }
+    if rise > 0 {
+        50 - rise.min(9)
+    } else if now.signature != before.signature {
+        90
+    } else {
+        50
+    }
+}
+
+/// `search::mended`, for how the checks stand.
+fn mended(was: &Standing, now: &Standing) -> bool {
+    search::mended((&was.tally, was.failing), (&now.tally, now.failing))
 }
 
 /// After two changes that did not land, ask for the other form: a code block

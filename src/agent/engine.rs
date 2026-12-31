@@ -13,6 +13,7 @@ use super::{
     profile::{self, Fit},
     record::Record,
     save,
+    search::Search,
     space::Space,
     tools::{self, Kit},
     Result,
@@ -33,16 +34,17 @@ mod prompt;
 mod reading;
 mod standing;
 mod step;
+mod visit;
 
 use standing::Standing;
 
 /// How a step goes on after a change that did not solve it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Retry {
-    /// Take the change back and ask anew.
+    /// Take the change back and ask anew when the other steps had their turn.
+    #[default]
     Fresh,
     /// Show the change and its result, and ask for a correction.
-    #[default]
     Repair,
 }
 
@@ -83,7 +85,7 @@ pub struct Job {
     /// Leave no lessons, fixes or pairs behind.
     pub forget: bool,
     pub quiet: bool,
-    /// Not used yet: every step goes on as `Repair` says.
+    /// For steps made from tests. All others go on as `Repair` says.
     pub retry: Retry,
     /// Parts to leave out, by the names in `PARTS`.
     pub without: Vec<String>,
@@ -158,6 +160,8 @@ pub struct Engine<'a> {
     kept: Option<Standing>,
     /// How fast each model reads and writes, by its name.
     paces: HashMap<String, Pace>,
+    /// What the visits to steps made from tests have shown.
+    search: Search,
 }
 
 /// How often steps that failed are taken up again, the first time included.
@@ -391,6 +395,7 @@ impl<'a> Engine<'a> {
             turn_ends: None,
             kept: None,
             paces: HashMap::new(),
+            search: Search::default(),
         }
     }
 }
@@ -435,31 +440,41 @@ impl Engine<'_> {
         );
         for round in 1..=ROUNDS {
             let mut gained = false;
-            while let Some(at) = self.graph.next() {
-                if self.over() {
+            while let Some(at) = self.search.next(&self.graph) {
+                if self.over() || self.search.over() {
                     break;
                 }
-                self.step(at, round).await?;
+                if self.by_visits(&self.graph.steps[at]) {
+                    self.visit(at).await?;
+                } else {
+                    self.step(at, round).await?;
+                }
                 gained |= self.graph.steps[at].state == State::Done;
                 self.save_plan()?;
             }
             // What failed may work now that other parts are in place.
-            let again = |s: &Step| s.state == State::Failed && !s.tests.is_empty();
-            let open = self.graph.steps.iter().filter(|s| again(s)).count();
+            // Steps that are taken up in visits had other chances.
+            let again =
+                |s: &Step| s.state == State::Failed && !s.tests.is_empty() && !self.by_visits(s);
+            let steps = &self.graph.steps;
+            let again: Vec<usize> = (0..steps.len()).filter(|i| again(&steps[*i])).collect();
+            let open = again.len();
             if open == 0 || round == ROUNDS || self.late() || !gained && round > 1 {
                 break;
             }
             self.record
                 .event("round", json!({"round":round + 1,"open":open}));
-            for step in self.graph.steps.iter_mut().filter(|s| again(s)) {
-                step.state = State::Todo;
+            for at in again {
+                self.graph.steps[at].state = State::Todo;
             }
         }
         self.turn_ends = None;
         // The last word belongs to the whole set of checks, not to a step.
         let mut last = self.check(None)?;
+        self.reached(&last)?;
         if has_checks
             && !last.ok
+            && !self.search.over()
             && self.graph.finished()
             && self.graph.steps.len() > 1
             && self.graph.steps.len() < graph::MOST

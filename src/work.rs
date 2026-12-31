@@ -28,10 +28,13 @@ pub struct Setup {
     /// Context window in tokens, where the server does not tell or lets us choose
     #[arg(long)]
     window: Option<usize>,
-    /// Replies to compare on a later attempt. Default: fitted to the model
+    /// Replies to compare. Default: one for a step made from a test, else
+    /// fitted to the model on later attempts
     #[arg(long, value_parser = clap::value_parser!(u8).range(1..=16))]
     samples: Option<u8>,
-    /// Attempts per step before it is handed on. Default: fitted to the model
+    /// Tries at a step before it is set aside or handed on. For a step made from
+    /// a test, visits in a row without a gain. Default: 5 of those, else fitted
+    /// to the model
     #[arg(long, value_parser = clap::value_parser!(u8).range(1..=5))]
     tries: Option<u8>,
     /// Seconds one check may take

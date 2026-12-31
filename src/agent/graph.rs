@@ -27,6 +27,17 @@ pub struct Step {
     pub tests: Vec<String>,
 }
 
+impl Step {
+    /// Whether the test with this name in the output is one of the step.
+    pub fn proves(&self, id: &str) -> bool {
+        self.tests.iter().any(|t| {
+            id.strip_prefix(t.as_str()).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with('.') || rest.starts_with("::")
+            })
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Graph {
     pub goal: String,
@@ -212,16 +223,15 @@ impl Graph {
         files.len() <= 1
     }
 
-    /// The next step whose needs are met.
-    pub fn next(&self) -> Option<usize> {
+    /// The open steps whose needs are met, in the order of the plan.
+    pub fn ready(&self) -> impl Iterator<Item = usize> + '_ {
         let done = |id: &usize| {
             self.steps
                 .iter()
                 .any(|s| s.id == *id && s.state == State::Done)
         };
-        self.steps
-            .iter()
-            .position(|s| s.state == State::Todo && s.needs.iter().all(done))
+        let open = move |s: &Step| s.state == State::Todo && s.needs.iter().all(done);
+        (0..self.steps.len()).filter(move |at| open(&self.steps[*at]))
     }
 
     pub fn finished(&self) -> bool {
@@ -327,11 +337,15 @@ mod tests {
     fn steps_wait_for_what_they_need() {
         let mut g = Graph::read("g", &json!({"steps":[{"goal":"b","files":["./src/b.rs","../x"],"needs":[2]},{"goal":"a","needs":[]},{"goal":"c","needs":[1]}]})).unwrap();
         assert_eq!(g.steps[0].files, ["src/b.rs"]);
-        assert_eq!(g.next(), Some(1));
+        assert_eq!(g.ready().next(), Some(1));
         g.steps[1].state = State::Done;
-        assert_eq!(g.next(), Some(0));
+        assert_eq!(g.ready().next(), Some(0));
         g.steps[0].state = State::Failed;
-        assert_eq!(g.next(), None, "a step after a failure does not start");
+        assert_eq!(
+            g.ready().next(),
+            None,
+            "a step after a failure does not start"
+        );
         assert!(!g.finished());
         assert!(g.brief(2).contains("[!] 1. b\n[x] 2. a\n[>] 3. c"));
         let again = Graph::read("g", &g.json()).unwrap();
@@ -369,9 +383,9 @@ mod tests {
         let mut g = Graph::listed("In the parser:\n1. accept tabs\n2) reject nulls\n").unwrap();
         assert_eq!(g.steps[1].goal, "reject nulls\n(In the parser:)");
         // In order, but an item that fails does not hold up the next.
-        assert_eq!(g.next(), Some(0));
+        assert_eq!(g.ready().next(), Some(0));
         g.steps[0].state = State::Failed;
-        assert_eq!((g.next(), g.finished()), (Some(1), false));
+        assert_eq!((g.ready().next(), g.finished()), (Some(1), false));
         assert!(Graph::listed("- only one").is_none());
         let zero = Graph::read("g", &json!({"steps":[{"goal":"a","files":["x"],"needs":[]},{"goal":"b","files":["x"],"needs":[0]}]})).unwrap();
         assert_eq!(
