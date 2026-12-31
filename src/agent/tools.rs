@@ -1294,6 +1294,45 @@ mod tests {
     }
 
     #[test]
+    fn a_script_method_with_a_function_as_default_is_replaced() {
+        for head in [
+            "pop(now, ready = () => true)",
+            "pop(now, ready = (a, b) => a > b)",
+            "async pop(now = f(1), { ready = () => true } = {})",
+            "pop(now, sep = ';')",
+        ] {
+            let old = format!(
+                "class Queue {{\n  constructor() {{\n    this.all = [];\n  }}\n\n  {head} {{\n    return 1;\n  }}\n\n  size() {{\n    return 0;\n  }}\n}}\n\nmodule.exports = {{ Queue }};\n"
+            );
+            let want = old.replace("return 1;", "return 2;");
+            let bare = format!("{head} {{\n  return 2;\n}}\n");
+            assert_eq!(reply("a.js", &old, &bare, false).unwrap(), want, "{head}");
+            // The class around it, with the other methods left out.
+            let part = format!("class Queue {{\n  {head} {{\n    return 2;\n  }}\n}}\n");
+            assert_eq!(reply("a.js", &old, &part, false).unwrap(), want, "{head}");
+        }
+    }
+
+    #[test]
+    fn an_arrow_function_with_a_call_as_default_is_replaced() {
+        let old = "const pick = (a, now = Date.now(), ok = () => true) => {\n  return 1;\n};\n\nconst rest = 2;\nmodule.exports = { pick, rest };\n";
+        let part = "const pick = (a, now = Date.now(), ok = () => true) => {\n  return 2;\n};\n";
+        let want = old.replace("return 1;", "return 2;");
+        assert_eq!(reply("a.js", old, part, false).unwrap(), want);
+    }
+
+    #[test]
+    fn a_call_that_takes_a_function_is_no_method() {
+        let text = "describe('x', () => {\n  it('a > b', function () {\n    run(1);\n  });\n  each((a) => a > 1, function (b) {\n    run(b);\n  });\n});\n";
+        let found = crate::agent::atlas::outline(text);
+        assert!(
+            found.is_empty(),
+            "{:?}",
+            found.iter().map(|s| &s.name).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn a_method_of_two_classes_is_not_placed_by_guess() {
         let two = format!(
             "{READER}\n\nclass Writer:\n    def next(self):\n        return 1\n\n\ndef free(x):\n    return x\n"

@@ -44,7 +44,7 @@ static DEFINES: LazyLock<[(&str, Regex); 6]> = LazyLock::new(|| {
         (
             "fn",
             pattern(
-                r"^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>",
+                r"^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[A-Za-z_$][\w$]*)\s*=>",
             ),
         ),
         (
@@ -53,11 +53,12 @@ static DEFINES: LazyLock<[(&str, Regex); 6]> = LazyLock::new(|| {
                 r"^\s*(?:(?:public|private|protected|static|final|virtual|inline|extern|unsigned|const)\s+)*[A-Za-z_][\w:<>,\[\]]*[\s*&]+([A-Za-z_]\w*)\s*\([^;=]*\)\s*(?:const\s*)?(?:throws\s+[\w, ]+)?\{\s*$",
             ),
         ),
-        // A method inside a JavaScript class or object.
+        // A method inside a JavaScript class or object. A default value may be
+        // a function or a call, so the brackets are matched two levels deep.
         (
             "fn",
             pattern(
-                r"^\s+(?:static\s+)?(?:async\s+)?(?:\*\s*)?([A-Za-z_$#][\w$]*)\s*\([^;>]*\)\s*\{\s*$",
+                r"^\s+(?:static\s+)?(?:async\s+)?(?:\*\s*)?([A-Za-z_$#][\w$]*)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\{\s*$",
             ),
         ),
         (
