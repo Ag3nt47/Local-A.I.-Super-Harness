@@ -767,7 +767,16 @@ fn unfenced(text: &str) -> &str {
     let Some(body) = rest.split_once('\n').map(|p| p.1) else {
         return text;
     };
-    body.trim_end().strip_suffix("```").unwrap_or(text)
+    // A bare line of backticks further in ends the first block, so the file
+    // only begins with a block of its own.
+    let Some(body) = body.trim_end().strip_suffix("```") else {
+        return text;
+    };
+    let mut marks = body.lines().map(str::trim).filter(|l| l.starts_with("```"));
+    if marks.next() == Some("```") {
+        return text;
+    }
+    body
 }
 
 /// "… rest of the code …" in place of the code.
@@ -1319,6 +1328,15 @@ mod tests {
         let part = "const pick = (a, now = Date.now(), ok = () => true) => {\n  return 2;\n};\n";
         let want = old.replace("return 1;", "return 2;");
         assert_eq!(reply("a.js", old, part, false).unwrap(), want);
+    }
+
+    #[test]
+    fn only_the_fence_around_a_whole_file_is_taken_off() {
+        let own = "```sh\nnpm test\n```\nThen\n```sh\nnpm start\n```\n";
+        assert_eq!(unfenced(own), own);
+        assert_eq!(unfenced("```python\nx = 1\n```\n"), "x = 1\n");
+        let doc = "# Use\n```sh\nnpm test\n```\n";
+        assert_eq!(unfenced(&format!("```markdown\n{doc}```")), doc);
     }
 
     #[test]

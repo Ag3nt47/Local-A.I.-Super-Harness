@@ -659,11 +659,32 @@ fn opening(path: &str) -> &'static str {
 
 /// The line of `path` that a failure names.
 pub(super) fn place_in(cause: &str, path: &str) -> Option<usize> {
-    let at = cause.find(path)?;
-    let rest = cause[at + path.len()..].strip_prefix(':')?;
-    rest.chars()
-        .take_while(char::is_ascii_digit)
-        .collect::<String>()
-        .parse()
-        .ok()
+    cause.match_indices(path).find_map(|(at, _)| {
+        // `a.py` also stands in `data.py`, which is another file.
+        let within = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.');
+        let before = &cause[..at];
+        if before.ends_with(within) {
+            return None;
+        }
+        let rest = cause[at + path.len()..].strip_prefix(':')?;
+        rest.chars()
+            .take_while(char::is_ascii_digit)
+            .collect::<String>()
+            .parse()
+            .ok()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place_in;
+
+    #[test]
+    fn a_line_belongs_to_the_file_that_has_the_whole_name() {
+        assert_eq!(place_in("Error\nat data.py:12", "a.py"), None);
+        assert_eq!(place_in("Error\nat test_calc.py:5", "calc.py"), None);
+        assert_eq!(place_in("data.py:12 called a.py:7", "a.py"), Some(7));
+        assert_eq!(place_in("/tmp/job/a.py:7: error", "a.py"), Some(7));
+        assert_eq!(place_in("a.py is wrong\nat a.py:3", "a.py"), Some(3));
+    }
 }

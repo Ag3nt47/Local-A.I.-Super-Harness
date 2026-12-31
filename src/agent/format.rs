@@ -207,16 +207,7 @@ impl Loose {
                     'n' => out.push('\n'),
                     't' => out.push('\t'),
                     'r' => out.push('\r'),
-                    'u' => {
-                        let end = (self.at + 4).min(self.text.len());
-                        let code: String = self.text[self.at..end].iter().collect();
-                        out.push(
-                            u32::from_str_radix(&code, 16)
-                                .ok()
-                                .and_then(char::from_u32)?,
-                        );
-                        self.at = end;
-                    }
+                    'u' => out.push(self.letter()?),
                     '"' | '\'' | '\\' | '/' | '`' => out.push(next),
                     // `\d` in a pattern: the backslash was meant.
                     other => out.extend(['\\', other]),
@@ -241,6 +232,25 @@ impl Loose {
             }
         }
         Some(out)
+    }
+    /// The letter of `\u00e9`, from behind the `u`. One beyond the first 65536
+    /// comes in two halves, `\ud83d\ude00`.
+    fn letter(&mut self) -> Option<char> {
+        let first = self.unit()?;
+        if !(0xd800..0xdc00).contains(&first) {
+            return char::from_u32(first);
+        }
+        if !self.text[self.at..].starts_with(&['\\', 'u']) {
+            return None;
+        }
+        self.at += 2;
+        let second = self.unit()?.checked_sub(0xdc00).filter(|n| *n < 0x400)?;
+        char::from_u32(0x10000 + ((first - 0xd800) << 10) + second)
+    }
+    fn unit(&mut self) -> Option<u32> {
+        let code: String = self.text.get(self.at..self.at + 4)?.iter().collect();
+        self.at += 4;
+        u32::from_str_radix(&code, 16).ok()
     }
     fn bare(&mut self) -> Option<Value> {
         let from = self.at;
@@ -365,12 +375,23 @@ struct Fence<'a> {
     info: &'a str,
     /// The last line of text before it.
     above: &'a str,
+    /// How many backticks opened it.
+    marks: usize,
     body: Vec<&'a str>,
 }
 
 impl Fence<'_> {
     fn title(&self) -> Option<String> {
         named(self.info).or_else(|| named(self.above).filter(|_| self.above.len() < 80))
+    }
+
+    /// Whether it holds a file for people, which may have blocks of its own.
+    fn quotes(&self) -> bool {
+        let word = self.info.split_whitespace().next().unwrap_or("");
+        let first = self.body.first().and_then(|line| heading(line));
+        let title = || self.title().is_some_and(|t| is_prose(&t));
+        matches!(word, "md" | "markdown")
+            || self.is_text() && (title() || first.is_some_and(is_prose))
     }
 
     /// Whether the opening line does not say that this is code.
@@ -380,28 +401,63 @@ impl Fence<'_> {
     }
 }
 
+/// Whether the first line of `rest` stands in a long string of the code above
+/// it, such as an example in the text that explains a function.
+fn in_string(fence: &Fence, rest: &[&str]) -> bool {
+    let long = |l: &&str| l.contains("\"\"\"") || l.contains("'''");
+    if !fence.body.iter().any(long) || !rest.iter().any(long) {
+        return false;
+    }
+    let text = [&fence.body[..], rest].concat().join("\n");
+    atlas::within(&text).get(fence.body.len()) == Some(&true)
+}
+
 /// The blocks of a reply, and whether the last one has no end.
 fn fences<'a>(reply: &'a str, known: &dyn Fn(&str) -> bool) -> (Vec<Fence<'a>>, bool) {
     let text = reply
         .rfind("</think>")
         .map_or(reply, |at| &reply[at + "</think>".len()..]);
     let (mut out, mut open, mut above) = (Vec::new(), None::<Fence>, "");
-    for line in text.lines() {
-        if line.trim_start().starts_with("```") {
-            match open.take() {
-                Some(fence) => out.push(fence),
-                None => {
-                    open = Some(Fence {
-                        info: line.trim_start().trim_start_matches('`'),
-                        above,
-                        body: Vec::new(),
-                    });
-                }
+    // Blocks that a file for people quotes, still open within its own.
+    let mut quoted = 0;
+    let all: Vec<&str> = text.lines().collect();
+    for (at, line) in all.iter().copied().enumerate() {
+        let info = line.trim_start().trim_start_matches('`');
+        let marks = line.trim_start().len() - info.len();
+        if marks < 3 {
+            if let Some(fence) = &mut open {
+                fence.body.push(line);
+            } else if !line.trim().is_empty() {
+                above = line;
             }
-        } else if let Some(fence) = &mut open {
-            fence.body.push(line);
-        } else if !line.trim().is_empty() {
-            above = line;
+            continue;
+        }
+        let bare = info.trim().is_empty();
+        if let Some(fence) = &mut open {
+            let quotes = !bare && fence.quotes() && named(info).is_none();
+            if marks < fence.marks || quotes || bare && quoted > 0 || in_string(fence, &all[at..]) {
+                if marks >= fence.marks {
+                    quoted = if quotes {
+                        quoted + 1
+                    } else {
+                        quoted.max(1) - 1
+                    };
+                }
+                fence.body.push(line);
+                continue;
+            }
+        }
+        quoted = 0;
+        let ended = open.take().map(|fence| out.push(fence)).is_some();
+        // One that says what it holds is a new block, also right after one
+        // that was left without its end.
+        if !ended || !bare {
+            open = Some(Fence {
+                info,
+                above: if ended { "" } else { above },
+                marks,
+                body: Vec::new(),
+            });
         }
     }
     let mut ends_open = open.is_some();
@@ -424,6 +480,7 @@ fn fences<'a>(reply: &'a str, known: &dyn Fn(&str) -> bool) -> (Vec<Fence<'a>>, 
         out = vec![Fence {
             info: "",
             above: "",
+            marks: 0,
             body: text.trim().lines().collect(),
         }];
         ends_open = true;
@@ -758,6 +815,45 @@ mod tests {
                 [(None, body.into())]
             );
         }
+    }
+
+    #[test]
+    fn a_block_inside_of_a_file_does_not_end_it() {
+        let doc = "# Use\n\n```sh\nnpm test\n```\n\nMore\n";
+        for (open, close) in [
+            ("README.md\n```markdown", "```"),
+            ("```README.md", "```"),
+            ("```\n# README.md", "```"),
+            ("README.md\n````markdown", "````"),
+        ] {
+            let got = read_parts(&format!("{open}\n{doc}{close}\nDone."));
+            assert_eq!(got, [(Some("README.md".into()), doc.into())], "{open}");
+        }
+        // In a string of the code.
+        let code =
+            "def a():\n    \"\"\"Use:\n\n    ```\n    a()\n    ```\n    \"\"\"\n    return 1\n";
+        let got = read_parts(&format!("notes.py\n```python\n{code}```\nDone."));
+        assert_eq!(got, [(Some("notes.py".into()), code.into())]);
+    }
+
+    #[test]
+    fn a_new_block_ends_one_that_was_left_open() {
+        let want = [
+            (Some("notes.py".into()), "x = 1\n".into()),
+            (Some("README.md".into()), "# Use\n".into()),
+        ];
+        let got = read_parts("```python notes.py\nx = 1\n```markdown README.md\n# Use\n```");
+        assert_eq!(got, want);
+        let got = read_parts("```markdown README.md\n# Use\n```python notes.py\nx = 1\n```");
+        assert_eq!(got, [want[1].clone(), want[0].clone()]);
+    }
+
+    #[test]
+    fn a_letter_written_in_two_halves_is_one() {
+        // The comma at the end makes this no strict JSON.
+        let got = value(r#"{"text": "ok \ud83d\ude00 \u00e9",}"#).unwrap();
+        assert_eq!(got["text"], "ok \u{1f600} \u{e9}");
+        assert!(value(r#"{"text": "\ud83d",}"#).is_err());
     }
 
     #[test]
