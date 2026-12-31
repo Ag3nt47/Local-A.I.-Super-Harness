@@ -298,3 +298,16 @@ fn plain_names_and_one_actor_still_answer() {
         ("Renting a bike costs $40 plus $2 per hour with Apex and $25 plus $5 per hour with Bolt. What is the smallest whole number of hours for which Apex saves at least $9 compared with Bolt? Number only.", "8"),
     ]);
 }
+
+/// Two questions of the mixed set that stricter reading once turned away.
+#[test]
+fn a_name_may_be_cut_short_and_a_verb_may_end_like_an_adverb() {
+    check(&[
+        ("On a map at a scale of 1:25,000, a loop trail measures 18 cm. I walk the first third of the distance at 3 km/h and the remainder at 4 km/h. With no stops, how many minutes does the full loop take? Give only digits.", "75"),
+        ("Setting up exhibit stands takes 25 minutes. Once they are up, separate crews can install lights in 40 minutes and apply labels in 30 minutes, working in parallel. The labels then need 15 minutes to dry. How many minutes from starting the stands until both the lights are installed and the labels dry, at the earliest? Give only digits.", "70"),
+    ]);
+    declines(&[
+        "On a map at a scale of 1:25,000, a loop trail measures 18 cm. I walk the first third of the distance at 3 km/h and the remainder at 4 km/h. With no stops, how many minutes does the full road take? Give only digits.",
+        "Setting up exhibit stands takes 25 minutes. Once they are up, separate crews can hardly install lights in 40 minutes and apply labels in 30 minutes, working in parallel. The labels then need 15 minutes to dry. How many minutes from starting the stands until both the lights are installed and the labels dry, at the earliest? Give only digits.",
+    ]);
+}

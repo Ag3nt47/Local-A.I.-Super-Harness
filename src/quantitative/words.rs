@@ -261,8 +261,10 @@ const LOADED: &[&str] = &[
     "separately",
 ];
 
-/// Nouns that end like an adverb.
-const NOUNS_IN_LY: &[&str] = &[
+/// Nouns and verbs that end like an adverb.
+const NAMES_IN_LY: &[&str] = &[
+    "apply",
+    "multiply",
     "family",
     "supply",
     "assembly",
@@ -472,7 +474,7 @@ fn neutral(word: &str) -> bool {
     !word.is_empty()
         && !LOADED.contains(&word)
         && number(word).is_none()
-        && (!word.ends_with("ly") || NOUNS_IN_LY.contains(&word))
+        && (!word.ends_with("ly") || NAMES_IN_LY.contains(&word))
 }
 
 fn without_article(words: &str) -> &str {

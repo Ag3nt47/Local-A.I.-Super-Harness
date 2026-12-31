@@ -473,7 +473,9 @@ fn map_time(facts: &[&str], ask: &str) -> Option<Answer> {
     const JOURNEYS: [&str; 8] = [
         "trip", "journey", "route", "walk", "hike", "ride", "drive", "run",
     ];
-    if !actor(line) || pronoun(line.trim()) || !JOURNEYS.contains(&whole) && !refers(whole, line) {
+    // "The full loop" is the loop trail of the map as much as "the trail" is.
+    let named = plain(whole) && line.split_whitespace().any(|word| word == whole);
+    if !actor(line) || pronoun(line.trim()) || !JOURNEYS.contains(&whole) && !named {
         return None;
     }
     let (a, b) = match part {
