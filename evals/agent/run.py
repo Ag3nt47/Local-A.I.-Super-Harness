@@ -158,7 +158,8 @@ def harness(task, folder, args):
     run = re.search(r"in run (\S+)", done.stderr)
     said = done.stderr.strip().splitlines()[:1]
     if not run:
-        return 0, " ".join(said)
+        # Without a sandbox, for example. The model was never asked.
+        raise SystemExit("lash did not start: " + (" ".join(said) or f"exit code {done.returncode}"))
     # A result the harness holds back still counts as its own verdict.
     trace = pathlib.Path(os.environ["LASH_HOME"]) / "runs" / run.group(1) / "trace.jsonl"
     end = [json.loads(line) for line in trace.read_text().splitlines()][-1]

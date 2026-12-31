@@ -79,6 +79,16 @@ class Shells(unittest.TestCase):
                 self.assertFalse((pathlib.Path(folder) / "late").exists())
                 self.assertEqual(shell("echo a; echo b >&2; exit 3", folder), (3, "a\nb\n"))
 
+    def test_an_agent_that_does_not_start_ends_the_run_and_fails_no_task(self):
+        spec = importlib.util.spec_from_file_location("agent_run", common.HERE.parent / "run.py")
+        run = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run)
+        refused = SimpleNamespace(returncode=1, stdout="", stderr="Error: no sandbox\n")
+        args = SimpleNamespace(lash="lash", base="", model="m", limit=1, sandbox="auto", learn=False, extra=[])
+        with mock.patch.object(run.subprocess, "run", return_value=refused):
+            with self.assertRaisesRegex(SystemExit, "no sandbox"):
+                run.harness({"check": "true", "goal": "g"}, "folder", args)
+
 
 class SliceTest(unittest.TestCase):
     def state(self, project, files, ask=()):
