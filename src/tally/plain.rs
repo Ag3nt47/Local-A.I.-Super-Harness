@@ -38,13 +38,33 @@ const PLAIN: &[&str] = &[
     "hello", "thanks", "thank", "well", "ok", "okay", "yet", "still", "about", "again", "same",
     "not", "no", "than", "more", "less", "least", "most", "remainder", "remainders", "divided",
     "division", "original", "natural", "positive", "says", "said", "until", "next", "even", "odd",
-    "contain", "contains", "containing", "appear", "appears", "appearing", "use", "uses", "using",
-    "used", "written", "called", "somewhere", "anywhere", "place", "places", "swears", "claims",
+    "contain", "contains", "containing", "appear", "appears", "appearing", "occur",
+    "occurs", "occurring", "use", "uses", "using", "used", "written", "called", "somewhere", "anywhere", "place", "places", "swears", "claims",
     "confirms", "mentions", "task", "form", "standing", "unless", "except", "excluding",
     "something", "trying", "anybody", "somebody", "someone", "anyone", "itself", "enough",
     "cannot", "equal", "sure", "certain", "hear", "heard", "learn", "learned", "learnt",
     "revealed", "remember", "recall", "remembers", "recalls", "always", "keep", "keeps", "kept",
     "take", "takes", "consider", "discard", "drop", "throw", "cross",
+];
+
+/// Words that only set a scene or join a fact to it. A reader that takes
+/// something from a statement has to know every other word of it, since any
+/// other verb may deny, wish or take away what follows.
+#[rustfmt::skip]
+const SCENE: &[&str] = &[
+    "numbered", "consecutively", "run", "runs", "running", "carry", "carries", "carrying", "bear",
+    "bears", "bearing", "lie", "stand", "stands", "today", "tonight", "morning", "afternoon",
+    "evening", "quick", "namely", "suppose", "imagine", "say", "plan", "plans", "planning",
+    "insists", "insist", "insisted", "asks", "requires", "note", "notes", "reads", "read", "shows",
+    "reported", "reports", "reveals", "announces", "announced", "unknown", "marked", "marks",
+    "covers", "cover", "covered", "garbled", "smudged", "locked", "protected", "through", "came",
+    "goes", "go", "went", "come", "hold", "holding", "sits", "directly", "straight", "long",
+    "blindly", "small", "large", "big", "museum", "office", "school",
+    "shop", "club", "pub", "quiz", "raffle", "exercise", "team", "crew", "house", "crowd", "game",
+    "curator", "assigning", "hook", "rail", "mud", "tombola", "navigator", "guide", "host",
+    "referee",
+    "games", "room", "keypad", "basket", "drum", "box", "bag", "jar", "locker", "cabinet", "label",
+    "album", "scanner", "record", "records", "sign", "symbol", "wanted", "looking",
 ];
 
 /// Kinds of number a reader cannot test for.
@@ -116,19 +136,119 @@ impl Scan {
             return false;
         }
         // The things a number counts, and what a number belongs to.
-        let counted = at > 0 && self.toks.get(at - 1).is_some_and(|tok| tok.num.is_some());
-        let label =
-            self.low(at + 1) == "count" || self.is(at + 1, NUMBERS) || self.is(at + 1, CODES);
+        // "A 7 followed by", "by 6 burns": after a digit or a divisor stands
+        // no counted thing.
+        // "Ten different banners", "9 banners".
+        // "Eight different potted plants": a plural after the word that
+        // describes it, so that a verb cannot pass for the noun.
+        let described = at > 1
+            && self.is(at - 2, &["different", "distinct"])
+            && self.sent(at - 2) == tok.sent
+            && !self.toks.get(at - 1).is_some_and(|tok| tok.mark)
+            && low.ends_with('s')
+            && !self.low(at - 1).ends_with('s');
+        let first = if described {
+            at - 2
+        } else if at > 0 && self.is(at - 1, &["different", "distinct"]) {
+            at - 1
+        } else {
+            at
+        };
+        let counted = first > 0
+            && self
+                .toks
+                .get(first - 1)
+                .is_some_and(|tok| tok.num.is_some())
+            && !(first > 1 && self.is(first - 2, &["a", "an", "digit", "by", "than"]));
+        // "The old number" is another one.
+        let another = self.is(at, &["old", "older", "former", "previous", "prior"]);
+        let label = !another
+            && (self.low(at + 1) == "count" || self.is(at + 1, NUMBERS) || self.is(at + 1, CODES));
         // A name.
         let opens = at == 0 || self.sent(at - 1) != tok.sent;
         // Someone spoken to: "Contestants, ...".
-        let called = opens && self.low(at + 1) == ",";
+        let called = opens && self.low(at + 1) == "," && !low.ends_with("ly");
+        // "Ann sees that ...".
+        let teller = opens
+            && tok.raw.starts_with(|c: char| c.is_ascii_uppercase())
+            && !low.ends_with('s')
+            && !low.ends_with("ly")
+            && self.is(
+                at + 1,
+                &["sees", "says", "knows", "learns", "hears", "tells", "has"],
+            );
         let person = called
+            || teller
             || !opens
                 && self.low(at - 1) != "many"
                 && tok.raw.starts_with(|c: char| c.is_ascii_uppercase())
                 && !self.sorts(at);
-        !(counted || (label && !self.sorts(at)) || person || self.names(at) || self.echoed(at))
+        !(counted
+            || self.actor(at)
+            || self.forgot(at)
+            || (label && !self.sorts(at))
+            || person
+            || (self.names(at) && !another)
+            || self.known_again(at))
+    }
+
+    /// Whether the word at `at` only says who does something at the opening of
+    /// the text: "A florist lines up eight plants", "A seed merchant knows
+    /// that ...". The verb has to be one of handling things or of knowing.
+    fn actor(&self, at: usize) -> bool {
+        #[rustfmt::skip]
+        const HANDLES: &[&str] = &[
+            "lines", "arranges", "places", "puts", "hangs", "stacks", "sets", "lays", "packs",
+            "sorts", "displays",
+        ];
+        const KNOWS: &[&str] = &["knows", "remembers", "recalls", "sees", "learns"];
+        const THINGS: &[&str] = &["a", "an", "the", "his", "her", "their", "some"];
+        if self.sent(at) != self.sent(0) || !self.is(0, &["a", "an", "the"]) {
+            return false;
+        }
+        let word = |i: usize| {
+            self.toks
+                .get(i)
+                .is_some_and(|tok| !tok.mark && tok.num.is_none())
+        };
+        // One or two words name the actor: "a florist", "a seed merchant".
+        (2..4).any(|verb| {
+            let handles = self.is(verb, HANDLES) && {
+                let next = verb + 1 + usize::from(self.is(verb + 1, &["up", "out"]));
+                self.toks.get(next).is_some_and(|tok| tok.num.is_some()) || self.is(next, THINGS)
+            };
+            let knows = self.is(verb, KNOWS) && self.low(verb + 1) == "that";
+            (1..=verb).contains(&at) && (1..verb).all(word) && (handles || knows)
+        })
+    }
+
+    /// Whether the word at `at` says that a code was forgotten, which is why
+    /// it is asked for: "I have forgotten the four-digit code of my lock".
+    fn forgot(&self, at: usize) -> bool {
+        self.is(at, &["forgot", "forgotten"])
+            && self.is(at + 1, &["the", "my", "a", "his", "her", "our", "their"])
+            && (at + 2..at + 6).any(|i| self.is(i, CODES) && self.sent(i) == self.sent(at))
+    }
+
+    /// Whether a word is known from elsewhere in the text: the question asks
+    /// about it, or it names a thing there. A verb that is only repeated
+    /// ("Ann denies ..., Ann denies ...") stays unknown.
+    fn known_again(&self, at: usize) -> bool {
+        const LEADS: &[&str] = &[
+            "a", "an", "the", "my", "his", "her", "our", "your", "their", "this", "these", "those",
+            "all", "each", "every", "any", "many", "no",
+        ];
+        let own = stem(self.low(at));
+        let mut others = (0..self.toks.len()).filter(|i| {
+            !self.toks.get(*i).is_some_and(|tok| tok.mark) && stem(self.low(*i)) == own
+        });
+        let asked = |i: usize| self.asking(self.sent(i));
+        let led = |i: usize| {
+            i > 0
+                && (self.is(i - 1, LEADS)
+                    || self.toks.get(i - 1).is_some_and(|tok| tok.num.is_some()))
+        };
+        self.echoed(at) && (asked(at) || others.any(|i| asked(i) || led(i)))
     }
 
     /// Whether the word at `at` only names someone, something or a place:
@@ -137,7 +257,7 @@ impl Scan {
     fn names(&self, at: usize) -> bool {
         #[rustfmt::skip]
         const LEADS: &[&str] = &[
-            "a", "an", "the", "my", "his", "her", "our", "your", "their", "this", "that", "both",
+            "a", "an", "the", "my", "his", "her", "our", "your", "their", "this", "both",
         ];
         #[rustfmt::skip]
         const VERBS: &[&str] = &[
@@ -145,7 +265,8 @@ impl Scan {
             "must", "should", "has", "have", "had", "make", "makes", "get", "gets", "to", "on",
             "in", "at", "for", "from", "with", "by", "and", "or", "but", "when", "if", "that",
             "which", "who", "so", "as", "along", "given", "remembers", "recalls", "knows", "says",
-            "swears", "claims", "confirms", "mentions", "thinks",
+            "swears", "claims", "confirms", "mentions", "thinks", "be", "insists", "wants",
+            "holds", "contains",
         ];
         let low = self.low(at);
         #[rustfmt::skip]
@@ -156,7 +277,13 @@ impl Scan {
                 || self.toks.get(at).is_none_or(|tok| tok.mark || tok.used)
                 || self.is(at, VERBS)
         };
-        let led = |at: usize| at > 0 && self.is(at - 1, LEADS);
+        // "In that series" points at a thing; "a row that closes" does not.
+        let points = |at: usize| {
+            at > 1
+                && self.low(at - 1) == "that"
+                && self.is(at - 2, &["in", "on", "of", "at", "from", "for"])
+        };
+        let led = |at: usize| at > 0 && (self.is(at - 1, LEADS) || points(at));
         // "The office door": two nouns together.
         let asked = at > 1
             && self.is(
@@ -167,7 +294,9 @@ impl Scan {
         let place = at > 2
             && self.is(
                 at - 3,
-                &["in", "on", "of", "at", "from", "into", "onto", "for"],
+                &[
+                    "in", "on", "of", "at", "from", "into", "onto", "for", "along",
+                ],
             );
         let second = place && led(at - 1) && ends(at + 1);
         // "A row of flowers".
@@ -184,7 +313,17 @@ impl Scan {
                 .toks
                 .get(at + 1)
                 .is_none_or(|tok| tok.mark || tok.sent != self.sent(at));
-        !extreme && !of && !self.sorts(at) && (first || second || rows || aim)
+        // "The museum guide is", and at the opening "Parking permits are".
+        let begins = |at: usize| at == 0 || self.sent(at - 1) != self.sent(at);
+        const STATES: &[&str] = &["is", "are", "was", "were", "carry", "carries", "holds"];
+        let guide = at > 1 && led(at - 1) && self.is(at + 1, STATES);
+        let opener = !low.ends_with("ly")
+            && ((begins(at)
+                && (self.low(at + 1) == "to"
+                    || self.is(at + 1, STATES)
+                    || self.is(at + 2, STATES)))
+                || (at > 0 && begins(at - 1) && self.is(at + 1, STATES)));
+        !extreme && !of && !self.sorts(at) && (first || second || rows || aim || guide || opener)
     }
 
     /// Whether what a test is said of is the number itself, not something
@@ -201,6 +340,29 @@ impl Scan {
                 && self.is(at, NUMBERS)
                 && self.toks.get(at).is_some_and(|tok| tok.raw.contains('\''));
             !owned && (self.names(at) || !self.strange(at, &[]))
+        })
+    }
+
+    /// Whether the word at `at` is an unread word that only passes because it
+    /// names something.
+    pub(super) fn thing(&self, at: usize, known: &[&str]) -> bool {
+        let low = self.low(at);
+        let free = self
+            .toks
+            .get(at)
+            .is_some_and(|tok| !tok.used && !tok.mark && tok.num.is_none());
+        free && !PLAIN.contains(&low) && !SCENE.contains(&low) && !known.contains(&low)
+    }
+
+    /// Whether a word is plain, read, or stands elsewhere in the text too, so
+    /// that it brings in nothing the rest does not speak of.
+    pub(super) fn shared(&self, at: usize) -> bool {
+        self.toks.get(at).is_none_or(|tok| {
+            tok.used
+                || tok.mark
+                || tok.num.is_some()
+                || PLAIN.contains(&tok.low.as_str())
+                || self.echoed(at)
         })
     }
 
@@ -228,22 +390,21 @@ impl Scan {
         })
     }
 
-    /// Whether nothing unknown stands where it could change the question:
-    /// in a sentence that asks, or after the last thing read in a statement.
+    /// Whether nothing unknown stands where it could change the question: in
+    /// a sentence that asks, or in a statement something was read from.
     pub(super) fn clear(&self, known: &[&str]) -> bool {
         let last = self.toks.last().map_or(0, |tok| tok.sent);
         (0..=last).all(|sent| {
             let bounds = self.bounds(sent);
-            let from = if self.asking(sent) {
-                bounds.start
-            } else {
-                let read = bounds
-                    .clone()
-                    .rev()
-                    .find(|at| self.toks.get(*at).is_some_and(|tok| tok.used));
-                read.unwrap_or(bounds.end)
-            };
-            (from..bounds.end).all(|at| !self.strange(at, known))
+            let asks = self.asking(sent);
+            let read = self
+                .toks
+                .get(bounds.clone())
+                .is_some_and(|toks| toks.iter().any(|tok| tok.used && !tok.mark));
+            !(asks || read)
+                || bounds
+                    .into_iter()
+                    .all(|at| !self.strange(at, known) || (!asks && SCENE.contains(&self.low(at))))
         }) && !(0..self.toks.len()).any(|at| self.sorts(at))
     }
 }
@@ -265,6 +426,44 @@ fn is_stock(word: &str) -> bool {
 }
 
 impl Scan {
+    /// Whether what stands in a stretch is told as true. "It is a myth that
+    /// ...", "Ann wishes ..." take it back, and so does a word that says of
+    /// another time or another thing than the one asked about.
+    pub(super) fn vouched(&self, range: std::ops::Range<usize>) -> bool {
+        #[rustfmt::skip]
+        const TELLERS: &[&str] = &[
+            "says", "said", "say", "tells", "told", "you", "us", "me", "him", "her", "them", "know",
+            "knows", "known", "remember", "remembers", "recall", "recalls", "see", "sees", "saw",
+            "confirms", "mentions", "fact", "clue", "hint", "so", "such", "given", "note", "is",
+            "are", "shows", "report", "reports", "reported", "reveals", "announces", "announced",
+            "learn", "learned", "learnt", "hear", "heard", "only", "and", "but", "also", "sure",
+            "certain", "true", "established", "found", "noticed", "notices", "insists", "revealed",
+        ];
+        #[rustfmt::skip]
+        const LEANS: &[&str] = &[
+            "need", "needs", "needed", "want", "wants", "wanted", "wish", "wishes", "wished",
+            "hope", "like", "likes", "try", "trying",
+            "unless", "until", "claims", "swears", "thinks", "believes", "imagine", "demands",
+            "asks", "requires", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+            "sunday",
+        ];
+        const AFTER: &[&str] = &[
+            "the", "its", "all", "both", "their", "it", "his", "her", "a", "this",
+        ];
+        !range.into_iter().any(|at| {
+            let free = self.toks.get(at).is_some_and(|tok| !tok.used);
+            let doubt = self.low(at) == "that"
+                && self.is(at + 1, AFTER)
+                && at > 0
+                && self.sent(at - 1) == self.sent(at)
+                && !self.toks.get(at - 1).is_some_and(|tok| tok.mark)
+                && !self.is(at - 1, TELLERS);
+            let void = self.is(at, &["rule", "rules", "ruled"]) && self.low(at + 1) == "out";
+            let past = self.low(at) == "used" && self.is(at + 1, &["to"]);
+            doubt || void || past || (free && self.is(at, LEANS))
+        })
+    }
+
     /// Whether a statement is only said in passing: a stock phrase or, where
     /// the text opens, a greeting, a heading or the asker's own trouble.
     fn aside(&self, range: std::ops::Range<usize>, opens: bool) -> bool {
@@ -432,6 +631,56 @@ impl Scan {
 /// greeting or a heading.
 pub(super) fn aside(text: &str) -> bool {
     text.trim().is_empty() || split(text).is_some_and(|scan| scan.aside(0..scan.toks.len(), true))
+}
+
+/// Whether a stretch of text has no word but plain ones and those the
+/// reader knows: not even the name of a thing passes.
+pub(super) fn bare(text: &str, known: &[&str]) -> bool {
+    super::text::words(text).all(|word| {
+        let word = word.strip_suffix("'s").unwrap_or(word);
+        PLAIN.contains(&word) || known.contains(&word) || super::text::number(word).is_some()
+    })
+}
+
+/// The names of people in the text as written, in lower case: words with a
+/// capital inside a sentence, or at its start before a verb of having or
+/// doing.
+pub(super) fn people(raw: &[&str]) -> Vec<String> {
+    #[rustfmt::skip]
+    const DOES: &[&str] = &[
+        "has", "draws", "takes", "picks", "pulls", "is", "owns", "sorts", "packs", "puts", "lays",
+        "stacks", "arranges", "places",
+    ];
+    let mut out = Vec::new();
+    for sentence in raw {
+        let said: Vec<&str> = super::text::words(sentence).collect();
+        for (at, word) in said.iter().enumerate() {
+            let capital = word.starts_with(|c: char| c.is_ascii_uppercase());
+            let does = said.get(at + 1).is_some_and(|next| DOES.contains(next));
+            if capital && (at > 0 || does || word.ends_with("'s")) {
+                let name = word.strip_suffix("'s").unwrap_or(word);
+                out.push(name.to_ascii_lowercase());
+            }
+        }
+    }
+    out
+}
+
+/// Whether every word around what a strict reader took out of a sentence is
+/// known. The marks it left behind stand for what was taken.
+pub(super) fn settled(text: &str, known: &[&str]) -> bool {
+    let text = text.replace('~', ",");
+    let Some(mut scan) = split(&text) else {
+        return false;
+    };
+    scan.idioms();
+    (0..scan.toks.len()).all(|at| {
+        let low = scan.low(at);
+        // "With a bias": a thing by its form, a rule by its meaning.
+        let turns = risky(low) && !super::text::loaded(low) && !known.contains(&low);
+        let free = scan.toks.get(at).is_some_and(|tok| !tok.used && !tok.mark);
+        !(free && turns) && (!scan.strange(at, known) || SCENE.contains(&low))
+    })
 }
 
 /// Whether a stretch of text holds nothing but plain words, words the

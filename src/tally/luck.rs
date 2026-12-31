@@ -54,6 +54,22 @@ fn takes(word: &str) -> bool {
     !word.starts_with("drawer") && STEMS.iter().any(|stem| word.starts_with(stem))
 }
 
+/// Whether someone picks what they like instead of drawing at random.
+pub(super) fn chosen(scan: &Scan) -> bool {
+    let random = scan.has(&["random", "randomly", "blindly", "blindfolded"])
+        || scan.find(&["without", "looking"]).is_some();
+    let likes = [
+        "like", "likes", "liked", "want", "wants", "wanted", "wish", "wishes", "needs", "loves",
+        "best",
+    ];
+    let picks = |at: usize| {
+        let low = scan.low(at);
+        low.starts_with("choos") || low.starts_with("chose") && low != "chosen"
+    };
+    (0..scan.toks.len())
+        .any(|at| !scan.asking(scan.sent(at)) && (scan.is(at, &likes) || (!random && picks(at))))
+}
+
 /// The kinds with their counts, and what the things are called: the numbers
 /// that are neither the draw nor the event, perhaps with their total.
 fn contents(
@@ -300,7 +316,7 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         "each", "any", "all", "there", "between", "total", "altogether", "which", "table",
         "big", "getting", "holding", "seeing", "seen", "found", "find", "turn", "turned",
         "comprise", "comprises",
-        "consist", "consists", "represented", "show", "drawn", "ending", "kind", "kinds",
+        "put", "consist", "consists", "represented", "show", "drawn", "ending", "kind", "kinds",
     ];
     if scan.reply != Some(Reply::Fraction) || scan.has(&["dice", "die", "coin", "coins"]) {
         return None;
@@ -429,6 +445,24 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         return None;
     }
     let (kinds, counts, items) = contents(scan, drawn_at, drawn)?;
+    // "Drawn from the red and navy ones": a kind named again, outside the
+    // list, limits the draw or says something of that kind alone.
+    let again = (0..scan.toks.len()).any(|at| {
+        let free = scan.toks.get(at).is_some_and(|tok| !tok.used && !tok.mark);
+        let listed = scan.toks.get(at + 1).is_some_and(|tok| tok.mark)
+            && at > 0
+            && scan.sent(at - 1) != scan.sent(at);
+        free && !listed && kinds.iter().any(|kind| one(kind) == one(scan.low(at)))
+    });
+    // "By a magnet", "by weight": not every thing is as likely.
+    let means = (0..scan.toks.len()).any(|at| {
+        scan.low(at) == "by"
+            && scan.toks.get(at).is_some_and(|tok| !tok.used)
+            && !scan.seq(at, &["by", "chance"])
+    });
+    if again || means || chosen(scan) {
+        return None;
+    }
     let item = |scan: &Scan, i: usize| {
         items
             .iter()
@@ -475,6 +509,15 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         return None;
     }
     scan.take(noun);
+    for at in 0..scan.toks.len() {
+        // "5 blue flags": what the things are called, after the last kind.
+        let ends =
+            scan.toks.get(at + 1).is_none_or(|tok| tok.mark) || scan.sent(at + 1) != scan.sent(at);
+        let after = at > 0 && ends && named(scan.low(at - 1));
+        if (item(scan, at) || after) && scan.low(at).ends_with('s') {
+            scan.take(at);
+        }
+    }
     // "(that is, not all the same and not all different)": a note that has
     // to say the same as the event.
     let mut notes = Vec::new();

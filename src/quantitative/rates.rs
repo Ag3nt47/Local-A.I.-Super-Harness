@@ -79,22 +79,29 @@ fn sales(facts: &[&str], ask: &str) -> Option<Answer> {
         }
         (head, price, None, total)
     };
-    let [total] = parse!(
+    let [venue, action, total, counted] = parse!(
         opening,
-        r"(?:[a-z]+ ){1,6}(?:admits|admitted|has|had|sold|hosts|hosted|welcomed|welcomes) ([a-z0-9-]+) (?:people|guests|visitors|customers|attendees|spectators|tickets|passengers)"
+        r"((?:[a-z]+ ){1,6})(admits|admitted|has|had|sold|hosts|hosted|welcomed|welcomes) ([a-z0-9-]+) (people|guests|visitors|customers|attendees|spectators|tickets|passengers)"
     )?;
+    // Tickets that a venue merely has may be left over.
+    if !actor(venue) || (action == "sold") != (counted == "tickets") {
+        return None;
+    }
     let free = if let Some(info) = exemptions {
-        let [n] = parse!(
+        let [n, who] = parse!(
             info,
-            r"([a-z0-9-]+) [a-z]+ (?:get in|enter|ride|attend|entered|attended|got in) (?:for )?free"
+            r"([a-z0-9-]+) ([a-z]+) (?:get in|enter|ride|attend|entered|attended|got in) (?:for )?free"
         )?;
+        if !person(who) {
+            return None;
+        }
         uint(n)?
     } else {
         0
     };
-    let [price1, a, kind, price2, b, other] = parse!(
+    let [buyers, price1, a, kind, price2, b, other] = parse!(
         prices,
-        r"(?:(?:everybody|everyone)(?: else)? (?:buys|bought)|(?:all|the remaining) [a-z]+ (?:buy|bought)) (?:either )?(?:an? )?",
+        r"((?:everybody|everyone)(?: else)?|(?:all|the remaining) [a-z]+) (?:buys?|bought) (?:either )?(?:an? )?",
         r"\$([0-9.]+) ([a-z]+) ([a-z]+) or (?:an? )?\$([0-9.]+) ([a-z]+) ([a-z]+)"
     )?;
     let [category, value] = parse!(
@@ -105,7 +112,13 @@ fn sales(facts: &[&str], ask: &str) -> Option<Answer> {
         ask,
         r"how many ([a-z]+) ([a-z]+) (?:were|are) (?:sold|purchased|bought)"
     )?;
-    if !same(kind, other)
+    let buyer = buyers.rsplit(' ').next()?;
+    if !buyers.starts_with("every")
+        && buyer != "people"
+        && !(same(buyer, counted) && counted != "tickets")
+        || counted == "tickets" && !same(kind, "ticket")
+        || [a, b, kind].iter().any(|s| !plain(s) || gathering(s))
+        || !same(kind, other)
         || !same(kind, unit)
         || (!category.is_empty() && !same(category.trim(), kind))
         || same(a, b)
@@ -140,21 +153,27 @@ fn mass_unit(name: &str) -> Option<&'static str> {
 
 fn blend(facts: &[&str], ask: &str) -> Option<Answer> {
     let [mixture, stock] = bind(facts, [&["average "], &["already "]])?;
-    let [item, p, u, q, v, amount, w, price, z] = parse!(
+    let [cook, item, p, u, q, v, amount, w, price, z] = parse!(
         mixture,
-        r"(?:[a-z]+ ){1,4}(?:blends?|mixes|mix|combines?) ([a-z]+) (?:costing|priced at|at) ",
+        r"((?:[a-z]+ ){1,4})(?:blends?|mixes|mix|combines?) ([a-z]+) (?:costing|priced at|at) ",
         r"\$([0-9.]+) per ([a-z]+) and \$([0-9.]+) per ([a-z]+) to (?:make|produce|obtain) ([0-9.]+) ([a-z]+) ",
         r"(?:at|with) an average (?:cost|price) of \$([0-9.]+) per ([a-z]+)"
     )?;
-    let [available, measure_unit, kind, label, other, remaining] = parse!(
+    let [owner, available, measure_unit, kind, label, other, remaining] = parse!(
         stock,
-        r"(?:it|we|i|they|[a-z]+) already (?:has|have) ([0-9.]+) ([a-z]+) of (?:the )?(pricier|cheaper|more expensive|less expensive) ([a-z]+) ",
+        r"((?:the )?[a-z]+) already (?:has|have) ([0-9.]+) ([a-z]+) of (?:the )?(pricier|cheaper|more expensive|less expensive) ([a-z]+) ",
         r"and (?:plenty of|enough(?: of)?|an unlimited supply of) (?:the )?(pricier|cheaper|more expensive|less expensive) ([a-z]+)"
     )?;
-    let [target, wanted, what] = parse!(
+    let [target, wanted, what, needy] = parse!(
         ask,
-        r"how many more ([a-z]+) of (?:the )?(pricier|cheaper|more expensive|less expensive) ([a-z]+) (?:does|do|will) [a-z]+ need"
+        r"how many more ([a-z]+) of (?:the )?(pricier|cheaper|more expensive|less expensive) ([a-z]+) (?:does|do|will) ((?:the )?[a-z]+) need"
     )?;
+    // "We" may run the cafe that was introduced, but not somebody else's.
+    let ours = cook.starts_with("a ") || cook.starts_with("the ") || cook.starts_with("our ");
+    let known = |who: &str| refers(who, cook) || who == "we" && ours;
+    if !actor(cook) || !plain(item) || !known(owner) || !known(needy) {
+        return None;
+    }
     let units = mass_unit(u)?;
     if [v, w, z, measure_unit, target]
         .iter()
@@ -176,22 +195,31 @@ fn blend(facts: &[&str], ask: &str) -> Option<Answer> {
 // Remove fixed fees *before* reversing a percentage of the base.
 fn subtotal(facts: &[&str], ask: &str) -> Option<Answer> {
     let [charges, total] = bind(facts, [&["%"], &[]])?;
-    let [pct, kind, base, extra] = parse!(
+    let [source, pct, kind, base, extra, label] = parse!(
         charges,
-        r"(?:[a-z]+ ){1,4}(?:includes|contains|charges|adds) (?:an? )?([0-9.]+)% ",
+        r"((?:[a-z]+ ){1,4})(?:includes|contains|charges|adds) (?:an? )?([0-9.]+)% ",
         r"(service charge|tax|surcharge|tip|fee|discount) (?:on|off|of) (?:the )?([a-z ]*subtotal|[a-z ]*base price) ",
-        r"(?:plus|and) (?:a )?(?:flat|fixed) \$([0-9.]+) (?:[a-z]+ )?(?:fee|charge)"
+        r"(?:plus|and) (?:a )?(?:flat|fixed) \$([0-9.]+) ((?:[a-z]+ )?)(?:fee|charge)"
     )?;
     let [bill] = parse!(
         total,
         r"(?:the )?(?:final|total) (?:bill|cost|amount|price|charge) (?:is|was|comes to) \$([0-9.]+)(?: with no other charges)?"
     )?;
-    let [count, part] = parse!(
+    let [count, payers, part, share] = parse!(
         ask,
-        r"for ([a-z0-9-]+) [a-z]+ (?:sharing|splitting|paying) equally,? (?:what is|find|calculate) the ([a-z ]+?) ",
-        r"(?:per (?:person|guest|participant|customer)|each)(?: in dollars)?"
+        r"for ([a-z0-9-]+) ([a-z]+) (?:sharing|splitting|paying) equally,? (?:what is|find|calculate) the ([a-z ]+?) ",
+        r"(per (?:person|guest|participant|customer)|each)(?: in dollars)?"
     )?;
-    if part != base {
+    let one_each = person(payers)
+        && share
+            .strip_prefix("per ")
+            .is_none_or(|one| one == "person" || same(one, payers));
+    if part != base
+        || !actor(source)
+        || !plain(base)
+        || !label.is_empty() && !plain(label)
+        || !one_each
+    {
         return None;
     }
     let rate = percentage(pct)?;
@@ -209,28 +237,37 @@ fn subtotal(facts: &[&str], ask: &str) -> Option<Answer> {
 fn expenses(facts: &[&str], ask: &str) -> Option<Answer> {
     let [sales, material, charges, kept] =
         bind(facts, [&[" sold "], &[" per "], &["%"], &[" after "]])?;
-    let [n, item, price] = parse!(
+    let [seller, n, item, price] = parse!(
         sales,
-        r"(?:[a-z]+ ){1,5}sold ([a-z0-9-]+) ([a-z]+) (?:for|at) \$([0-9.]+) (?:each|apiece)"
+        r"((?:[a-z]+ ){1,5})sold ([a-z0-9-]+) ([a-z]+) (?:for|at) \$([0-9.]+) (?:each|apiece)"
     )?;
-    let [cost_per, unit] = parse!(
+    let [supplies, cost_per, unit] = parse!(
         material,
-        r"(?:[a-z]+ ){1,6}(?:costs?|came to|totaled) \$([0-9.]+) per ([a-z]+)"
+        r"((?:[a-z]+ ){1,6})(?:costs?|came to|totaled) \$([0-9.]+) per ([a-z]+)"
     )?;
-    let [percent, fee] = parse!(
+    let [site, percent, fee] = parse!(
         charges,
-        r"(?:[a-z]+ ){1,4}(?:charged|took|charges|takes) ([0-9.]+)% of (?:gross sales|gross receipts|gross revenue) ",
+        r"((?:[a-z]+ ){1,4})(?:charged|took|charges|takes) ([0-9.]+)% of (?:gross sales|gross receipts|gross revenue) ",
         r"(?:plus|and) (?:a )?(?:fixed|flat) ([a-z ]*(?:fee|charge))"
     )?;
-    let [net] = parse!(
+    let [keeper, net] = parse!(
         kept,
-        r"(?:[a-z]+ ){1,3}(?:kept|retained|netted|earned) \$([0-9.]+) after (?:these|all|those) (?:costs|expenses|charges)"
+        r"((?:[a-z]+ ){1,3})(?:kept|retained|netted|earned) \$([0-9.]+) after (?:these|all|those) (?:costs|expenses|charges)"
     )?;
     let [target] = parse!(
         ask,
         r"(?:what was|what is|find|calculate) the ([a-z ]*(?:fee|charge))(?: in dollars)?"
     )?;
-    if !same(item, unit) || target != fee {
+    if !same(item, unit)
+        || target != fee
+        || ![seller, site].into_iter().all(actor)
+        || !refers(keeper, seller)
+        || !listing(supplies)
+        // "Broken mugs cost $2 per mug" is a cost of some mugs only.
+        || supplies.trim().rsplit(' ').next().is_some_and(|last| same(last, item))
+        || !plain(item)
+        || !plain(fee)
+    {
         return None;
     }
     let units = positive(n)?;
@@ -244,9 +281,9 @@ fn expenses(facts: &[&str], ask: &str) -> Option<Answer> {
 
 fn plans(facts: &[&str], ask: &str) -> Option<Answer> {
     let [offer] = facts else { return None };
-    let [x, y, u, a, m, n, v, b] = parse!(
+    let [service, x, y, u, a, m, n, v, b] = parse!(
         offer,
-        r"(?:[a-z]+ ){1,5}(?:costs|is) \$([0-9.]+) (?:plus|and) \$([0-9.]+) per ([a-z]+) (?:under|with|for|on) (?:plan )?([a-z]+) ",
+        r"((?:[a-z]+ ){1,5})(?:costs|is) \$([0-9.]+) (?:plus|and) \$([0-9.]+) per ([a-z]+) (?:under|with|for|on) (?:plan )?([a-z]+) ",
         r"and \$([0-9.]+) (?:plus|and) \$([0-9.]+) per ([a-z]+) (?:under|with|for|on) (?:plan )?([a-z]+)"
     )?;
     let [kind, unit, selected, amount, baseline] = parse!(
@@ -254,7 +291,7 @@ fn plans(facts: &[&str], ask: &str) -> Option<Answer> {
         r"(?:what is|find|calculate) the (?:smallest|minimum|least) ((?:whole |positive |positive whole )?)number of ([a-z]+) (?:for|at) which ",
         r"(?:plan )?([a-z]+) saves at least \$([0-9.]+) (?:compared (?:with|to)|over|against) (?:plan )?([a-z]+)"
     )?;
-    if a == b || !same(u, v) || !same(u, unit) {
+    if a == b || !same(u, v) || !same(u, unit) || !plain(&service.replace(" a ", " ")) {
         return None;
     }
     let (ax, ay, bx, by) = (cost(x)?, cost(y)?, cost(m)?, cost(n)?);
@@ -299,10 +336,10 @@ fn rectangle(s: &str) -> Option<(i128, i128)> {
 
 fn capacity(facts: &[&str], ask: &str) -> Option<Answer> {
     let [layer, pack, inventory] = bind(facts, [&[" layer "], &["each "], &[" have "]])?;
-    let [depth, u, item, size] = parse!(
+    let [depth, u, item, size, bed] = parse!(
         layer,
         r"(?:we|i|you) (?:need|want|require) (?:a |an )?([0-9.]+) ?([a-z]+) (?:deep )?layer of ([a-z]+) (?:over|on|across) (?:a |an )?(.+?) ",
-        r"(?:rectangle|rectangular [a-z]+)"
+        r"(rectangle|rectangular [a-z]+)"
     )?;
     let [container, liters] = parse!(
         pack,
@@ -317,7 +354,12 @@ fn capacity(facts: &[&str], ask: &str) -> Option<Answer> {
         r"(?:ignoring (?:compaction|waste|losses|spillage), )?how many (?:more |additional )?(?:whole )?([a-z]+) ",
         r"(?:must|should|do|will) (?:we|i|you) (?:buy|purchase|need)(?: at (?:a )?minimum)?"
     )?;
-    if !same(container, label) || !same(material, item) {
+    // Several beds of one size need several layers.
+    if !same(container, label)
+        || !same(material, item)
+        || !singular(bed)
+        || ![bed, container, item].into_iter().all(plain)
+    {
         return None;
     }
     let (x, y) = rectangle(size)?;
@@ -342,7 +384,11 @@ fn border(facts: &[&str], ask: &str) -> Option<Answer> {
         ask,
         r"how much (?:will|does) ([a-z]+) the (?:entire |whole )?([a-z]+) cost(?: in dollars)?"
     )?;
-    if kind != target || action != work || label != area {
+    if kind != target
+        || action != work
+        || label != area
+        || ![area, kind, action].into_iter().all(actor)
+    {
         return None;
     }
     let (a, b) = rectangle(size)?;
@@ -365,9 +411,9 @@ fn border(facts: &[&str], ask: &str) -> Option<Answer> {
 // order of the road segments doesn't change which rate applies.
 fn consumption(facts: &[&str], ask: &str) -> Option<Answer> {
     let [rates, trip] = bind(facts, [&[" per "], &[]])?;
-    let [x, l, r, d, a, y, m, s, e, b] = parse!(
+    let [car, x, l, r, d, a, y, m, s, e, b] = parse!(
         rates,
-        r"(?:[a-z]+ ){1,4}(?:uses|consumes|needs|burns) ([0-9.]+) ([a-z]+) per ([0-9.]+) ([a-z]+) (?:on|in) ([a-z]+) and ",
+        r"((?:[a-z]+ ){1,4})(?:uses|consumes|needs|burns) ([0-9.]+) ([a-z]+) per ([0-9.]+) ([a-z]+) (?:on|in) ([a-z]+) and ",
         r"([0-9.]+) ([a-z]+) per ([0-9.]+) ([a-z]+) (?:on|in) ([a-z]+)"
     )?;
     let [total, d1, first, d2, c, f] = parse!(
@@ -382,6 +428,8 @@ fn consumption(facts: &[&str], ask: &str) -> Option<Answer> {
     )?;
     let fuel = mass_unit(l)?;
     if a == b
+        || !actor(car)
+        || ![a, b].into_iter().all(place)
         || !matches!(fuel, "liter" | "gallon")
         || [m, unit, other].iter().any(|v| mass_unit(v) != Some(fuel))
         || !matches!(d, "km" | "miles" | "mile")
@@ -409,19 +457,25 @@ fn consumption(facts: &[&str], ask: &str) -> Option<Answer> {
 
 fn map_time(facts: &[&str], ask: &str) -> Option<Answer> {
     let [map, travel] = bind(facts, [&["scale "], &["km/h"]])?;
-    let [scale, length, u] = parse!(
+    let [scale, line, length, u] = parse!(
         map,
-        r"(?:on a |on the )?map (?:at|with) (?:a )?scale (?:of )?1:([0-9]+(?:,[0-9]{3})*),? (?:[a-z]+ ){1,4}(?:is|measures) ([0-9.]+) ?([a-z]+)(?: long)?"
+        r"(?:on a |on the )?map (?:at|with) (?:a )?scale (?:of )?1:([0-9]+(?:,[0-9]{3})*),? ((?:[a-z]+ ){1,4})(?:is|measures) ([0-9.]+) ?([a-z]+)(?: long)?"
     )?;
     let [part, v, w] = parse!(
         travel,
         r"(?:i|we|they|you) (?:travel|walk|run|cycle|drive|ride) the first ([a-z]+|[0-9]+/[0-9]+) of the (?:distance|route|trip|way) ",
         r"at ([0-9.]+) km/h and the (?:remainder|rest|balance) at ([0-9.]+) km/h"
     )?;
-    let [requested] = parse!(
+    let [requested, whole] = parse!(
         ask,
-        r"(?:with no stops,? |without (?:stops|stopping),? )?how many (minutes|hours) does the (?:full |whole |entire )?[a-z]+ take"
+        r"(?:with no stops,? |without (?:stops|stopping),? )?how many (minutes|hours) does the (?:full |whole |entire )?([a-z]+) take"
     )?;
+    const JOURNEYS: [&str; 8] = [
+        "trip", "journey", "route", "walk", "hike", "ride", "drive", "run",
+    ];
+    if !actor(line) || pronoun(line.trim()) || !JOURNEYS.contains(&whole) && !refers(whole, line) {
+        return None;
+    }
     let (a, b) = match part {
         "half" => (1, 2),
         "third" => (1, 3),

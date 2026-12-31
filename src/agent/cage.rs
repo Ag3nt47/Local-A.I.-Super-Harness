@@ -365,9 +365,7 @@ impl Cage {
             if start.elapsed() > self.limit {
                 timed_out = true;
                 #[cfg(unix)]
-                let _ = Command::new("kill")
-                    .args(["-9", &format!("-{}", child.id())])
-                    .status();
+                end_group(child.id());
                 let _ = child.kill();
                 break child.wait()?.code();
             }
@@ -386,6 +384,23 @@ impl Cage {
             ms: start.elapsed().as_millis() as u64,
             timed_out,
         })
+    }
+}
+
+/// End a program and all that it started. The program must lead a process
+/// group of its own and must not have been waited for yet.
+///
+/// This is a system call on purpose. The `kill` program of many Linux systems
+/// reads `kill -9 -12345` as process -1, which stands for every process.
+#[cfg(unix)]
+fn end_group(leader: u32) {
+    match libc::pid_t::try_from(leader) {
+        // Safety: the call takes two numbers and touches no memory. A group
+        // of 0 or 1 would reach beyond the program.
+        Ok(group) if group > 1 => unsafe {
+            libc::killpg(group, libc::SIGKILL);
+        },
+        _ => {}
     }
 }
 
@@ -496,6 +511,33 @@ pub(crate) mod tests {
         ] {
             assert!(cage.permitted(bad).is_err(), "{bad}");
         }
+    }
+
+    /// `kill` once took every program of the machine with it, so nothing may
+    /// be stopped here but the group of the program.
+    #[cfg(unix)]
+    #[test]
+    fn the_end_of_time_ends_the_program_and_what_it_started_only() {
+        let s = Scratch::new();
+        let mut bystander = Command::new("sleep").arg("30").spawn().unwrap();
+        let mut cage = cage(Kind::Off);
+        cage.limit = Duration::from_millis(300);
+        let late = "(sleep 1.2; echo late > late.txt) & sleep 30";
+        let out = cage
+            .run(&["sh".into(), "-c".into(), late.into()], &s.project())
+            .unwrap();
+        assert!(out.timed_out && !out.ok());
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(!s.project().join("late.txt").exists());
+        assert!(bystander.try_wait().unwrap().is_none());
+        bystander.kill().unwrap();
+        bystander.wait().unwrap();
+        // No number that stands for more than one group is ever used.
+        for wide in [0, 1, u32::MAX] {
+            end_group(wide);
+        }
+        let own = include_str!("cage.rs");
+        assert!(!own.contains(&["Command::new(", "\"kill\")"].concat()));
     }
 
     #[test]

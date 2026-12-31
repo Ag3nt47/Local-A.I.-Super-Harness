@@ -1,6 +1,7 @@
 //! Networks of named places read from any layout: the shortest way
 //! between two places, with or without one link, and the cheapest set of
 //! links that joins every place.
+use super::asked::{measured_so, unsure, wants, Asks, LEAD, LEAST, UNITS};
 use super::page::{
     is_plain_letter, measured, one_unit, order_keys, sound, words, Form, Page, Rules,
 };
@@ -342,11 +343,82 @@ fn apart(page: &mut Page, net: &Net) -> Option<(usize, usize)> {
     (leaves && arrives).then_some((*from, *to))
 }
 
+/// What one goes along from place to place. A "road" is one link here, so
+/// "the shortest road" is not said of a journey.
+const WAY: &str =
+    r"(?:routes?|ways?|paths?|walks?|drives?|rides?|trips?|journeys?|hikes?|sails?|connections?)";
+
+const FAR: &str = r"(?:distance|length|total length|total distance|delay|total delay|time|total time|travel time|journey time|travelling time)";
+
+/// The ways of asking how far it is.
+fn journey<'a>() -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "{lead}(?: {least})?(?: possible| total)? {far}(?: in {units})?(?: (?:of|for|along|by) (?:the |an? )?",
+                "(?:very )?{least}(?: possible)?(?: [a-z]+ing)? {way})?\\b",
+                "|{lead} {least}(?: possible| total| overall)*(?: in {units})?(?: [a-z]+ing)?(?: {units}(?: long)?)? (?:{way}|{far})\\b",
+                "|{lead} {least}(?: possible)? number of (?P<noun>[a-z]+)\\b",
+                "|{lead} (?:it|that|this|the same)(?: {far})?(?: again)?\\b",
+                "|^how (?:far|long|short|quickly|soon) (?:is|are|will|would|does|do|can|could|must|at)\\b",
+                "|^how (?:many|few) {units}(?: long)? (?:is|are|will|would|does|do|can|could|must|at|from|separate|lie)\\b",
+                "|^what does (?:it|that|this)(?: {far})? become\\b",
+            ),
+            lead = LEAD,
+            least = LEAST,
+            far = FAR,
+            units = UNITS,
+            way = WAY,
+        )),
+        tail: re!(&format!(
+            concat!(
+                r"^(?:between|when|while|if|once|after|because|every|all|any|open|usable|used|use|using|available|clear",
+                r"|now|then|normally|usually|today|day|again|assuming|suppose|supposing|given|where|not|no|longer",
+                r"|cannot|can't|without|out|under|down|washed|along|by|least|minimum|most|walk|walks|drive",
+                r"|drives|go|goes|going|travel|travels|ride|rides|cycle|sail|crawl|cover|take|takes|reach|start",
+                r"|starting|ending|total|distance|length|long|{least}|{way}|{units}",
+                r"|clos\w*|shut|block\w*|flood\w*|repair\w*|remov\w*|broken|impassable|unavailable|destroyed)$",
+            ),
+            least = LEAST,
+            way = WAY,
+            units = UNITS,
+        )),
+        best: re!(&format!(r"^(?:{WAY}|{FAR}|{UNITS}|number|total)$")),
+        counts: &|noun| re!(&format!("^{UNITS}$")).is_match(noun),
+        done: false,
+        says: re!(&format!(
+            r"^(?:lengths?|distances?|times?|delays?|total|{UNITS})$"
+        )),
+    }
+}
+
+/// Whether "the shortest path" may be meant of the one link between the two
+/// places: the links are called so, and one of them joins the ends.
+fn doubtful(page: &Page, direct: bool) -> bool {
+    let named = re!(&format!(
+        r"\b{LEAST}(?: possible)?(?: [a-z]+ing)? ({WAY})\b"
+    ));
+    direct
+        && named.captures_iter(page.seen()).any(|found| {
+            found.get(1).is_some_and(|noun| {
+                let linked = re!(&format!(
+                    r"\b(?:these|those|following|two-way|by|only|undirected) (?:[a-z-]+ )?({WAY})\b"
+                ));
+                linked.captures_iter(page.seen()).any(|found| {
+                    found
+                        .get(1)
+                        .is_some_and(|other| super::same_noun(other.as_str(), noun.as_str()))
+                })
+            })
+        })
+}
+
 /// Whether the text asks that the places as such be called at: "every
 /// village must be visited".
 fn tours(page: &Page, count: usize) -> bool {
     let mut nouns: Vec<String> = [
-        "town", "village", "place", "point", "stop", "city", "station", "site", "node", "stage",
+        "other", "town", "village", "place", "point", "stop", "city", "station", "site", "node",
+        "stage",
     ]
     .map(String::from)
     .to_vec();
@@ -417,7 +489,8 @@ pub(super) fn shortest(mut page: Page, form: Form) -> Option<String> {
         shut.get_or_insert((link, sentence));
     }
     let &(from, to) = found.ends.first()?;
-    let same = |&(a, b): &(usize, usize)| (a, b) == (from, to) || (a, b) == (to, from);
+    // "From Avon to Dell and from Dell to Avon" is there and back.
+    let same = |&ends: &(usize, usize)| ends == (from, to);
     // A link out of use that is not named by its ends is not read.
     let vague = re!(
         r"\b(?:closed|shut|blocked|flooded|impassable|collapsed|out of (?:use|action|service)|under repair)\b"
@@ -430,12 +503,18 @@ pub(super) fn shortest(mut page: Page, form: Form) -> Option<String> {
     if extreme && closed().is_match(page.seen()) {
         return None;
     }
+    if unsure(&page, closed()) {
+        return None;
+    }
     if shut.is_none() && vague.is_match(&clear.replace_all(page.seen(), " ")) {
         return None;
     }
     if !found.ends.iter().all(same)
         || !mentions(&page, &net).is_empty()
         || tours(&page, net.places.len())
+        || !wants(&page, &journey())
+        || !measured_so(&page)
+        || doubtful(&page, net.link(from, to).is_some())
         || !one_unit(&mut page)
     {
         return None;
@@ -649,6 +728,44 @@ fn root(parent: &[usize], mut at: usize) -> Option<usize> {
     None
 }
 
+const MONEY: &str = r"(?:costs?|price|budget|sum|outlay|expense|expenditure|bill|spending|spend)";
+
+/// The ways of asking for the cost of the whole network.
+fn outlay<'a>() -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "{lead} (?:{least}(?: possible)? )?(?:(?:possible|total|overall|combined|yearly|annual|full",
+                "|whole|[a-z]+ing) )*{money}\\b",
+                "|{lead} its (?:total )?{money}\\b",
+                "|{lead} {least}(?: possible)? (?:amount|total)\\b",
+                "|{lead} total {money} of (?:the |an? )?{least}\\b",
+                "|{lead} {least}(?: possible)?(?: connected| spanning)? (?:network|system|spanning tree|set of [a-z]+s)\\b.* cost\\b",
+                "|^how (?:much|many (?P<noun>[a-z]+)|little|cheaply) (?:must|does|do|will|would|can|could|should|is|has)\\b",
+            ),
+            lead = LEAD,
+            least = LEAST,
+            money = MONEY,
+        )),
+        tail: re!(&format!(
+            concat!(
+                r"^(?:connect\w*|join\w*|link\w*|tie|ties|tying|lay|laying|build|building|built|included|including",
+                r"|every|everything|all|together|least|minimum|total|{money}|{least}|spend|spent|pay|paid",
+                r"|network|system|tree|spanning|set|by|if|tens|hundreds|thousands|thousand|millions|million",
+                r"|hundred|~|bridge|link|cable|yearly|must|other|into|one|single|any)$",
+            ),
+            least = LEAST,
+            money = MONEY,
+        )),
+        best: re!(&format!(
+            r"^(?:{MONEY}|network|system|tree|spanning|set|amount|total|number|way)$"
+        )),
+        counts: &|noun| re!(r"^(?:tens|hundreds|thousands|millions|pounds|dollars|euros|crowns)$").is_match(noun),
+        done: false,
+        says: re!(r"^(?:costs?|prices?|total|amount|sum|tens|hundreds|thousands|millions)$"),
+    }
+}
+
 pub(super) fn spanning(mut page: Page, form: Form) -> Option<String> {
     let net = links(&mut page)?;
     let seen = page.seen().to_string();
@@ -712,7 +829,18 @@ pub(super) fn spanning(mut page: Page, form: Form) -> Option<String> {
             page.cross(span);
         }
     }
-    if !found.ends.is_empty() || !mentions(&page, &net).is_empty() || !one_unit(&mut page) {
+    // "The least cost of a cable" is that of one link, not of them all.
+    let single = re!([
+        r"\b(?:cost|price) (?:of|for) (?:an?|one|any|each|either)(?: single)? (?:link|cable|pipe|line|road|bridge|edge|track|wire|tunnel|connection|canal)\b",
+        r"\b(?:per|each) (?:link|cable|pipe|line|road|bridge|edge|track|wire|tunnel|connection|canal)\b[^.;]*\?",
+    ]);
+    if !found.ends.is_empty()
+        || !mentions(&page, &net).is_empty()
+        || single.is_match(page.seen())
+        || !wants(&page, &outlay())
+        || !measured_so(&page)
+        || !one_unit(&mut page)
+    {
         return None;
     }
     let rules = Rules {

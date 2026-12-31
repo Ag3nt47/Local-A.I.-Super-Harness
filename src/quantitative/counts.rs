@@ -36,7 +36,7 @@ fn balanced(facts: &[&str], ask: &str) -> Option<Answer> {
         r"(?:a |an |the )?([a-z]+) (?:has|holds|contains|stores) ([a-z]+) and ([a-z]+) ",
         r"in (?:the |a )?ratio (?:of )?([a-z0-9-]+)(?: to |:) *([a-z0-9-]+)"
     )?;
-    if same(a, b) {
+    if same(a, b) || ![container, a, b].into_iter().all(plain) {
         return None;
     }
     let [u, v] = parse!(
@@ -85,8 +85,9 @@ fn balanced(facts: &[&str], ask: &str) -> Option<Answer> {
         Some(Whole(nb))
     } else if matches!(
         label,
-        "items" | "objects" | "things" | "entries" | "pieces" | "records" | "people"
-    ) {
+        "items" | "objects" | "things" | "entries" | "pieces" | "records"
+    ) || label == "people" && person(a) && person(b)
+    {
         Some(Whole(na + nb))
     } else {
         None
@@ -105,7 +106,7 @@ fn residues(facts: &[&str], ask: &str) -> Option<Answer> {
         r"(?:between|from) ([a-z0-9-]+) (?:and|to|through) ([a-z0-9-]+) ([a-z]+) ([a-z]+(?: [a-z]+)?)"
     )?;
     let [wanted, query] = parse!(ask, r"how many ([a-z]+) ([a-z]+(?: [a-z]+)?)")?;
-    if !same(noun, wanted) || action != query {
+    if !same(noun, wanted) || action != query || !plain(noun) {
         return None;
     }
     let (lo, hi) = (uint(lo)?, uint(hi)?);
@@ -152,6 +153,9 @@ fn corrected_mean(facts: &[&str], ask: &str) -> Option<Answer> {
         summary,
         r"([a-z0-9-]+) ([a-z]+(?: [a-z]+)?) (?:averaged|had (?:a mean|an average) of) ([0-9.]+) ([a-z]+)"
     )?;
+    if !plain(subject) {
+        return None;
+    }
     let mut count = positive(count)?;
     let mut total = count * fixed(average)?;
     let mut corrected = false;
@@ -233,6 +237,8 @@ fn overlap(facts: &[&str], ask: &str) -> Option<Answer> {
     if !same(names, groups)
         || !same(groups, group)
         || !same(who, people)
+        || !plain(people)
+        || gathering(people)
         || act != verb
         || q != verb
         || !subject.is_empty() && !same(subject.trim(), people)
@@ -275,15 +281,24 @@ fn selections(facts: &[&str], ask: &str) -> Option<Answer> {
     )?;
     let [which, minimum] = parse!(
         bounds,
-        r"(it|the [a-z]+) must (?:include|contain|have) at least ([a-z0-9-]+) (?:of|from) each [a-z]+"
+        r"(it|the [a-z]+) must (?:include|contain|have) at least ([a-z0-9-]+) (?:of|from) each ",
+        r"(?:group|pool|profession|occupation|role|job|trade|kind|type|category|discipline|side)"
     )?;
     if which != "it" && which.strip_prefix("the ") != Some(group) {
         return None;
     }
     let [group_query] = parse!(
         ask,
-        r"how many (?:different |distinct |such )?([a-z]+) (?:are possible|can (?:we|i) (?:choose|form)|can be formed)"
+        r"how many (?:different |distinct |possible |such )?([a-z]+) (?:are possible|can (?:we|i) (?:choose|form)|can be (?:chosen|formed))"
     )?;
+    // Without one of these words the people could be split up into groups.
+    if !["different ", "distinct ", "possible", "choose", "chosen"]
+        .iter()
+        .any(|word| ask.contains(word))
+        || [a, b].iter().any(|kind| !plain(kind) || gathering(kind))
+    {
+        return None;
+    }
     if same(a, b) || !same(group, group_query) {
         return None;
     }
@@ -349,7 +364,7 @@ fn print_capacity(facts: &[&str], ask: &str) -> Option<Answer> {
         ask,
         r"what is the (?:maximum|largest) number of (?:complete )?([a-z]+) (?:i|we) can print"
     )?;
-    if !same(kind, label) || !same(kind, query) {
+    if !same(kind, label) || !same(kind, query) || !plain(kind) {
         return None;
     }
     let per = ceiling(

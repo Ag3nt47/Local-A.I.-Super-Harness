@@ -2,7 +2,7 @@
 //! that matter and the end. The full text stays on disk.
 use super::pattern;
 use regex::Regex;
-use std::sync::LazyLock;
+use std::{collections::HashSet, sync::LazyLock};
 
 static TROUBLE: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
@@ -73,6 +73,56 @@ pub fn clip(text: &str, room: usize) -> Clip {
         }
         ends = ends * 2 / 3;
     }
+}
+
+/// A text that a person wrote: as it is where it fits. In a log the end of a
+/// long line hardly matters. In a rule it may hold the rule.
+pub fn prose(text: &str, room: usize) -> String {
+    if text.len() <= room {
+        text.trim_end().into()
+    } else {
+        clip(text, room).text
+    }
+}
+
+/// A failure without the lines that only repeat its test, for a reader who has
+/// that test at hand. The line that failed stays, or nobody could tell which
+/// of several asserts it was.
+pub fn without_test(log: &str, path: &str, source: &str) -> String {
+    let own: HashSet<&str> = source.lines().map(str::trim).collect();
+    let repeats = |l: &str| !l.trim().is_empty() && own.contains(l.trim());
+    let marks = |l: &str| !l.trim().is_empty() && l.trim().chars().all(|c| "~^ ".contains(c));
+    let lines: Vec<&str> = log.lines().collect();
+    let mut keep = vec![true; lines.len()];
+    let mut last: Option<std::ops::Range<usize>> = None;
+    for (at, line) in lines.iter().enumerate() {
+        // Python names the place, then prints the code there and marks a part.
+        if line.trim_start().starts_with("File \"") && line.contains(&format!("{path}\"")) {
+            let size = lines[at + 1..]
+                .iter()
+                .take_while(|l| repeats(l) || marks(l))
+                .count();
+            if size > 0 {
+                // Of several such places the last one failed.
+                if let Some(earlier) = last.replace(at..at + 1 + size) {
+                    keep[earlier].fill(false);
+                }
+                for (keep, line) in keep[at + 1..].iter_mut().zip(&lines[at + 1..]).take(size) {
+                    *keep = !marks(line);
+                }
+            }
+        }
+        // pytest prints the test down to the line that failed.
+        if line.starts_with('>') {
+            let above = lines[..at].iter().rev();
+            let size = above
+                .take_while(|l| repeats(l) || l.trim().is_empty())
+                .count();
+            keep[at - size..at].fill(false);
+        }
+    }
+    let kept = lines.iter().zip(keep).filter(|(_, keep)| *keep);
+    kept.map(|(line, _)| *line).collect::<Vec<_>>().join("\n")
 }
 
 /// What went wrong and where, in at most two lines.
@@ -192,5 +242,39 @@ mod tests {
             signature("KeyError: 12 in /tmp/a/x.py\nat x:1"),
             signature("KeyError: 7 in /home/b/x.py\nat x:9")
         );
+    }
+
+    #[test]
+    fn prose_that_fits_keeps_its_long_lines() {
+        let rule = format!("{}end", "long ".repeat(52));
+        assert_eq!(prose(&format!("{rule}\n"), 300), rule);
+        assert!(prose(&rule, 250).len() <= 250);
+        assert!(!clip(&rule, 300).text.contains("end"));
+    }
+
+    #[test]
+    fn a_failure_does_not_repeat_its_test() {
+        let source = "    def test_a(self):\n        x = f(1)\n        self.assertEqual(\n            x, 2)\n        g(x)";
+        let own =
+            |line: &str| format!("  File \"/w/tests/test_a.py\", line 4, in test_a\n{line}\n");
+        let theirs = "  File \"/w/app.py\", line 9, in f\n    return d[k]\n           ~^^^\n";
+        let log = format!(
+            "Traceback (most recent call last):\n{}{theirs}KeyError: 'k'\n\nDuring handling:\n{}AssertionError: 1 != 2\n- 1\n+ 2",
+            own("    x = f(1)\n        ^^^^"),
+            own("    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        x, 2)\n        ^^^^^")
+        );
+        let want = format!(
+            "Traceback (most recent call last):\n{theirs}KeyError: 'k'\n\nDuring handling:\n{}AssertionError: 1 != 2\n- 1\n+ 2",
+            own("    self.assertEqual(\n        x, 2)")
+        );
+        assert_eq!(without_test(&log, "tests/test_a.py", source), want);
+        let pytest = "____ test_a ____\n\n    def test_a(self):\n        x = f(1)\n>       g(x)\n\ntests/test_a.py:5: \nE   ValueError: x";
+        assert_eq!(
+            without_test(pytest, "tests/test_a.py", source),
+            "____ test_a ____\n>       g(x)\n\ntests/test_a.py:5: \nE   ValueError: x"
+        );
+        // Values that happen to look like the test are no repetition.
+        let values = "AssertionError\n        g(x)\n^^^";
+        assert_eq!(without_test(values, "tests/test_a.py", source), values);
     }
 }

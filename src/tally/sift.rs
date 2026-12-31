@@ -5,7 +5,7 @@ use super::cond::{self, Cond};
 use super::divide::{divisions, DROPS};
 use super::figures::digit_tests;
 use super::plain::stem;
-use super::scan::Scan;
+use super::scan::{Scan, DENIALS};
 use super::text::Reply;
 
 /// More candidates than this would take too long to test one by one.
@@ -35,6 +35,144 @@ fn ties(scan: &Scan) -> bool {
             tests(sentence.start..at) && tests(at..sentence.end)
                 || must.is_some_and(|must| tests(at..must) && tests(must..sentence.end))
         })
+}
+
+/// Whether the tests may all be put to every number. A test in a statement of
+/// its own may be about something else ("multiples of 8 win a cap") or let
+/// more numbers in ("multiples of 5 also win"). It only narrows the count
+/// when it rules numbers out, or says what the same number must be.
+/// `fresh` are the words the tests were read from.
+fn joined(scan: &Scan, fresh: &[usize]) -> bool {
+    #[rustfmt::skip]
+    const LINKS: &[&str] = &[
+        "its", "it", "they", "the", "a", "an", "is", "are", "be", "being", "that", "which", "has",
+        "have", "having", "with", "of", "to", "and", "but", "also", "both", "contain", "contains",
+        "containing", "hold", "holds", "include", "includes", "use", "uses", "number", "numbers",
+        "digit", "digits", "consist", "consists", "one", "in", "written", "each", "all", "them",
+        "at", "same", "time", "yet", "must", "integer", "integers", "whole", "made", "up", "their",
+        "however", "additionally", "moreover", "furthermore", "then", "do", "does", "somewhere",
+        "from", "through", "between", "inclusive", "included", "ends", "anywhere", "inside", "themselves", "itself", "evenly", "exactly", "provided", "providing",
+    ];
+    #[rustfmt::skip]
+    const OUT: &[&str] = &[
+        "excluded", "removed", "dropped", "discarded", "ignored", "skipped", "omitted", "rejected",
+        "disregarded",
+    ];
+    // Another set of things: "and those divisible by 8 ...".
+    const THINGS: &[&str] = &[
+        "those", "these", "any", "every", "others", "ones", "anything",
+    ];
+    // "Satisfy all three of these conditions: ...; ...": every entry of the
+    // list narrows the count.
+    let lists = |sent: usize, first: usize| {
+        let words = scan.bounds(sent).start..first;
+        words.clone().any(|all| {
+            scan.is(all, &["all", "both", "each", "every"])
+                && (all + 1..all + 5).any(|i| {
+                    scan.is(
+                        i,
+                        &["conditions", "condition", "tests", "test", "rules", "rule"],
+                    ) && scan.low(i + 1) == ":"
+                        && words.contains(&i)
+                })
+        })
+    };
+    let listed = fresh.first().is_some_and(|at| lists(scan.sent(*at), *at));
+    let mut before: Option<usize> = None;
+    // Where the statement being read begins, once it is known to rule out.
+    let mut open: Option<usize> = None;
+    for &at in fresh {
+        let gap = before.map_or(0..0, |last| last + 1..at);
+        let crossed = before.is_some_and(|last| scan.sent(last) != scan.sent(at))
+            || (!listed && gap.clone().any(|i| scan.low(i) == ";"));
+        let content = gap.clone().any(|i| {
+            // "Odd ones with ..." but not "and ones divisible by 8".
+            let ones = scan.low(i) == "ones" && scan.toks.get(i - 1).is_some_and(|tok| tok.used);
+            scan.toks
+                .get(i)
+                .is_some_and(|tok| !tok.mark && !tok.used && tok.num.is_none())
+                && !scan.is(i, LINKS)
+                && !ones
+        });
+        // "Multiples of 6 and multiples of 8 win": either sort does.
+        let sorts = scan.low(at) == "multiples" && before.is_some() && !gap.is_empty();
+        before = Some(at);
+        if !crossed && !content && !sorts {
+            continue;
+        }
+        let bounds = scan.bounds(scan.sent(at));
+        let start = match open.filter(|_| !crossed) {
+            Some(start) => start,
+            None => gap.start.max(bounds.start),
+        };
+        let end = (at..bounds.end)
+            .find(|i| scan.low(*i) == ";")
+            .unwrap_or(bounds.end);
+        let ruled = (start..end).any(|i| {
+            let low = scan.low(i);
+            scan.toks.get(i).is_some_and(|tok| tok.used)
+                && (DENIALS.contains(&low)
+                    || low.ends_with("n't")
+                    || DROPS.contains(&low)
+                    || OUT.contains(&low))
+        });
+        // "Not opened: any crate with a number divisible by 4."
+        let must = (start..at).any(|i| scan.is(i, &["must", "should", "needs"]))
+            && (start..at).any(|i| scan.is(i, &["it", "they", "its", "their"]))
+            && !(start..at).any(|i| scan.is(i, THINGS));
+        // "How many of them are odd": the ones that passed so far.
+        let these = scan.asking(scan.sent(at))
+            && (start..at).any(|i| scan.is(i, &["these", "those", "them"]));
+        open = ruled.then_some(start);
+        if !(ruled || must || these) || !(start..end).all(|i| scan.shared(i)) {
+            return false;
+        }
+    }
+    // The question has to be about the outcome the tests decide.
+    let last = before.map_or(usize::MAX, |at| scan.sent(at));
+    let after = (0..scan.toks.len()).filter(|i| scan.sent(*i) > last);
+    after
+        .filter(|i| scan.asking(scan.sent(*i)))
+        .all(|i| scan.shared(i))
+}
+
+/// Whether a question for what is left has a text that says which numbers
+/// go: "Tom burns every ..., how many remain" counts the others, whatever
+/// the verb is called.
+fn stays(scan: &Scan, asked: std::ops::Range<usize>) -> bool {
+    #[rustfmt::skip]
+    const STAY: &[&str] = &[
+        "left", "remain", "remains", "remaining", "still", "standing", "survive", "survives",
+        "stay", "stays", "over", "rest", "have", "has", "own", "owns", "now", "keep", "keeps",
+        "after", "afterwards", "there",
+    ];
+    #[rustfmt::skip]
+    const KEEPS: &[&str] = &["keep", "keeps", "kept", "keeping", "retain", "retains", "survives", "survive"];
+    #[rustfmt::skip]
+    const GIVES: &[&str] = &[
+        "give", "gives", "given", "gave", "take", "takes", "taken", "took", "drop", "throw",
+        "cross", "pass", "passes", "get", "gets", "got", "receive", "obtain", "obtains",
+    ];
+    let strong = asked
+        .clone()
+        .any(|at| scan.is(at, STAY.get(..12).unwrap_or(STAY)));
+    let weak = asked.clone().any(|at| scan.is(at, STAY));
+    let before = 0..asked.start;
+    let kept = (0..scan.toks.len()).any(|at| scan.is(at, KEEPS));
+    let gone = before.clone().any(|at| {
+        scan.is(at, DROPS)
+            || [
+                "excluded",
+                "removed",
+                "dropped",
+                "discarded",
+                "rejected",
+                "omitted",
+            ]
+            .contains(&scan.low(at))
+    });
+    let given = before.clone().any(|at| scan.is(at, GIVES) && !gone);
+    (!strong || kept || gone) && (!weak || !given)
 }
 
 /// The range as (first, last, whether the ends are open to interpretation).
@@ -244,9 +382,23 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
             scan.take(at);
         }
     }
+    if !stays(scan, asked) {
+        return None;
+    }
+    let read = |scan: &Scan| -> Vec<bool> { scan.toks.iter().map(|tok| tok.used).collect() };
+    let known = read(scan);
     let mut conds = divisions(scan)?;
     let groups = conds.len();
     digit_tests(scan, &mut conds)?;
+    let fresh: Vec<usize> = read(scan)
+        .iter()
+        .zip(&known)
+        .enumerate()
+        .filter_map(|(at, (now, then))| (*now && !then).then_some(at))
+        .collect();
+    if !joined(scan, &fresh) {
+        return None;
+    }
     let tests = groups
         + conds
             .iter()

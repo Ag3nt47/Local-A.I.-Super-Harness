@@ -940,7 +940,8 @@ pub(super) fn read(reader: &Reader, words: &[String]) -> Option<Read> {
 }
 
 // Words that lead into a clue without adding to it.
-const FRAME: &str = "recorded known noted remember recall know knows established determined \
+pub(super) const FRAME: &str =
+    "recorded known noted remember recall know knows established determined \
     confirmed given first secondly thirdly additionally moreover furthermore finally lastly \
     apparently certainly definitely sure certain indeed besides clue fact condition conditions \
     facts clues hint found learned learnt observed told heard following been";

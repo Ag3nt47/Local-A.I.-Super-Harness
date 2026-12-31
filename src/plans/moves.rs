@@ -1,6 +1,7 @@
 //! Step puzzles read from any layout: counting the routes across a grid
 //! with closed points, and the fewest moves to measure water with jugs.
 use super::algos::{jug_moves, lattice_paths};
+use super::asked::{unsure, wants, Asks, LEAD, LEAST};
 use super::page::{measured, one_unit, sound, words, Form, Page, Rules};
 use crate::harness::pattern::Regex;
 use std::ops::Range;
@@ -244,6 +245,49 @@ fn unit_steps(page: &mut Page, vectors: bool) -> bool {
     right && up
 }
 
+const ROUTE: &str =
+    r"(?:ways?|routes?|paths?|walks?|trips?|journeys?|lines?|sequences?|itineraries)";
+
+/// The ways of asking how many routes there are.
+fn crossings<'a>() -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "^(?:in |by )?how many (?:(?:different|distinct|such|possible|shortest|separate|allowed|permitted|valid|legal|admissible) )*{route}\\b",
+                "|{lead} (?:total )?number of (?:(?:different|distinct|such|possible|shortest|separate|allowed|permitted|valid|legal|admissible) )*{route}\\b",
+                "|^count (?:all )?(?:the |its |her |his )?(?:(?:different|distinct|such|possible|shortest|allowed|permitted|valid|legal|admissible) )*{route}\\b",
+            ),
+            lead = LEAD,
+            route = ROUTE,
+        )),
+        tail: re!(&format!(
+            concat!(
+                r"^(?:take|takes|taken|make|made|follow|followed|go|goes|going|get|reach|reaches|travel|walk|move|moving",
+                r"|drawn|draw|complete|completed|avoid|avoids|avoiding|along|grid|lines|there|different|distinct",
+                r"|keep|keeps|clear|open|right|up|north|east|steps|allowed|possible|under|rules|by|use|used",
+                r"|choose|do|not|without|step|stepping|cannot|{route})$",
+            ),
+            route = ROUTE,
+        )),
+        best: re!(&format!(r"^(?:{ROUTE}|number)$")),
+        counts: &|noun| re!(&format!("^{ROUTE}$")).is_match(noun),
+        done: false,
+        says: re!(r"^(?:#|total)$"),
+    }
+}
+
+/// Whether some points are closed only together: "not through both (1,1) and
+/// (2,2)" bars a route that calls at the two, not at either.
+fn jointly(page: &Page) -> bool {
+    re!([concat!(
+        r"\b(?:not|never|cannot|no|n't|without|avoids?|avoiding|forbidden|refuses?)\b[^.;]{0,60}\b(?:both|all|either all",
+        r"|more than one|the two|the pair)\b(?: of)?(?: (?:the|these|those))?(?: [a-z]+)? ?\(\d",
+    ),
+    r"\)[^.;(]{0,30}\b(?:together|in the same|on the same|on one)\b",
+    r"\b(?:not|never|n't|cannot)\b[^.;]{0,40}\b(?:both|all) of (?:them|these|those)\b",
+    ]).is_match(page.seen())
+}
+
 pub(super) fn lattice(mut page: Page, form: Form) -> Option<String> {
     if re!([
         concat!(
@@ -251,6 +295,16 @@ pub(super) fn lattice(mut page: Page, form: Form) -> Option<String> {
             r"|obstructed|off[- ]limits|prohibited)\b",
         ),
     ]).is_match(page.seen()) {
+        return None;
+    }
+    // "It must not pass between the points" shuts something else.
+    if re!(r"\b(?:pass|passes|passing|go|goes|going|cross|crosses) between\b").is_match(page.seen())
+    {
+        return None;
+    }
+    let shutting =
+        re!(r"\b(?:closed|blocked|flooded|shut|forbidden|barred|impassable|unusable|off)\b");
+    if jointly(&page) || unsure(&page, shutting) || !wants(&page, &crossings()) {
         return None;
     }
     // What must be done to a point may only be reaching or avoiding it.
@@ -688,6 +742,52 @@ fn starts_empty(seen: &str) -> bool {
     })
 }
 
+/// The ways of asking how many moves it takes.
+fn effort<'a>() -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "{lead} {least}(?: possible)? (?:number|count) of (?P<noun>[a-z]+)\\b",
+                "|{lead} {least} (?:moves|steps|actions|operations|turns|goes)\\b",
+                "|^(?:in |after )?how (?:many|few) (?:moves|steps|actions|operations|turns|goes)\\b",
+            ),
+            lead = LEAD,
+            least = LEAST,
+        )),
+        tail: re!(concat!(
+            r"^(?:after|before|until|which|when|one|some|either|any|holds?|contains?|contain|hold|leaves?|leave|left",
+            r"|take|takes|least|minimum|measure|measures|measuring|give|gives|end|having|water|make|makes",
+            r"|into|by|does|~|there|inside|larger|smaller|bigger|largest|smallest|biggest|big|small",
+            r"|litres?|liters?|pints?|gallons?|cups?|quarts?|units?|precisely|obtain|necessary|if|counts)$",
+        )),
+        best: re!(r"^(?:number|count)$"),
+        counts: &|noun| re!(r"^(?:moves|steps|actions|operations|turns|goes)$").is_match(noun),
+        done: false,
+        says: re!(r"^(?:#|total)$"),
+    }
+}
+
+/// Whether a move is allowed for one of the jugs alone: "pour from the
+/// 3-litre jug into the other" says nothing of pouring back.
+fn lopsided(page: &Page) -> bool {
+    let named = re!([
+        r"\b(?:fill|empty) (?:up )?(?:both|all)\b|\bneither (?:[a-z]+ ){0,2}(?:empty|full)\b",
+        concat!(
+            r"\b(?:fill|empty|pour|tip|transfer|decant|drain|refill|top up)(?:s|ing|ies|ying)?(?: (?:up|out|off|water|all",
+            r"|from|only|just|everything|in|into|completely))* the (?:only )?(?:\d{1,3}[- ]?[a-z]+|first|second|third|former|latter|left|right",
+            r"|left-hand|right-hand|big|small|large|bigger|smaller|larger|red|blue|green) ",
+        ),
+        concat!(
+            r"\b(?:only|just) the \d{1,3}[- ][a-z]+ [a-z]+ (?:can|may)\b|\bthe \d{1,3}[- ][a-z]+ [a-z]+ ",
+            r"(?:can|may|must|is|has to) (?:only|not|never|be (?:filled|emptied|poured))\b",
+        ),
+        r"\b\d{1,3}[- ][a-z]+ [a-z]+ (?:cannot|can't|may not|must not|can only|may only|is only)\b",
+    ]);
+    page.sentences()
+        .into_iter()
+        .any(|(span, question)| !question && named.is_match(page.seen_in(span)))
+}
+
 pub(super) fn jugs(mut page: Page, form: Form) -> Option<String> {
     let vessels = vessels(&page);
     page.drop_labels();
@@ -701,6 +801,9 @@ pub(super) fn jugs(mut page: Page, form: Form) -> Option<String> {
         || vessels.is_empty()
         || !one_unit(&mut page)
     {
+        return None;
+    }
+    if lopsided(&page) || !wants(&page, &effort()) {
         return None;
     }
     let vessel = |word: &str| vessels.iter().any(|known| known == stem(word));

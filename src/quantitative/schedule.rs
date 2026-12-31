@@ -66,19 +66,23 @@ fn duration(s: &str) -> Option<i128> {
 // Avoid approximating a nonintegral answer where only HH:MM was requested.
 fn drift(facts: &[&str], ask: &str) -> Option<Answer> {
     let [baseline, speed] = bind(facts, [&[], &["gains ", "loses "]])?;
-    let [start] = parse!(
+    let [set, start] = parse!(
         baseline,
-        r"(?:(?:a|the|my|our) )?(?:[a-z]+ )?(?:clock|watch) (?:is set correctly|was set correctly|is correct|shows the correct time|is synchronized) at ([0-9:]+)"
+        r"((?:(?:a|the|my|our) )?(?:[a-z]+ )?(?:clock|watch)) (?:is set correctly|was set correctly|is correct|shows the correct time|is synchronized) at ([0-9:]+)"
     )?;
-    let [sign, amount, unit, base, period] = parse!(
+    let [drifter, sign, amount, unit, base, period] = parse!(
         speed,
-        r"(?:it|the clock|the watch) (gains|loses) ([a-z0-9.]+) (minutes?|seconds?) (?:every|per|each) ",
+        r"(it|the clock|the watch) (gains|loses) ([a-z0-9.]+) (minutes?|seconds?) (?:every|per|each) ",
         r"((?:(?:[0-9.]+|two|three|four|five|six|half) )?)(?:real |actual )?(hours?|days?)(?: at a (?:steady|constant) rate)?"
     )?;
-    let [end] = parse!(
+    let [read, end] = parse!(
         ask,
-        r"when (?:it|the clock|the watch) (?:first )?(?:reads|shows|displays) ([0-9:]+),? what is the (?:actual|correct|real) time"
+        r"when (it|the clock|the watch) (?:first )?(?:reads|shows|displays) ([0-9:]+),? what is the (?:actual|correct|real) time"
     )?;
+    // The device that drifts must be the one that was set and is read.
+    if !actor(set) || ![drifter, read].iter().all(|who| refers(who, set)) {
+        return None;
+    }
     let base = match base.trim() {
         "" => SCALE,
         "half" => SCALE / 2,
@@ -104,18 +108,27 @@ fn drift(facts: &[&str], ask: &str) -> Option<Answer> {
 
 fn common_departure(facts: &[&str], ask: &str) -> Option<Answer> {
     let [cycles, window] = bind(facts, [&["every "], &[]])?;
-    let [action, patterns] = parse!(
+    let [movers, action, patterns] = parse!(
         cycles,
-        r"(?:[a-z]+ ){1,3}(start|leave|depart|run|begin|arrive) (every .+)"
+        r"((?:[a-z]+ ){1,3})(start|leave|depart|run|begin|arrive) (every .+)"
     )?;
+    if !plain(movers) {
+        return None;
+    }
     let mut streams = Vec::new();
     for clause in patterns.split(" and ") {
-        let [interval, unit, start] = parse!(
+        let [interval, unit, site, start] = parse!(
             clause,
-            r"every ([a-z0-9.]+) (hours?|minutes?)(?: (?:at|on|from) (?:[a-z]+ ){1,5})? ?starting at ([0-9:]+)"
+            r"every ([a-z0-9.]+) (hours?|minutes?)((?: (?:at|on|from) (?:[a-z]+ ){1,5})?) ?starting at ([0-9:]+)"
         )?;
         let step = mins(interval, unit)?;
-        if step < 1 {
+        // "On weekdays" and "on Sundays" are not two platforms.
+        let known = site.is_empty()
+            || site
+                .trim()
+                .split_once(' ')
+                .is_some_and(|(_, name)| place(name));
+        if step < 1 || !known {
             return None;
         }
         streams.push((clock(start)?, step));
@@ -137,11 +150,21 @@ fn common_departure(facts: &[&str], ask: &str) -> Option<Answer> {
         "evening" => (1080, 1440),
         _ => return None,
     };
-    let [inclusive, threshold, event] = parse!(
+    let [inclusive, threshold, who, event] = parse!(
         ask,
-        r"(?:at what time|when) (after|at or after) (noon|midnight|[0-9:]+) do (?:[a-z]+ ){1,4}first ([a-z]+) (?:simultaneously|together|at the same time)"
+        r"(?:at what time|when) (after|at or after) (noon|midnight|[0-9:]+) do ((?:[a-z]+ ){1,4})first ([a-z]+) (?:simultaneously|together|at the same time)"
     )?;
-    if event != action {
+    // Every service that was introduced must be asked about, not some of them.
+    let who = who.trim();
+    let named = match who.split_once(' ') {
+        Some(("both", rest)) if streams.len() == 2 => rest,
+        Some(("the" | "all", rest)) => rest.strip_prefix("the ").unwrap_or(rest),
+        _ => who,
+    };
+    let all = matches!(named, "they" | "services" | "schedules" | "routes" | "all")
+        || named == "both" && streams.len() == 2
+        || movers.trim().rsplit(' ').next() == Some(named);
+    if event != action || !all {
         return None;
     }
     let threshold = match threshold {
@@ -236,16 +259,16 @@ fn calendar(facts: &[&str], ask: &str) -> Option<Answer> {
     let [jobs, schedule, start, exceptions @ ..] = facts else {
         return None;
     };
-    let [t1, t2, last] = parse!(
+    let [work, t1, t2, last] = parse!(
         jobs,
-        r"(?:[a-z]+ ){1,4}(?:requires|needs|takes) ([a-z0-9. ]+) of [a-z]+ followed (?:immediately )?by ([a-z0-9. ]+) of ([a-z]+)"
+        r"((?:[a-z]+ ){1,4})(?:requires|needs|takes) ([a-z0-9. ]+) of [a-z]+ followed (?:immediately )?by ([a-z0-9. ]+) of ([a-z]+)"
     )?;
-    let [place, a, b, from, to, other] = parse!(
+    let [site, a, b, from, to, other] = parse!(
         schedule,
         r"both (?:steps|stages|tasks|phases) (?:run|operate|work) only during ([a-z]+) hours[:,] ([0-9:]+) to ([0-9:]+) ",
         r"([a-z]+) (?:through|to) ([a-z]+),? pausing (?:when|whenever) the ([a-z]+) closes"
     )?;
-    if place != other {
+    if site != other || !actor(work) {
         return None;
     }
     let [weekday, at] = parse!(
@@ -266,11 +289,11 @@ fn calendar(facts: &[&str], ask: &str) -> Option<Answer> {
     }
     let mut holidays = Vec::new();
     for closure in exceptions {
-        let [site, exception] = parse!(
+        let [closed, exception] = parse!(
             closure,
             r"(?:the )?([a-z]+) (?:will be|is) closed (?:all|all of|on) ([a-z]+)"
         )?;
-        if site != place {
+        if closed != site {
             return None;
         }
         holidays.push(first + (day(exception)? - first).rem_euclid(7));
@@ -297,6 +320,43 @@ fn calendar(facts: &[&str], ask: &str) -> Option<Answer> {
     None
 }
 
+const COMPLETE: [&str; 9] = [
+    "up",
+    "done",
+    "complete",
+    "completed",
+    "finished",
+    "ready",
+    "over",
+    "installed",
+    "built",
+];
+
+/// Whether `state` says that the work named by `verb` is over.
+fn finished(verb: &str, state: &str) -> bool {
+    const IRREGULAR: [(&str, &str); 12] = [
+        ("lay", "laid"),
+        ("build", "built"),
+        ("hang", "hung"),
+        ("dig", "dug"),
+        ("put", "put"),
+        ("cut", "cut"),
+        ("set", "set"),
+        ("fit", "fitted"),
+        ("make", "made"),
+        ("sew", "sewn"),
+        ("wind", "wound"),
+        ("write", "written"),
+    ];
+    COMPLETE.contains(&state)
+        || IRREGULAR.contains(&(verb, state))
+        || state
+            .strip_suffix("ed")
+            .is_some_and(|stem| stem == verb || verb.strip_suffix('e') == Some(stem))
+        || state.strip_suffix("ied").is_some()
+            && verb.strip_suffix('y') == state.strip_suffix("ied")
+}
+
 // Critical path with a common predecessor and a delay on one branch only.
 fn parallel(facts: &[&str], ask: &str) -> Option<Answer> {
     let [initial, jobs, wait] = bind(
@@ -307,25 +367,41 @@ fn parallel(facts: &[&str], ask: &str) -> Option<Answer> {
             &[" need ", " needs ", " require "],
         ],
     )?;
-    let [root, total] = parse!(
+    let [lead, root, total] = parse!(
         initial,
-        r"(?:[a-z]+ ){0,4}([a-z]+) (?:takes|requires) ([a-z0-9. ]+)"
+        r"((?:[a-z]+ ){0,4})([a-z]+) (?:takes|requires) ([a-z0-9. ]+)"
     )?;
-    let [a, ta, b, tb] = parse!(
+    let [begun, act, a, ta, act2, b, tb] = parse!(
         jobs,
-        r"(?:once [a-z ]+, )?(?:separate|different|independent) (?:crews|groups|teams|workers) can ",
-        r"[a-z]+ (?:the )?([a-z]+) in ([a-z0-9. ]+) and [a-z]+ (?:the )?([a-z]+) in ([a-z0-9. ]+),? (?:working )?(?:in parallel|simultaneously)"
+        r"once ([a-z ]+), (?:separate|different|independent) (?:crews|groups|teams|workers) can ",
+        r"([a-z]+) (?:the )?([a-z]+) in ([a-z0-9. ]+) and ([a-z]+) (?:the )?([a-z]+) in ([a-z0-9. ]+),? (?:working )?(?:in parallel|simultaneously)"
     )?;
     let [branch, delay, finish] = parse!(
         wait,
         r"(?:the )?([a-z]+) (?:then )?(?:need|needs|require|requires) ([a-z0-9. ]+) to ([a-z]+)"
     )?;
-    let [unit, source, left, right, done] = parse!(
+    let [unit, source, left, state, right, done] = parse!(
         ask,
-        r"how many (minutes|hours) from (?:starting|beginning) (?:the )?([a-z]+) until both (?:the )?([a-z]+) (?:are|is) [a-z]+ ",
+        r"how many (minutes|hours) from (?:starting|beginning) (?:the )?([a-z]+) until both (?:the )?([a-z]+) (?:are|is) ([a-z]+) ",
         r"and (?:the )?([a-z]+) ([a-z]+),? (?:at the earliest|at minimum)"
     )?;
-    if a == b
+    // The crews wait for the whole of the first step, and the question waits
+    // for the whole of theirs.
+    let subject = begun
+        .rsplit_once(' ')
+        .filter(|(_, end)| COMPLETE.contains(end))
+        .and_then(|(rest, _)| rest.rsplit_once(' '))
+        .filter(|(_, verb)| matches!(*verb, "is" | "are"))?
+        .0;
+    let subject = subject.strip_prefix("the ").unwrap_or(subject);
+    let verb = if a == left { act } else { act2 };
+    let step = format!("{lead}{root}")
+        .replace(" the ", " ")
+        .replace(" a ", " ");
+    if !matches!(subject, "it" | "they" | "this" | "that") && subject != root
+        || ![step.as_str(), act, act2].into_iter().all(plain)
+        || !finished(verb, state)
+        || a == b
         || source != root
         || !(a == left && b == right || a == right && b == left)
         || branch != right

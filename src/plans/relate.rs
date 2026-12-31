@@ -318,6 +318,18 @@ pub(super) fn told(
     bare: Option<bool>,
 ) -> Option<Told> {
     let all = groups(text, found);
+    // "Any of C and D", "once either of them is done": one may be enough.
+    let loose = re!(
+        r"\b(?:any|either|one|some|most|a few|two|half)(?: one)? of\b|\b(?:either|whichever|at least|at most)\b"
+    );
+    if !all.is_empty()
+        && loose
+            .find_iter(text)
+            .any(|cue| all.iter().any(|group| group.span.start >= cue.end()))
+        && all.len() > 1
+    {
+        return None;
+    }
     match all.as_slice() {
         [] => Some(Told::Nothing),
         [group] => {

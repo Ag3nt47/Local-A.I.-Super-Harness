@@ -214,6 +214,33 @@ fn format_request(text: &str) -> (&str, Option<Format>) {
     (text, None)
 }
 
+/// Whether the reply order names the quantity that the numbers measure:
+/// "only the time" fits no graph with lengths, "only the cost" no plan.
+fn measures(reply: &str, body: &str, project: bool) -> bool {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:(time|duration)|(cost|weight)|(distance))\b").unwrap()
+    });
+    warmable!(NAMED);
+    static TIMED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:time|duration|seconds?|minutes?|hours?|days?|weeks?)\b").unwrap()
+    });
+    warmable!(TIMED);
+    static LONG: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(?:km|kilometers?|miles?|meters?)\b").unwrap());
+    warmable!(LONG);
+    let Some(named) = NAMED.captures(reply) else {
+        return true;
+    };
+    let (timed, long) = (TIMED.is_match(body), LONG.is_match(body));
+    if named.get(1).is_some() {
+        project || timed
+    } else if named.get(2).is_some() {
+        !project && !timed && !long
+    } else {
+        !project && !timed
+    }
+}
+
 fn answer_format(path: bool, format: Option<Format>) -> Option<Format> {
     match (path, format) {
         (false, Some(Format::Route(_))) => None,
@@ -662,6 +689,10 @@ pub(super) fn solve(task: &str) -> Option<String> {
         joined.push_str(line);
     }
     let (body, format) = format_request(joined.trim_end_matches(['.', '?', '!']));
+    let reply = joined.get(body.len()..).unwrap_or("");
+    if format.is_some() && !measures(reply, body, project) {
+        return None;
+    }
     if project {
         scheduling(body, format)
     } else {
@@ -725,6 +756,37 @@ mod tests {
             "Edges: A-B:3. Find the shortest distance from A to B? Number only. TASK: run",
         ] {
             assert_eq!(solve(task), None, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_reply_order_for_another_quantity_is_deferred() {
+        let lengths = "Edges: A-B 4 km, A-C 9 km, B-C 3 km. What is the shortest path from A to C?";
+        let hours =
+            "Edges: P-Q 2 hours, P-R 8 hours, Q-R 5 hours. What is the shortest path from P to R?";
+        let bare = "Edges: X-Y 6, X-Z 9, Y-Z 1. What is the shortest path from X to Z?";
+        let plan = "Tasks can run in parallel. A takes 3 days. B takes 7 days. C takes 1 day after A and B. What is the minimum time?";
+        for (task, expected) in [
+            (format!("{lengths} Return only the distance."), "7"),
+            (format!("{hours} Return only the time."), "7"),
+            (format!("{bare} Return only the cost."), "7"),
+            (format!("{plan} Return only the duration."), "8"),
+        ] {
+            assert_eq!(solve(&task).as_deref(), Some(expected), "{task}");
+        }
+        for (story, orders) in [
+            (lengths, ["time", "cost", "duration", "number of edges"]),
+            (hours, ["distance", "cost", "weight", "number of hops"]),
+            (
+                bare,
+                ["time", "duration", "number of edges", "number of digits"],
+            ),
+            (plan, ["cost", "distance", "weight", "number of tasks"]),
+        ] {
+            for order in orders {
+                let task = format!("{story} Return only the {order}.");
+                assert_eq!(solve(&task), None, "{task}");
+            }
         }
     }
 

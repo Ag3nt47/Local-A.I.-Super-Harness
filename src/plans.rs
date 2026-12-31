@@ -19,6 +19,8 @@ macro_rules! re {
 
 #[path = "plans/algos.rs"]
 mod algos;
+#[path = "plans/asked.rs"]
+mod asked;
 #[path = "plans/edges.rs"]
 mod edges;
 #[path = "plans/jobs.rs"]
@@ -147,6 +149,9 @@ fn same_noun(a: &str, b: &str) -> bool {
     a == b || plural(&a, &b) || plural(&b, &a)
 }
 
+#[cfg(test)]
+#[path = "plans/altered.rs"]
+mod altered;
 #[cfg(test)]
 #[path = "plans/fresh.rs"]
 mod fresh;

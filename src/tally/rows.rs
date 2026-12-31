@@ -2,7 +2,7 @@
 //! under conditions on which kinds stand together, apart or at the ends.
 //! Every pattern of kinds is listed and checked; each pattern stands for as
 //! many arrangements as there are orders within the kinds.
-use super::plain::aside;
+use super::plain::{aside, settled};
 use super::rowrules::every;
 use super::text::{cap, cut, idle, loaded, named, opens, small, words, Reply};
 use super::Question;
@@ -282,6 +282,7 @@ pub(super) fn solve(question: &Question) -> Option<String> {
         num!(),
         r") (?:(?:different|distinct) )?(?P<of>(?:[a-z]+ )?[a-z]+s)\b"
     );
+    let things: Vec<&str> = words(&items).collect();
     let head = parts.last_mut()?;
     if all_of.is_match(head)
         && cut(head, all_of, |found| {
@@ -307,7 +308,14 @@ pub(super) fn solve(question: &Question) -> Option<String> {
         "might",
         "order",
     ];
-    if !different || !lined || !idle(head, &fillers) || named_kind(head) {
+    #[rustfmt::skip]
+    const SET: &[&str] = &[
+        "hang", "hangs", "hung", "stand", "stands", "sit", "sits", "placed", "arranged", "arrange",
+        "shelf", "rack", "row", "line", "lined", "side", "put", "order", "ordered", "lie", "etc",
+        "must", "seated", "displayed", "lineups",
+    ];
+    let known = [&fillers[..], &counted[..], &things[..], SET].concat();
+    if !different || !lined || !idle(head, &fillers) || !settled(head, &known) || named_kind(head) {
         return None;
     }
     let head_at = parts.len() - 1;
@@ -327,7 +335,10 @@ pub(super) fn solve(question: &Question) -> Option<String> {
         }
         if *touched {
             // "A curator must hang ...": who arranges them may be obliged to.
-            if !idle(part, &["must", "should", "needs", "need"]) || named_kind(part) {
+            if !idle(part, &["must", "should", "needs", "need"])
+                || !settled(part, &known)
+                || named_kind(part)
+            {
                 return None;
             }
         } else if !(at < first && aside(part) && !named_kind(part)) {

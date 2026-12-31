@@ -39,6 +39,10 @@ fn rolled(text: &mut String) -> Option<(usize, u64)> {
             Some(count) => small(count.as_str())?,
             None => 1,
         };
+        // "Two dice are rolled twice" does not say what is added up.
+        if dice > 1 && times > 1 {
+            return None;
+        }
         // Called fair, the dice need no verb: "three fair dice sum to 14".
         fair.then_some((dice.checked_mul(times)?, sides))
     })

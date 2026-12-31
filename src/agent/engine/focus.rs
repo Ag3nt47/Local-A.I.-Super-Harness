@@ -1,5 +1,5 @@
 //! Which files and functions a step is about.
-use super::{standing::Standing, Engine};
+use super::{is_code, standing::Standing, Engine};
 use crate::agent::{atlas::Page, backend::Backend, graph::Step, pattern, profile::Fit, tools};
 
 /// Files a step may show, and how much text small ones may add up to.
@@ -75,8 +75,24 @@ impl Engine<'_> {
         out
     }
 
+    /// Whether all code is small enough to stand at the front of each prompt.
+    /// This is decided once per run: a server keeps what it has read only as
+    /// long as the front does not move. Files may grow a little after that.
+    pub(super) fn steady(&self, backend: &Backend, fit: &Fit) -> bool {
+        let code = self.kit.atlas.pages.iter().filter(|p| is_code(p));
+        let size: usize = code.map(|p| p.text.len()).sum();
+        if size == 0 || !self.on("layout") {
+            return false;
+        }
+        let budget = backend.chars(backend.window * fit.fill / 100);
+        *self.steady.get_or_init(|| size < budget * 2 / 5) && size < budget * 3 / 5
+    }
+
     /// Whether the prompt will hold every file the model could want to see.
     pub(super) fn all_shown(&self, focus: &[String], backend: &Backend, fit: &Fit) -> bool {
+        if self.steady(backend, fit) {
+            return true;
+        }
         let size: usize = focus
             .iter()
             .filter_map(|f| self.kit.atlas.page(f))

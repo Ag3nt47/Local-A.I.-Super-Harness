@@ -3,6 +3,7 @@
 
 use super::claim::{joined, speaker, Claim};
 use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::vet;
 use std::sync::LazyLock;
 
 // How the two kinds are introduced: what each kind's statements are like.
@@ -78,6 +79,7 @@ pub(super) fn kinds(sentences: &[text::Sentence]) -> Option<String> {
     // Each kind found: whether it is truthful, the word in front of its noun, its noun.
     let mut found: Vec<(bool, String, String)> = Vec::new();
     let mut nouns: Vec<String> = Vec::new();
+    let mut setting: Vec<&[String]> = Vec::new();
     for line in opening {
         let before = found.len();
         let said = setup.read(&line.words);
@@ -122,7 +124,10 @@ pub(super) fn kinds(sentences: &[text::Sentence]) -> Option<String> {
         // Only the sentence that describes a kind may hold other words.
         let rest = if found.len() > before {
             format!("{n} , {said}")
+        } else if vet::verdict(&line.words, &doc.people) {
+            return None;
         } else {
+            setting.push(&line.words);
             said
         };
         text::scene(&rest, n, &["U", "either"])?;
@@ -188,6 +193,18 @@ pub(super) fn kinds(sentences: &[text::Sentence]) -> Option<String> {
         );
     }
     let both = values.first()?;
+    // "All three are knaves" is a fact; the setting names both kinds or neither.
+    let one_sided = setting.iter().any(|words| {
+        let names = |kind: &&String| {
+            words
+                .iter()
+                .any(|w| text::same_noun(&w.to_ascii_lowercase(), kind))
+        };
+        both.iter().filter(names).count() == 1
+    });
+    if one_sided {
+        return None;
+    }
     if both.first() == both.last() && !shared {
         return None;
     }

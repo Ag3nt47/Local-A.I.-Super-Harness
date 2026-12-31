@@ -1,9 +1,9 @@
 //! Reading a draw from a collection of counted kinds: the contents, how
 //! many are drawn and how, and what is asked about them.
 use super::chance::{canon, contents, drawing, event, manner, singular, walk, Event, Urn, WALKS};
-use super::plain::aside;
+use super::plain::{aside, people, settled};
 use super::text::{cap, cut, fraction, idle, loaded, named, number, opens, small, words, Reply};
-use super::Question;
+use super::{luck, scan, Question};
 
 pub(super) fn solve(question: &Question) -> Option<String> {
     let (ask, setup) = question.low.split_last()?;
@@ -202,7 +202,17 @@ pub(super) fn solve(question: &Question) -> Option<String> {
     ];
     // Nor may it speak of one more of the things ("and an amber bead").
     let one = singular(urn.noun);
-    if !idle(&joined, &joiners)
+    // Names of people, which only the text as written tells from verbs.
+    let mut known = people(&question.raw);
+    known.push(urn.noun.to_string());
+    known.extend(joiners.map(str::to_string));
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    let whole = scan::split(&question.low.join(". "))?;
+    // "By a magnet": not every thing is as likely.
+    if luck::chosen(&whole)
+        || words(&joined).any(|word| word == "by")
+        || !joined.split(" ; ").all(|part| settled(part, &known))
+        || !idle(&joined, &joiners)
         || words(&joined).any(|word| urn.kinds.contains(&word) || (word == one && word != urn.noun))
     {
         return None;

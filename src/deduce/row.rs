@@ -4,6 +4,7 @@
 //! patterns do not depend on what the row is or which way it runs.
 
 use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Who};
 use std::sync::LazyLock;
 
@@ -175,6 +176,14 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let (mut listed, mut shared, mut counted) = (false, false, false);
     let mut story: Vec<String> = Vec::new();
     for shape in shapes.iter().take(opening) {
+        // "The drum is in hut 5" is a clue wherever it stands.
+        let held = |w: &String| {
+            let mut all = items.iter().flatten();
+            all.any(|item| text::same_noun(item, &w.to_ascii_lowercase()))
+        };
+        if shape.iter().any(held) || vet::lavish(shape, n) {
+            return None;
+        }
         let mut said = plain.read(shape);
         if !text::speaks(&said, &[]) {
             return None;
@@ -256,6 +265,9 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let clause = |clause: &str, subject: Option<Who>| row.clause(clause, subject);
     let mut clues = Vec::new();
     for line in doc.body.iter().skip(opening) {
+        if vet::sidelong(&line.words) {
+            return None;
+        }
         let said = read(&CLUES, &line.words);
         clues.push(text::compound(&said, None, 4, &clause)?);
     }

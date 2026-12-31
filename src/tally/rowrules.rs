@@ -1,7 +1,7 @@
 //! The conditions on a row: which kinds stand together, apart or at the
 //! ends, read one after another from a stretch of text.
 use super::rows::{Rule, Shelf};
-use super::text::{cap, eat, loaded};
+use super::text::{cap, eat};
 
 /// Ways of saying that things form one unbroken run.
 macro_rules! joined {
@@ -43,9 +43,18 @@ macro_rules! stand {
     };
 }
 
-/// A verb the patterns let through unread must be a plain one.
+/// A verb the patterns let through unread must be one of standing or
+/// placing: any other ("hate", "stop") may turn the rule round.
 fn plain(verb: &str) -> bool {
-    !loaded(verb)
+    #[rustfmt::skip]
+    const STANDS: &[&str] = &[
+        "", "stand", "stands", "standing", "sit", "sits", "sitting", "hang", "hangs", "hanging",
+        "hung", "lie", "lies", "lying", "go", "come", "appear", "stay", "remain", "kept", "keep",
+        "put", "placed", "set", "seated", "arranged", "positioned", "located", "displayed", "shown",
+        "stored", "shelved", "planted", "parked", "lined", "grouped", "played", "performed", "run",
+        "all", "both", "end", "found", "written", "laid", "left", "sung", "presented", "scheduled",
+    ];
+    STANDS.contains(&verb)
 }
 
 fn rules<'a>(text: &'a str, shelf: &Shelf) -> Option<(Vec<Rule>, &'a str)> {

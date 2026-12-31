@@ -30,7 +30,7 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         "huge", "big", "print", "exponentiation", "exponent", "exponents", "denotes", "denote",
         "sign", "symbol",
         "mean", "meaning", "raising", "raise", "caret", "stands", "stand", "expression",
-        "operator", "notation", "add", "adding", "together", "easy", "leave", "leaves", "notes", "a",
+        "operator", "notation", "add", "adding", "together", "easy", "mod", "leave", "leaves", "notes", "a",
         "b", "x", "y",
     ];
     if !matches!(scan.reply, None | Some(Reply::Number)) {
@@ -73,6 +73,10 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
             } else {
                 at + 1
             };
+            // "Add one to 5^9 + 8^9" adds a term of its own.
+            if (what..what + 3).any(|i| scan.is(i, &["one", "to"])) {
+                return false;
+            }
             let power_next =
                 (what..what + 3).any(|i| power(scan.low(i)) || letter(scan, i).is_some());
             let all = scan.is(what, &["them", "these", "those", "all", "everything"])
@@ -85,6 +89,19 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         return None;
     }
     let mut expression = String::new();
+    // "The number after 5^9 + 8^9" is one more than the sum.
+    let moved = [
+        "after",
+        "before",
+        "following",
+        "past",
+        "beyond",
+        "follows",
+        "precedes",
+    ];
+    if terms.iter().any(|at| *at > 0 && scan.is(at - 1, &moved)) {
+        return None;
+    }
     let (&first, &last) = (terms.first()?, terms.last()?);
     if named.len() == terms.len() {
         // Every power has a name; the sum is written with the names.
@@ -128,6 +145,7 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
                     && scan.is(i + 1, &["them", "the", "these", "those", "all"])
             });
         let mut at = first;
+        let (mut less, mut implied) = (false, false);
         loop {
             expression.push_str(scan.low(at));
             scan.take(at);
@@ -152,6 +170,12 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
                 next += 1;
             }
             // "Add up 5^9, 8^9 and 11^9": one word for all the signs.
+            less |= sign == Some('-');
+            implied |= sign.is_none();
+            // "The sum of 5^9 - 8^9 and 11^9": the last sign is a guess.
+            if less && implied {
+                return None;
+            }
             expression.push(sign.or(added.then_some('+'))?);
             if !power(scan.low(next)) {
                 return None;

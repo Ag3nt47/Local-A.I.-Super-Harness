@@ -287,6 +287,8 @@ pub(super) fn hops(page: &mut Page) -> Option<String> {
     // Each change: its length, the two services it joins, the place.
     let mut changes: Vec<Change> = Vec::new();
     let mut ready = None;
+    // Where in the text the traveller is said to be ready.
+    let mut stand = None;
     let mut ends: Vec<usize> = Vec::new();
     let mut overview: Vec<Vec<usize>> = Vec::new();
     let mut asked: Vec<usize> = Vec::new();
@@ -532,6 +534,11 @@ pub(super) fn hops(page: &mut Page) -> Option<String> {
                 return None;
             }
             marks.push((*at, 1));
+            let to = if line.asks { to } else { n };
+            let here = places
+                .iter()
+                .find(|p| !line.asks || (from..to).contains(&p.0));
+            stand = Some((l, from, to, here.map(|p| p.2)));
             ends.extend(places.iter().map(|p| p.2));
             if let Some(k) = (from..to).find(|k| page.text(l, *k) == "if") {
                 marks.push((k, 1));
@@ -666,6 +673,8 @@ pub(super) fn hops(page: &mut Page) -> Option<String> {
         Some(from) => from,
         None => *ends.iter().find(|p| **p != target)?,
     };
+    let told = ends.iter().filter(|p| **p == origin).count() > 0;
+    boards_first(page, &legs, stand?, (origin, told)).then_some(())?;
     let mut chain = vec![origin];
     chain.extend(legs.iter().filter_map(|g| g.to));
     if overview
@@ -786,6 +795,41 @@ pub(super) fn hops(page: &mut Page) -> Option<String> {
         }
     }
     hhmm(now)
+}
+
+/// Whether the traveller is ready where the first service leaves: at the place
+/// it leaves from, or at its stop. "If you reach the tram stop at 11:00" with
+/// a tram that comes last starts the journey in the middle.
+fn boards_first(
+    page: &Page,
+    legs: &[Leg],
+    stand: (usize, usize, usize, Option<usize>),
+    origin: (usize, bool),
+) -> bool {
+    const HALTS: &[&str] = &[
+        "stop", "station", "terminal", "pier", "quay", "dock", "harbour", "stand", "platform",
+        "berth", "wharf", "jetty", "port",
+    ];
+    let (l, from, to, here) = stand;
+    let halt = (from..to).find(|i| {
+        let named = page.tok(l, *i).is_some_and(|t| t.proper());
+        !named && HALTS.contains(&page.text(l, *i))
+    });
+    let mode = |leg: &Leg| {
+        halt.zip(leg.mode.as_deref()).is_some_and(|(at, mode)| {
+            (1..=2).any(|k| {
+                at.checked_sub(k)
+                    .is_some_and(|i| singular(page.text(l, i)) == mode)
+            })
+        })
+    };
+    if legs.iter().skip(1).any(mode) {
+        return false;
+    }
+    match here {
+        Some(place) => place == origin.0,
+        None => legs.first().is_some_and(mode) || (halt.is_none() && origin.1),
+    }
 }
 
 /// "If you leave the stop at 08:00": leaving is not arriving there.

@@ -56,32 +56,7 @@ fn name(s: &str) -> bool {
     (1..=20).contains(&s.len())
         && s.as_bytes()[0].is_ascii_uppercase()
         && s[1..].bytes().all(|c| c.is_ascii_lowercase())
-        && !matches!(
-            s,
-            "It" | "He"
-                | "She"
-                | "They"
-                | "You"
-                | "I"
-                | "We"
-                | "This"
-                | "That"
-                | "Everyone"
-                | "Someone"
-                | "Nobody"
-                | "Everybody"
-                | "Anyone"
-                | "Anything"
-                | "Nothing"
-                | "Something"
-                | "All"
-                | "No"
-                | "Some"
-                | "Every"
-                | "Any"
-                | "Task"
-                | "Beyond"
-        )
+        && !super::constraints::nameless(s)
 }
 
 #[derive(Clone, Copy)]
@@ -139,13 +114,235 @@ fn consistent(symbols: &Symbols, facts: &[Claim], allow_empty: bool) -> bool {
         })
 }
 
-// Use plural class labels. Only support simple regular plurals, and leave
-// bare descriptive predicates (e.g. "blue") unchanged.
-fn term(ids: &mut Symbols, word: &str, singular: bool) -> Option<usize> {
+// Irregular plurals, each after its singular. A plural that is not listed
+// and not regular makes the whole question decline (see `Classes::label`).
+const IRREGULAR: [(&str, &str); 34] = [
+    ("man", "men"),
+    ("woman", "women"),
+    ("person", "people"),
+    ("person", "persons"),
+    ("child", "children"),
+    ("ox", "oxen"),
+    ("foot", "feet"),
+    ("tooth", "teeth"),
+    ("goose", "geese"),
+    ("mouse", "mice"),
+    ("louse", "lice"),
+    ("die", "dice"),
+    ("penny", "pence"),
+    ("cactus", "cacti"),
+    ("fungus", "fungi"),
+    ("nucleus", "nuclei"),
+    ("alumnus", "alumni"),
+    ("radius", "radii"),
+    ("stimulus", "stimuli"),
+    ("genus", "genera"),
+    ("corpus", "corpora"),
+    ("crisis", "crises"),
+    ("oasis", "oases"),
+    ("axis", "axes"),
+    ("thesis", "theses"),
+    ("criterion", "criteria"),
+    ("phenomenon", "phenomena"),
+    ("bacterium", "bacteria"),
+    ("larva", "larvae"),
+    ("alga", "algae"),
+    ("matrix", "matrices"),
+    ("vertex", "vertices"),
+    ("index", "indices"),
+    ("quiz", "quizzes"),
+];
+
+// Every plural a singular noun may take: "hero" gives "heros" and "heroes".
+fn plurals(noun: &str) -> Vec<String> {
+    // One sheep, two sheep.
+    let mut out = vec![noun.to_owned(), format!("{noun}s"), format!("{noun}es")];
+    let irregular = IRREGULAR.iter().filter(|(one, _)| *one == noun);
+    out.extend(irregular.map(|(_, many)| (*many).to_owned()));
+    // "Fly" and "flies", "wolf" and "wolves", "policewoman" and "policewomen".
+    for (end, many) in [("y", "ies"), ("f", "ves"), ("fe", "ves"), ("man", "men")] {
+        out.extend(noun.strip_suffix(end).map(|stem| format!("{stem}{many}")));
+    }
+    out
+}
+
+// How the text uses a class: one of its members ("a hero"), all of them
+// ("heroes") or a bare word after "is" ("mortal").
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    One,
+    Many,
+    Bare,
+}
+
+// Pairs that nothing can be both of. The reader knows classes only by
+// what the text says of them, so it must not take two such for unrelated.
+const OPPOSITES: &str = "alive dead|living dead|male female|man woman|men women|boy girl|boys girls|\
+    even odd|open closed|open shut|true false|married single|married divorced|married widowed|\
+    awake asleep|present absent|guilty innocent|hot cold|warm cool|wet dry|tall short|long short|\
+    big small|large small|old young|old new|rich poor|fast slow|quick slow|heavy light|dark light|\
+    full empty|clean dirty|safe dangerous|sick healthy|ill healthy|ill well|brave cowardly|hard soft|\
+    strong weak|good bad|good evil|happy sad|legal illicit|wild tame|raw cooked|sharp blunt|\
+    bright dull|thick thin|fat thin|wide narrow|deep shallow|loud quiet|noisy quiet|noisy silent|\
+    public private|natural artificial|positive negative|solid liquid|solid hollow|straight curved|\
+    straight bent|smooth rough|sweet sour|sweet bitter|sober drunk|free captive|free enslaved|\
+    winner loser|adult child|adults children|adult minor|adults minors|friend enemy|\
+    vegetarian carnivorous|dead immortal|hostile friendly|rare common|smart stupid|clever stupid|\
+    wise foolish|kind cruel|generous stingy|polite rude|honest lying|truthful lying|cheap expensive|\
+    simple complex|mortal eternal|winged wingless|domestic foreign|modern ancient|busy idle|ripe raw";
+
+fn opposites(a: &str, b: &str) -> bool {
+    const PREFIXES: [&str; 9] = ["un", "in", "im", "ir", "il", "dis", "non", "non-", "a"];
+    let negates = |long: &str, short: &str| {
+        short.len() > 2
+            && (PREFIXES
+                .iter()
+                .any(|front| long.strip_prefix(front) == Some(short))
+                || short
+                    .strip_suffix("ful")
+                    .is_some_and(|stem| long.strip_suffix("less") == Some(stem)))
+    };
+    negates(a, b)
+        || negates(b, a)
+        || OPPOSITES.split('|').any(|pair| {
+            let mut words = pair.split_whitespace();
+            let pair = (words.next(), words.next());
+            pair == (Some(a), Some(b)) || pair == (Some(b), Some(a))
+        })
+}
+
+/// The classes of a puzzle and every word each was called by.
+#[derive(Default)]
+struct Classes {
+    ids: Symbols,
+    words: Vec<(String, Use, usize)>,
+}
+
+impl Classes {
+    // The class a word names. A word is joined to the one other word it
+    // can be a form of; one that could be a form of two joins neither.
+    fn label(&mut self, word: &str, used: Use) -> Option<usize> {
+        let same = |known: &(String, Use, usize)| {
+            let (other, how, _) = known;
+            other == word
+                || match (used, how) {
+                    (Use::One, Use::Many) => plurals(word).contains(other),
+                    (Use::Many, Use::One) => plurals(other).iter().any(|form| form == word),
+                    _ => false,
+                }
+        };
+        let mut found: Vec<usize> = self
+            .words
+            .iter()
+            .filter(|known| same(known))
+            .map(|(_, _, id)| *id)
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        let id = match found.as_slice() {
+            [] => self.ids.id(word)?,
+            [id] => *id,
+            _ => return None,
+        };
+        // "Axes" may be of an axe or of an axis, but not of both.
+        let other = |(known, how, theirs): &(String, Use, usize)| {
+            *theirs == id && *how == Use::One && known != word
+        };
+        if used == Use::One && self.words.iter().any(other) {
+            return None;
+        }
+        let entry = (word.to_owned(), used, id);
+        if !self.words.contains(&entry) {
+            self.words.push(entry);
+        }
+        Some(id)
+    }
+
+    // Whether two classes may be tied by more than the text says: they
+    // are opposites, forms of one word this reader cannot join ("mortal"
+    // and "mortals", "corps" and an unlisted plural), or words for people.
+    fn tangled(&self) -> bool {
+        const HUMAN: [&str; 8] = [
+            "man", "men", "person", "people", "persons", "human", "humans", "mankind",
+        ];
+        // A noun in one number only, whose other form may have gone unseen.
+        let lone = |word: &str, used: Use, id: usize| {
+            self.words.iter().all(|(other, how, theirs)| {
+                *theirs != id || other == word && (*how == used || *how == Use::Bare)
+            })
+        };
+        self.words.iter().any(|(a, use_a, id_a)| {
+            self.words.iter().any(|(b, use_b, id_b)| {
+                id_a != id_b
+                    && (opposites(a, b)
+                        || HUMAN.contains(&a.as_str()) && HUMAN.contains(&b.as_str())
+                        || plurals(a).contains(b)
+                        || (*use_a, *use_b) == (Use::One, Use::Many)
+                            && a.len() > 1
+                            && a.as_bytes().first() == b.as_bytes().first()
+                            && !b.ends_with('s')
+                            && lone(a, *use_a, *id_a)
+                            && lone(b, *use_b, *id_b))
+            })
+        })
+    }
+
+    // Whether there are two describing words, such as "black" and "white".
+    // That one thing can be both is not for the text alone to say.
+    fn described(&self) -> bool {
+        let noun = |word: &str, id: usize| {
+            word.len() == 1
+                || word.ends_with("men")
+                || IRREGULAR.iter().any(|(_, many)| *many == word)
+                || self
+                    .words
+                    .iter()
+                    .any(|(_, used, other)| *other == id && *used == Use::One)
+        };
+        let mut plain: Vec<usize> = self
+            .words
+            .iter()
+            .filter(|(word, used, id)| {
+                !noun(word, *id)
+                    && (*used == Use::Bare || *used == Use::Many && !word.ends_with('s'))
+            })
+            .map(|(_, _, id)| *id)
+            .collect();
+        plain.sort_unstable();
+        plain.dedup();
+        plain.len() > 1
+    }
+}
+
+// Whether the premises speak of both sides of a claim together: one class
+// lies within the other, or all that is known of a person holds for the
+// class as well. "Rex is a dog" says nothing of whether Rex could be a cat.
+fn related(count: usize, facts: &[Claim], Claim(_, a, b): Claim, person: bool) -> bool {
+    let mut supersets: Vec<u64> = (0..count).map(|i| 1 << i).collect();
+    for &Claim(k, a, b) in facts {
+        if matches!(k, Kind::All) {
+            supersets[a] |= 1 << b;
+        }
+    }
+    close(&mut supersets);
+    let stated = |&Claim(k, x, y): &Claim| {
+        matches!(k, Kind::Some | Kind::SomeNot) && [(a, b), (b, a)].contains(&(x, y))
+    };
+    let own = 1 << a;
+    if person {
+        supersets[a] & !own & !supersets[b] == 0
+    } else {
+        supersets[a] & (1 << b) != 0 || supersets[b] & own != 0 || facts.iter().any(stated)
+    }
+}
+
+fn term(ids: &mut Classes, word: &str, used: Use) -> Option<usize> {
     if !(1..=24).contains(&word.len()) || !word.bytes().all(|b| b.is_ascii_alphabetic()) {
         return None;
     }
-    let mut label = word.to_ascii_lowercase();
+    // "All A are B" names the classes by letters, as "all As are Bs" does.
+    let letter = word.len() == 1 && word.as_bytes()[0].is_ascii_uppercase();
+    let label = word.to_ascii_lowercase();
     if matches!(
         label.as_str(),
         "not"
@@ -169,18 +366,10 @@ fn term(ids: &mut Symbols, word: &str, singular: bool) -> Option<usize> {
     ) {
         return None;
     }
-    if singular || (word.len() == 1 && word.as_bytes()[0].is_ascii_uppercase()) {
-        if label.len() > 1
-            && (label.ends_with(['s', 'x']) || label.ends_with("ch") || label.ends_with("sh"))
-        {
-            label.push('e');
-        }
-        label.push('s');
-    }
-    ids.id(&label)
+    ids.label(&label, if letter { Use::One } else { used })
 }
 
-fn claim(ids: &mut Symbols, subject: &[&str], predicate: &[&str], plural: bool) -> Option<Claim> {
+fn claim(ids: &mut Classes, subject: &[&str], predicate: &[&str], plural: bool) -> Option<Claim> {
     let (negative, predicate) = match predicate {
         [n, tail @ ..] if n.eq_ignore_ascii_case("not") => (true, tail),
         _ => (false, predicate),
@@ -190,12 +379,12 @@ fn claim(ids: &mut Symbols, subject: &[&str], predicate: &[&str], plural: bool) 
         return None;
     }
     let b = match predicate {
-        [word] => term(ids, word, false)?,
-        ["a" | "an", word] if !plural => term(ids, word, true)?,
+        [word] => term(ids, word, if plural { Use::Many } else { Use::Bare })?,
+        ["a" | "an", word] if !plural => term(ids, word, Use::One)?,
         _ => return None,
     };
     let (kind, a) = match subject {
-        [n] if !plural && name(n) => (Kind::All, ids.id(&format!("@{n}"))?),
+        [n] if !plural && name(n) => (Kind::All, ids.ids.id(&format!("@{n}"))?),
         [q, word] => {
             let kind = match (q.to_ascii_lowercase().as_str(), plural) {
                 ("all", true) | ("every", false) => Kind::All,
@@ -203,7 +392,10 @@ fn claim(ids: &mut Symbols, subject: &[&str], predicate: &[&str], plural: bool) 
                 ("some", _) => Kind::Some,
                 _ => return None,
             };
-            (kind, term(ids, word, !plural)?)
+            (
+                kind,
+                term(ids, word, if plural { Use::Many } else { Use::One })?,
+            )
         }
         _ => return None,
     };
@@ -216,13 +408,13 @@ fn claim(ids: &mut Symbols, subject: &[&str], predicate: &[&str], plural: bool) 
     Some(Claim(k, a, b))
 }
 
-fn statement(ids: &mut Symbols, words: &[&str]) -> Option<Claim> {
+fn statement(ids: &mut Classes, words: &[&str]) -> Option<Claim> {
     let i = words.iter().position(|&w| matches!(w, "are" | "is"))?;
     claim(ids, &words[..i], &words[i + 1..], words[i] == "are")
 }
 
 fn categorical(facts: &[&str], question: &str) -> Option<String> {
-    let mut ids = Symbols::default();
+    let mut ids = Classes::default();
     let mut premises = Vec::new();
     for sentence in facts {
         premises.push(statement(
@@ -230,7 +422,7 @@ fn categorical(facts: &[&str], question: &str) -> Option<String> {
             &sentence.split_whitespace().collect::<Vec<_>>(),
         )?);
     }
-    let count = ids.0.len();
+    let count = ids.ids.0.len();
     let mut words: Vec<_> = question.split_whitespace().collect();
     let first = words.first()?.to_ascii_lowercase();
     words[0] = &first;
@@ -278,18 +470,31 @@ fn categorical(facts: &[&str], question: &str) -> Option<String> {
         }
         _ => return None,
     };
+    if ids.tangled() {
+        return None;
+    }
     // Decline premises that force an entire class to be empty. In particular
     // "All A are B. No A are B." is often intended as a contradiction.
-    if ids.0.len() != count || !consistent(&ids, &premises, false) {
+    if ids.ids.0.len() != count || !consistent(&ids.ids, &premises, false) {
         return None;
     }
     premises.push(query);
-    let possible = consistent(&ids, &premises, true);
-    if matches!(mode, Ask::Possible) && possible && !consistent(&ids, &premises, false) {
+    let possible = consistent(&ids.ids, &premises, true);
+    if matches!(mode, Ask::Possible) && possible && !consistent(&ids.ids, &premises, false) {
         return None; // possibility depends on vacuous truth
     }
     *premises.last_mut()? = query.opposite();
-    mode.answer(possible, consistent(&ids, &premises, true))
+    let refutable = consistent(&ids.ids, &premises, true);
+    // Neither side follows, so the answer rests on nothing else being known.
+    if possible && refutable {
+        premises.pop();
+        let person = ids.ids.0[query.1].starts_with('@');
+        let apart = matches!(mode, Ask::Possible) && !related(count, &premises, query, person);
+        if ids.described() || apart {
+            return None;
+        }
+    }
+    mode.answer(possible, refutable)
 }
 
 // Within each row, positive comparisons point toward the first extreme.
@@ -448,6 +653,20 @@ mod tests {
     }
 
     #[test]
+    fn a_word_that_names_nobody_is_no_member_of_an_order() {
+        for task in [
+            "None is taller than Omar. Omar is taller than Lia. Who is tallest?",
+            "Somebody is taller than Ana. Ana is taller than Bo. Who is tallest?",
+            "Another is older than Uma. Uma is older than Kit. Who is oldest? Name only.",
+            "Gil is richer than Most. Most is richer than Tia. Who is richest?",
+            "Others is slower than Dot. Dot is slower than Ed. Who is slowest?",
+            "Ivy is a pilot. All pilots are readers. Is Somebody a reader?",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+    }
+
+    #[test]
     fn reject_inconclusive_conflicting_or_unrecognized_requests() {
         for task in [
             "All cats are mammals. Are all mammals cats?",
@@ -468,5 +687,52 @@ mod tests {
         ] {
             assert_eq!(solve(task), None, "{task}");
         }
+    }
+
+    #[test]
+    fn singular_and_plural_name_one_class() {
+        for (task, expected) in [
+            ("All men are mortal. Socrates is a man. Does it follow that Socrates is mortal?", "yes"),
+            ("No heroes are cowards. Max is a hero. Could Max be a coward?", "no"),
+            ("Every fly is an insect. All flies are winged. Must every fly be winged?", "yes"),
+            ("No wolves are pets. Fang is a wolf. Can Fang be a pet?", "no"),
+            ("All mice are rodents. Pip is a mouse. Is Pip a rodent?", "yes"),
+            ("All policewomen are officers. Ruth is a policewoman. Must Ruth be an officer?", "yes"),
+            ("All sheep are grazers. Dolly is a sheep. Is Dolly a grazer?", "yes"),
+            ("No boxes are toys. Every crate is a box. Can a crate be a toy?", "no"),
+            ("Every person is a mammal. All people are vertebrates. Must every person be a vertebrate?", "yes"),
+        ] {
+            assert_eq!(solve(task).as_deref(), Some(expected), "{task}");
+        }
+    }
+
+    #[test]
+    fn a_plural_that_cannot_be_joined_to_its_singular_declines() {
+        for task in [
+            "All addenda are notes. Kim is an addendum. Does it follow that Kim is a note?",
+            "All men are mortals. Socrates is a man. Does it follow that Socrates is mortal?",
+            "All people are mortal. Socrates is a man. Does it follow that Socrates is mortal?",
+            "All axes are tools. X is an axe. Y is an axis. Is Y a tool?",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+    }
+
+    #[test]
+    fn opposites_are_not_unrelated() {
+        for task in [
+            "All bachelors are unmarried. Tom is married. Can Tom be a bachelor?",
+            "All cats are alive. Milo is dead. Could Milo be a cat?",
+            "All owls are awake. Hoot is asleep. Can Hoot be an owl?",
+            "All members are honest. Finn is dishonest. Must Finn be a member?",
+            "All crows are black. Milo is white. Could Milo be a crow?",
+            "Some teachers are men. Pat is a woman. Pat is a teacher. Could Pat be a man?",
+            "All cats are mammals. All dogs are mammals. Rex is a dog. Could Rex be a cat?",
+            "All cats are mammals. All dogs are mammals. Can some cats be dogs?",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        let task = "Every pilot is a reader. Ann is a reader. Could Ann be a pilot?";
+        assert_eq!(solve(task).as_deref(), Some("yes"));
     }
 }

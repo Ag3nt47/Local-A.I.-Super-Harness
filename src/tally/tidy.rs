@@ -5,6 +5,12 @@
 /// patterns know. Every replacement keeps the meaning.
 pub(in super::super) fn tidy(text: &str) -> String {
     let mut text = text.trim().to_string();
+    // "One of 6, 10 and by 4" holds two tests; joining the lists would make
+    // it one, so such a clause is left as no pattern reads it.
+    if re!(r"\b(?:one|two|three|any|either|each|all|both|none) of (?:the numbers )?[\d, ]*\d,? (?:(?:and|or) )?by \d").is_match(&text)
+    {
+        return format!("? {text}");
+    }
     let swaps: [(&crate::harness::pattern::Regex, &str); 54] = [
         (re!(r"\bdistinct\b"), "different"),
         (re!(r"\b(are|is|do|does|has|have|ca)n't\b"), "$1 not"),
@@ -140,7 +146,9 @@ pub(in super::super) fn tidy(text: &str) -> String {
             "$1 digits and the $2 of its digits $3",
         ),
         (
-            re!(r"\b(?:the )?[a-z]+'s (first|second|third|fourth|fifth|last|middle|final) digit\b"),
+            re!(
+                r"\b(?:the )?(?:code|pin|number|combination|passcode|password|integer|key)'s (first|second|third|fourth|fifth|last|middle|final) digit\b"
+            ),
             "its $1 digit",
         ),
         (re!(r"\b(?:is |are )?(?:triple|treble)\b"), "is three times"),

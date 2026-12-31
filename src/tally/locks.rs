@@ -214,6 +214,40 @@ fn stated(scan: &mut Scan) -> Option<Option<usize>> {
     Some(length)
 }
 
+/// Whether some statement is about another code than the one asked for:
+/// "the old code's first digit", "Bob's last digit". Whatever tells a code
+/// apart has to be said where the code is first named.
+fn foreign(scan: &Scan) -> bool {
+    #[rustfmt::skip]
+    const CODES: &[&str] = &["code", "codes", "pin", "combination", "passcode", "password", "number", "key"];
+    #[rustfmt::skip]
+    const FREE: &[&str] = &[
+        "the", "this", "that", "a", "an", "my", "our", "its", "which", "what", "digit", "digits",
+        "whole", "full", "complete", "correct", "secret", "right", "is", "of", "and", "whose",
+        "exact", "single", "final", "hidden", "actual",
+    ];
+    let Some(first) = (0..scan.toks.len()).find(|at| scan.is(*at, CODES)) else {
+        return false;
+    };
+    let opening = scan.bounds(scan.sent(first)).end;
+    let told = |word: &str| (0..opening).any(|i| scan.low(i) == word);
+    (opening..scan.toks.len()).any(|at| {
+        let Some(tok) = scan.toks.get(at) else {
+            return false;
+        };
+        let owns = tok.raw.ends_with("'s")
+            && !matches!(tok.low.as_str(), "what" | "that" | "it" | "here" | "there")
+            && !CODES.contains(&tok.low.as_str())
+            && !scan.is(at + 1, &["note", "hint", "clue", "message"]);
+        let theirs = scan.is(at, &["his", "her", "their", "your"]) && !told(&tok.low);
+        let marks = scan.is(at + 1, CODES)
+            && scan.sent(at + 1) == scan.sent(at)
+            && !tok.mark
+            && !FREE.contains(&tok.low.as_str());
+        (owns || theirs || marks) && !told(&tok.low)
+    })
+}
+
 /// A code fixed by statements about its digits.
 pub(super) fn solve(scan: &Scan) -> Option<String> {
     #[rustfmt::skip]
@@ -245,9 +279,19 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
     if !scan.asks_about(&targets) {
         return None;
     }
+    if foreign(scan) {
+        return None;
+    }
     let scan = &mut scan.clone();
     let length = stated(scan)??;
     if !(2..=6).contains(&length) || !form(scan.reply, length) {
+        return None;
+    }
+    let last = scan.toks.last().map_or(0, |tok| tok.sent);
+    let doubted = (0..=last)
+        .filter(|sent| !scan.asking(*sent))
+        .any(|sent| !scan.vouched(scan.bounds(sent)));
+    if doubted {
         return None;
     }
     let mut conds = Vec::new();

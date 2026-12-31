@@ -32,6 +32,8 @@ mod drift;
 mod flows;
 #[path = "clocks/gang.rs"]
 mod gang;
+#[path = "clocks/guard.rs"]
+mod guard;
 #[path = "clocks/hops.rs"]
 mod hops;
 #[path = "clocks/layout.rs"]
@@ -86,7 +88,8 @@ pub(super) fn solve(task: &str) -> Option<String> {
     }
     let (family, answer) = first(task).or_else(|| second(task))?;
     let mut page = plain::Page::read(task)?;
-    vet::vetted(&mut page, SPEECH.get(family)?).then_some(answer)
+    let sound = guard::sound(&page, task, family);
+    (sound && vet::vetted(&mut page, SPEECH.get(family)?)).then_some(answer)
 }
 
 /// What a sentence without figures may speak of, family by family.
@@ -670,6 +673,9 @@ fn second(task: &str) -> Option<(usize, String)> {
     tools.iter().enumerate().find_map(found)
 }
 
+#[cfg(test)]
+#[path = "clocks/misread.rs"]
+mod misread;
 #[cfg(test)]
 #[path = "clocks/reworded.rs"]
 mod reworded;

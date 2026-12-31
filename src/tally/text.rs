@@ -173,6 +173,16 @@ pub(super) fn fold(task: &str) -> Option<String> {
             '\u{a0}' | '\u{2009}' | '\u{202f}' => out.push(' '),
             // A dash set off by spaces is punctuation; otherwise a hyphen.
             '\u{2013}' | '\u{2014}' => {
+                // Between two figures it is a minus sign or a span.
+                let figure = |c: char| c.is_ascii_digit() || matches!(c, '(' | ')');
+                let after = marks.clone().find(|c| !c.is_whitespace());
+                if out.ends_with(' ')
+                    && out.trim_end().ends_with(figure)
+                    && after.is_some_and(figure)
+                {
+                    out.push('-');
+                    continue;
+                }
                 let open = out.ends_with(' ') || mark == '\u{2014}';
                 if open && marks.peek().is_none_or(|next| !next.is_ascii_digit()) {
                     let kept = out.trim_end().len();

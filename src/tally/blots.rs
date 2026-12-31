@@ -41,6 +41,20 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
     {
         return None;
     }
+    // "It is a myth that 88 divides it" gives no divisor.
+    let last = scan.toks.last().map_or(0, |tok| tok.sent);
+    if (0..=last).any(|sent| !scan.asking(sent) && !scan.vouched(scan.bounds(sent))) {
+        return None;
+    }
+    // "It could be divisible by 88": a guess, not a fact.
+    let guessed = (0..scan.toks.len()).any(|at| {
+        scan.is(at, &["could", "would", "might", "may", "should"])
+            && scan.low(at + 1) == "be"
+            && scan.is(at + 2, &["divisible", "a", "divided"])
+    });
+    if guessed {
+        return None;
+    }
     let mut letters: Vec<u8> = Vec::new();
     for symbol in mask.bytes().filter(u8::is_ascii_uppercase) {
         if !letters.contains(&symbol) {

@@ -371,7 +371,9 @@ pub(super) fn journey(problem: &Problem) -> Option<String> {
     };
     let stops = trip.waits.len();
     let sound = clock == origin
-        && lands.is_none_or(|p| p == *last)
+        // Without a landing place of its own, the question must ask for the
+        // clock where the whole journey ends, not at a stop on the way.
+        && lands.or(zone).is_none_or(|p| p == *last)
         && trip.legs.len() == stops + 1
         && stops + 2 == n
         && trip.waits.iter().all(|w| w.0 != origin);

@@ -1,6 +1,7 @@
 //! Packing and choosing read from any layout: fewest containers for a list
 //! of sizes, fewest coins for an amount, the most valuable load in a limit.
 use super::algos::{change, fill, pack, Good};
+use super::asked::{wants, Asks, LEAD, LEAST};
 use super::page::{measured, no_name, one_unit, sound, words, Form, Page, Rules};
 use super::same_noun;
 use crate::harness::pattern::Regex;
@@ -265,6 +266,63 @@ fn limit(page: &mut Page, unit: Option<&str>) -> Option<u64> {
     Some(value)
 }
 
+/// Whether a noun is what the items go into: the text speaks of it more than
+/// once, and it is neither a measure nor the items themselves.
+fn container(page: &Page, items: usize, noun: &str) -> bool {
+    let seen = page.seen();
+    let kept = re!(
+        r"\b(?:an?|no|each|every|the|any|one) (?:[a-z]+ )?([a-z]+) (?:cannot|can't|must|has to|is never|may not|will not|won't|should|goes|fits|rides|can (?:not|never|only))\b[^.;]*\b(?:split|divid\w*|cut|whole|one|shared|broken|opened|entirely)\b"
+    );
+    let mut own: Vec<&str> = kept
+        .captures_iter(seen)
+        .filter_map(|found| found.get(1).map(|noun| noun.as_str()))
+        .collect();
+    let all = words(seen, 0);
+    for (index, (_, word)) in all.iter().enumerate() {
+        if super::count(word) == Some(items) {
+            own.extend(
+                all.iter()
+                    .skip(index + 1)
+                    .take(3)
+                    .map(|(_, word)| *word)
+                    .take_while(|word| !["of", "are", "is", "with"].contains(word))
+                    .find(|word| word.ends_with('s')),
+            );
+        }
+    }
+    let used = all.iter().filter(|(_, word)| same_noun(word, noun)).count();
+    used > 1
+        && noun.len() > 2
+        && !measured(&[noun.to_string()])
+        && !own.iter().any(|own| same_noun(own, noun))
+}
+
+/// The ways of asking how many containers it takes.
+fn containers<'a>(counts: &'a dyn Fn(&str) -> bool) -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "{lead} {least}(?: possible)? (?:number|count) of (?P<kind>[a-z]+ )??(?P<noun>[a-z]+)",
+                "(?: (?:that|which|needed|required|necessary|the|to|for|i|we|he|she|they|you|with|into|in|on|onto|it|so|if|can|must|will|would|one)\\b|$)",
+                "|{lead} {least} (?P<few>[a-z]+)(?: (?:that|which|needed|required|necessary|to|for|i|we|he|she|they|you|it)\\b|$)",
+                "|^how (?:many|few) (?P<sort>[a-z]+ )??(?P<many>[a-z]+) (?:is|are|will|would|do|does|must|can|could|at|has|have|need|should|to)\\b",
+            ),
+            lead = LEAD,
+            least = LEAST,
+        )),
+        tail: re!(concat!(
+            r"^(?:needed|required|necessary|all|every|everything|each|hold|holds|store|carry|take|takes|do",
+            r"|does|enough|suffice|least|minimum|bought|buy|used|use|bring|hire|load|loaded|pack",
+            r"|packed|put|fit|cut|make|order|copy|copied|record|move|moved|transport|ship|them|time|same",
+            r"|very|if|when|into|onto|by|together|complete|completely|~|smallest|fewest|filled|up)$",
+        )),
+        best: re!(r"^(?:number|count)$"),
+        counts,
+        done: false,
+        says: re!(r"^(?:#|total)$"),
+    }
+}
+
 pub(super) fn bins(mut page: Page, form: Form) -> Option<String> {
     let found = lists(&page, 3);
     let [list] = found.as_slice() else {
@@ -311,7 +369,12 @@ pub(super) fn bins(mut page: Page, form: Form) -> Option<String> {
         r"\bhow many [a-z]+ (?:is|are|would|will|does|do|comes) (?:that|this|it)\b",
     ]);
     let whole = whole(&page)?;
-    if !asks.is_match(page.seen()) || !one_unit(&mut page) {
+    // "Ten pairs of files" are more things than the sizes listed.
+    if re!(r"\b(?:pairs?|dozens?|sets?|couples?|copies) of\b").is_match(page.seen()) {
+        return None;
+    }
+    let counts = |noun: &str| container(&page, sizes.len(), noun);
+    if !asks.is_match(page.seen()) || !wants(&page, &containers(&counts)) || !one_unit(&mut page) {
         return None;
     }
     let rules = Rules {
@@ -503,6 +566,37 @@ fn largest_first(page: &mut Page, span: Range<usize>) -> Option<bool> {
     Some(order)
 }
 
+fn coin(noun: &str) -> bool {
+    re!(r"^(?:coins?|tokens?|stamps?|pieces|notes)$").is_match(noun)
+}
+
+/// The ways of asking for the coins that pay, or how many they are.
+fn payment<'a>() -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "{lead} {least}(?: possible)? (?:number|count) of (?P<kind>[a-z]+ )??(?P<noun>coins|tokens|stamps|pieces|notes)\\b",
+                "|{lead} {least} (?:coins|tokens|stamps|pieces|notes)\\b",
+                "|^how (?:many|few) (?P<sort>[a-z]+ )??(?:coins|tokens|stamps|pieces|notes)\\b",
+                "|^(?:which|what) (?P<type>[a-z]+ )??(?:coins|tokens|stamps|pieces|notes)\\b",
+                "|^(?:list|give|name|state|report|find|determine|tell)(?: me| us)? the (?:coins|tokens|stamps)\\b",
+            ),
+            lead = LEAD,
+            least = LEAST,
+        )),
+        tail: re!(concat!(
+            r"^(?:used|use|uses|using|hand|hands|handed|over|pay|pays|paid|paying|make|makes|making|up|give",
+            r"|gives|total|buy|insert|inserted|put|needed|least|minimum|most|one|which|when|if|no|not",
+            r"|change|exact|cover|covers|settle|settles|spend|necessary|fewest|smallest|take|takes|customer",
+            r"|amount|price|priced|sum|coins?|tokens?|stamps?|do|enough|~)$",
+        )),
+        best: re!(r"^(?:number|count)$"),
+        counts: &coin,
+        done: false,
+        says: re!(r"^(?:#|~)$"),
+    }
+}
+
 pub(super) fn coins(mut page: Page, form: Form) -> Option<String> {
     // "the 1, the 9 and the 20 mark piece" is a list too.
     if let Some(found) = page.peek_from(
@@ -563,6 +657,22 @@ pub(super) fn coins(mut page: Page, form: Form) -> Option<String> {
             .any(|(_, word)| said_no(word));
         !before && !after
     });
+    // "The fewest kinds of coins" is another aim than the fewest coins.
+    let kinds = re!([concat!(
+        r"\b(?:fewest|least|smallest|minimum|minimal|lowest|as few|how few)(?: possible)?(?: number| count)?",
+        r"(?: of)?(?: possible)?(?: different| distinct| separate)? (?:kinds?|types?|sorts?|values?",
+        r"|denominations?|sizes?|varieties)\b",
+    ),]);
+    // A list of coins is not a number, and "each way" pays twice.
+    let which = re!(r"\bwhich (?:[a-z]+ )?(?:coins|tokens|stamps)\b|\blist (?:the|which|all)\b");
+    let twice =
+        re!(r"\b(?:each way|both ways|per (?:person|car|head|trip)|twice|there and back)\b");
+    if matches!(form, Form::Digits) && which.is_match(&seen) || twice.is_match(&seen) {
+        return None;
+    }
+    if kinds.is_match(&seen) || !wants(&page, &payment()) {
+        return None;
+    }
     if given || !exact.is_match(&seen) || !fewest.is_match(&seen) || !one_unit(&mut page) {
         return None;
     }
@@ -795,6 +905,74 @@ fn stock(page: &mut Page, unit: &str) -> Option<Vec<Good>> {
     Some(goods)
 }
 
+/// Whether what is asked is the worth of the whole load, not of one thing.
+fn of_the_load(page: &Page, list: bool) -> bool {
+    let sum = re!([concat!(
+        r"\b(?:total|combined|overall|together|sum|load|set|selection|combination|collection|choice|group",
+        r"|carr\w+|taken?|taking|brought|bring|pack\w*|chosen|choose|select\w*|pick\w*|stow\w*|fits?|gives?",
+        r"|obtained|earn\w*|make|made|collect|should|can)\b",
+    ),]);
+    // "The greatest worth of a parcel", "the pair with", "the best single".
+    let part = re!([
+        r"\b(?:worth|values?|scores?|fee|profit|rating) (?:of|for|that) (?:an?|one|any|each|every|a single|the [a-z]+est) [a-z]+\b",
+        r"\b(?:pairs?|trio|triple|couple|singles?|twos?|threes?) of\b|\bone [a-z]+ (?:has|is|can|with)\b",
+        r"\b(?:left|leave|leaving|leaves|stays?|remains?|not) (?:behind|at home|out|over|taken|chosen|packed|loaded)\b",
+    ]);
+    page.sentences().into_iter().all(|(span, question)| {
+        let text = page.seen_in(span.clone());
+        let asked = question || page.replies(&span) && list;
+        !asked || (page.replies(&span) || sum.is_match(text)) && !part.is_match(text)
+    })
+}
+
+const WORTH: &str = r"(?:worth|values?|scores?|points|profits?|fees?|benefit|usefulness|ratings?|priority|importance|takings|income|earnings|revenue|credits)";
+
+/// The ways of asking for the best load, or what it is worth.
+fn cargo<'a>(list: bool) -> Asks<'a> {
+    let heads = if list {
+        re!(&format!(
+            concat!(
+                "^(?:which|what|{lead}) ?(?:(?:the|a|one|best|possible|whole) )*(?:set|combination|selection|collection|group|choice|load|assortment|mix|lot) of (?:the )?(?:[a-z]+ )??(?:[a-z]+s|gear|goods|kit|cargo|equipment)\\b",
+                "|^(?:which|what|{lead}) ?(?:the )?(?:set|combination|selection|choice|load)\\b",
+                "|^(?:which|what)(?: of the)? (?:[a-z]+ )??(?P<noun>[a-z]+s|gear|goods|kit|cargo|equipment|should|does|do|can) ",
+                "|^(?:choose|pick|select|find|determine|identify|list|name|give)(?: me| us)?(?: the)? (?:[a-z]+s|gear|goods|kit|cargo|equipment)\\b",
+            ),
+            lead = &LEAD[1..],
+        ))
+    } else {
+        re!(&format!(
+            concat!(
+                "{lead} (?:greatest|highest|largest|maximum|maximal|most|biggest|best)(?: possible)?(?: total| overall| combined| possible)* {worth}\\b",
+                "|{lead} (?:maximum|maximal|total) (?:{worth}) of the (?:best|most valuable)\\b",
+                "|^how (?:much|many (?:points|credits))(?: is| are| can| could)\\b",
+            ),
+            lead = LEAD,
+            worth = WORTH,
+        ))
+    };
+    Asks {
+        heads,
+        tail: re!(&format!(
+            concat!(
+                r"^(?:greatest|highest|largest|maximum|most|biggest|best|total|combined|overall|together",
+                r"|carr\w*|take|taken|takes|taking|bring|brought|pack|packed|chosen|choose|selected|load|loaded|stow",
+                r"|fits?|fitting|obtain\w*|obtained|achieve\w*|achieved|earn|earned|make|makes|made|give|gives|collect",
+                r"|maximi[sz]e\w*|staying|stay|keeping|keep|within|under|below|over|going|exceeding|without|limit|weight",
+                r"|capacity|while|when|if|one|single|by|flight|trip|go|useful|valuable|high|much|great|large|stays|remains|{worth})$",
+            ),
+            worth = WORTH,
+        )),
+        best: re!(&format!(r"^{WORTH}$")),
+        counts: if list {
+            &|noun| noun.len() > 2 && !re!(r"^(?:is|has|was|does|weighs)$").is_match(noun)
+        } else {
+            &|noun| re!(r"^(?:points|credits)$").is_match(noun)
+        },
+        done: false,
+        says: re!(&format!(r"^(?:{WORTH}|total)$")),
+    }
+}
+
 pub(super) fn knapsack(mut page: Page, form: Form) -> Option<String> {
     // The unit of weight is the one unit of weight the numbers carry.
     let mut units: Vec<String> = Vec::new();
@@ -865,7 +1043,17 @@ pub(super) fn knapsack(mut page: Page, form: Form) -> Option<String> {
     );
     // Whether a thing may be taken in part must be said, not assumed.
     let whole = whole(&page)?;
+    // "Credits each kg" is a rate, not the worth of the thing.
+    let rate =
+        re!(r"\b(?:each|per|every) (?:kg|kilos?|kilograms?|grams?|g|lbs?|pounds?|tonnes?)\b");
+    if rate.is_match(page.seen()) {
+        return None;
+    }
     if twice || !aims || !whole || !one_unit(&mut page) {
+        return None;
+    }
+    let list = matches!(form, Form::Array(_));
+    if !wants(&page, &cargo(list)) || !of_the_load(&page, list) {
         return None;
     }
     let (most, chosen) = fill(&goods, room)?;

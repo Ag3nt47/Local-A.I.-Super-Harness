@@ -5,6 +5,7 @@
 use super::gist::{self, Stmt};
 use super::league::{Ask, League};
 use super::text::{self, Lexicon, Reader, Table};
+use super::vet;
 use std::sync::LazyLock;
 
 const WORDS: Table = &[
@@ -44,7 +45,7 @@ const WORDS: Table = &[
 ];
 
 // Words about points and tables that add nothing to the numbers.
-const AWARD: &str = "been here how they finished finishing those days january february march april june july august september october november december \
+pub(super) const AWARD: &str = "been here how they finished finishing those days january february march april june july august september october november december \
     gets get got getting gives give given giving gave earns earn earned earning \
     awarded awards award scores score scored scoring worth brings bring brought takes take took \
     receives receive received collects collected collect gained gains gain you we they each usual \
@@ -125,6 +126,10 @@ pub(super) fn league(stmts: &[Stmt], names: &[String]) -> Option<String> {
         deed: false,
     };
     for stmt in stmts.iter().filter(|stmt| !stmt.chat) {
+        let asking = gist::requests(stmt);
+        if !asking && (!vet::met_once(&stmt.words) || vet::unreal(&stmt.words)) {
+            return None;
+        }
         let read = gist::read(&reader, &stmt.words)?;
         let line = read.line.as_str();
         if gist::has(line, "twice") || gist::has(line, "odd") {
@@ -158,7 +163,6 @@ pub(super) fn league(stmts: &[Stmt], names: &[String]) -> Option<String> {
             .iter()
             .filter(|t| ["W", "D", "L"].contains(t))
             .count();
-        let asking = gist::requests(stmt);
         // The scoring and the table are read word by word; a setting is checked below.
         let plain = |word: &String| {
             !gist::risky(word) && (text::among(AWARD, word) || gist::told(stmts, stmt, word))

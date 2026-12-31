@@ -5,6 +5,7 @@
 use super::gist::{self, Form, Stmt};
 use super::grid;
 use super::text::{self, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Clue, Who};
 use std::sync::LazyLock;
 
@@ -197,6 +198,35 @@ fn forms(word: &str) -> Vec<String> {
         out.push(format!("{stem}ies"));
     }
     out
+}
+
+// Whether a sentence sets one list against another, which pairs what stands
+// in them: "harp, oboe and cello go with mint, black and green". Lists
+// that only name the things have words such as "each" with them, or a
+// break or a name of their own in front.
+fn paired(line: &str, words: &[String]) -> bool {
+    let has = |list: &'static str| words.iter().any(|w| among(list, &w.to_ascii_lowercase()));
+    let mut last: Option<&str> = None;
+    let mut broken = false;
+    let mut touching = false;
+    for token in line.split(' ') {
+        let sort = match token.split_once('.') {
+            Some((cat, _)) if cat.starts_with('#') => Some(cat),
+            _ if token.starts_with('@') => Some("@"),
+            _ => None,
+        };
+        match sort {
+            Some(sort) => {
+                touching |= !broken && last.is_some_and(|before| before != sort);
+                (last, broken) = (Some(sort), false);
+            }
+            None => broken |= [",", ";", ":", "&", "or", "-", "(", ")"].contains(&token),
+        }
+    }
+    let shares = has("each every everyone everybody all different distinct one own between some");
+    touching && !shares
+        || has("respectively correspond corresponds corresponding matching paired")
+            && last.is_some()
 }
 
 /// Which value of one category each person has.
@@ -481,6 +511,8 @@ pub(super) fn grid(stmts: &[Stmt], names: &[String]) -> Option<String> {
         }
         if gist::requests(stmt) {
             asks.push(stmt);
+        } else if vet::lavish(&stmt.words, n) || paired(&full, &stmt.words) {
+            return None;
         } else {
             let numbers = if setting { &[size][..] } else { &[] };
             let story = gist::Scene { numbers, ..story };

@@ -3,8 +3,99 @@
 use super::cond::{Cmp, Test};
 use super::dice::{Event, OUTCOMES};
 use super::luck::{amount, shows, ASKS};
-use super::scan::Scan;
+use super::scan::{Scan, DENIALS};
 use super::text::{fraction, Reply};
+
+/// Whether a sentence states the total of this very roll as a fact: not as
+/// a wish or a claim, not of another time or roll, and not of the faces
+/// that nobody sees.
+fn granted(scan: &Scan, sentence: std::ops::Range<usize>) -> bool {
+    #[rustfmt::skip]
+    const LEANS: &[&str] = &[
+        "must", "can", "could", "may", "might", "would", "should", "will", "shall", "or", "plan", "plans", "planning", "required", "sought",
+        "last", "once", "next", "again", "too", "also", "another", "other", "others", "second",
+        "had", "table", "below", "down", "ask", "asks", "asked",
+    ];
+    #[rustfmt::skip]
+    const OWNERS: &[&str] = &["his", "her", "their", "whose", "my", "your", "our"];
+    let rolls = [
+        "roll", "rolls", "rolled", "throws", "throw", "threw", "thrown", "tosses",
+    ];
+    let leans = sentence.clone().any(|at| {
+        let low = scan.low(at);
+        // "Once rolled": when, not another time.
+        let rolled =
+            low == "once" && (scan.is(at + 1, &rolls) || (at > 0 && scan.is(at - 1, &rolls)));
+        (scan.is(at, LEANS) && !rolled) || DENIALS.contains(&low) || low.ends_with("n't")
+    });
+    // "Bob rolls too, and his sum is 13": a roller or an owner has to be
+    // spoken of before, unless this sentence is the one with the dice.
+    let intro = sentence.clone().any(|at| scan.is(at, &["dice", "die"]))
+        && sentence.clone().any(|at| scan.is(at, &rolls))
+        && sentence.start == 0;
+    let actor = (0..sentence.start).any(|at| {
+        let act = scan.is(at, &rolls)
+            && at > 0
+            && !scan.is(
+                at - 1,
+                &["are", "is", "were", "was", "get", "of", "be", "been"],
+            );
+        act || scan.is(
+            at,
+            &[
+                "i", "we", "you", "he", "she", "they", "someone", "my", "your",
+            ],
+        )
+    });
+    let owned = sentence.clone().any(|at| scan.is(at, OWNERS));
+    let roller = sentence.clone().any(|at| scan.is(at, &rolls));
+    let stranger = sentence.clone().any(|at| {
+        let Some(tok) = scan.toks.get(at) else {
+            return false;
+        };
+        let name = !tok.mark && tok.raw.starts_with(|c: char| c.is_ascii_uppercase());
+        let owns = tok.raw.ends_with("'s") || scan.is(at + 1, &rolls);
+        let acts = owns || scan.is(at + 1, &["gets", "got", "has", "scores", "scored"]);
+        let known = (0..at).any(|i| scan.low(i) == tok.low);
+        name && acts && !known && !scan.shared(at)
+    });
+    // "The target sum", "the downward faces", "a sum of 9 wins"; but in "the
+    // faces sum to 9" the sum is what the faces do.
+    let sorts = |at: usize| {
+        !scan.shared(at)
+            && !scan.is(
+                at,
+                &[
+                    "combined", "overall", "top", "upper", "upward", "shown", "rolled", "sided",
+                    "faced", "fair", "honest", "unbiased", "ordinary", "standard", "faces",
+                    "scores", "values",
+                ],
+            )
+            && (scan.is(
+                at + 1,
+                &[
+                    "sum", "total", "faces", "dice", "numbers", "scores", "score",
+                ],
+            ) || (at > 0 && scan.toks.get(at - 1).is_some_and(|tok| tok.num.is_some())))
+    };
+    // "The faces on the felt" are the hidden ones; "up to 9" and "is to be 9"
+    // are no total.
+    let aside = |at: usize| {
+        (scan.low(at) == "side" && scan.is(at + 1, &["faces", "numbers"]))
+            || (scan.low(at) == "on"
+                && scan.is(at + 1, &["the", "a", "its", "their"])
+                && !scan.is(at + 2, &["dice", "top", "three", "two", "four", "five"]))
+            || scan.seq(at, &["is", "up"])
+            || scan.seq(at, &["was", "up"])
+            || scan.seq(at, &["to", "be"])
+    };
+    let odd = sentence.clone().any(aside)
+        || sentence.clone().any(sorts)
+        || !scan.vouched(sentence.clone());
+    let leans = leans || odd;
+    let other = !intro && (stranger || ((roller || owned) && !actor));
+    !leans && !other
+}
 
 /// The chance of an event on fair dice, perhaps given another.
 pub(super) fn solve(scan: &Scan) -> Option<String> {
@@ -15,7 +106,7 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         "all", "each", "total", "sum", "conditional", "suppose", "together", "there", "which",
         "fair", "basis", "report", "evidence", "seen", "see", "dice", "die", "roll", "rolls",
         "rolled", "throw", "throws", "thrown", "tossed",
-        "face", "faces", "score", "scores", "show", "shows", "landed", "lands",
+        "face", "faces", "score", "scores", "show", "shows", "landed", "lands", "peeks", "settle",
     ];
     #[rustfmt::skip]
     const FAIR: &[&str] = &[
@@ -134,12 +225,19 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         let Some(end) = (at + 1..at + 9).find(|i| scan.num(*i).is_some()) else {
             continue;
         };
-        // The words between only lead up to the number.
-        let leads = (at + 1..end).all(|i| {
-            !scan.is(i, SHIFTS)
-                && !scan.is(i, ASKS)
-                && !matches!(scan.low(i), "," | ";" | "?" | "(")
-        });
+        // The words between only lead up to the number. Any other word there
+        // may say "more than" in its own way: "the sum beats 11".
+        #[rustfmt::skip]
+        const UP: &[&str] = &[
+            "is", "was", "are", "were", "be", "to", "up", "of", "equals", "equal", "=", ":",
+            "comes", "came", "come", "exactly", "precisely", "the", "a", "all", "both", "its",
+            "their", "dice", "faces", "numbers", "scores", "values", "points", "pips", "spots",
+            "shown", "rolled", "thrown", "reported", "given", "score", "makes", "made", "gives",
+            "gave", "turned", "out", "being", "on", "three", "two", "four", "five", "and",
+            "together", "sum", "total", "result", "you", "we", "get", "them", "these", "those",
+            "been", "has", "have", "that", "which", "just",
+        ];
+        let leads = (at + 1..end).all(|i| scan.is(i, UP) && !scan.is(i, SHIFTS));
         if scan.sent(end) != scan.sent(at) || !leads {
             continue;
         }
@@ -147,6 +245,9 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
             .iter()
             .any(|(event, _)| matches!(event, Event::Sum(_)))
         {
+            return None;
+        }
+        if !asks(end) && !granted(scan, scan.bounds(scan.sent(at))) {
             return None;
         }
         events.push((Event::Sum(Test::Is(Cmp::Eq, scan.num(end)?)), asks(end)));
@@ -172,6 +273,9 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
             .iter()
             .any(|(event, _)| matches!(event, Event::Sum(_)))
         {
+            return None;
+        }
+        if !asks(at) && !granted(scan, scan.bounds(scan.sent(at))) {
             return None;
         }
         events.push((Event::Sum(Test::Is(Cmp::Eq, total)), asks(at)));

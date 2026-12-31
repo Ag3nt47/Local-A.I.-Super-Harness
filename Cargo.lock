@@ -581,6 +581,7 @@ dependencies = [
  "clap",
  "futures-util",
  "inventory",
+ "libc",
  "regex",
  "reqwest",
  "serde_json",

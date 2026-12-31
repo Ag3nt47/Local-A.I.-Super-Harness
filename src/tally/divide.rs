@@ -109,9 +109,23 @@ fn quantity(words: &[&str], joiner: &str, n: usize, denied: bool) -> Option<(Cmp
     })
 }
 
+/// Whether the words before a list say how many of its numbers count.
+fn quantified(words: &[String]) -> bool {
+    words.iter().any(|word| {
+        small(word).is_some()
+            || matches!(
+                word.as_str(),
+                "any" | "either" | "some" | "all" | "each" | "every" | "both" | "none" | "neither"
+            )
+    })
+}
+
 /// A list of numbers starting at `at`: "6, 10 and 15", "10, by 14 or by 35".
 /// Returns the numbers, the closing joiner and where the list ends.
-fn list(scan: &mut Scan, at: usize) -> Option<(Vec<u64>, &'static str, usize)> {
+///
+/// `some` says that only so many of them count. Then "one of 6, 10 and 15 and
+/// by 4" holds two tests, and where the first one ends is not certain.
+fn list(scan: &mut Scan, at: usize, some: bool) -> Option<(Vec<u64>, &'static str, usize)> {
     let mut out = Vec::new();
     let mut joiner = "";
     let mut end = at;
@@ -136,6 +150,10 @@ fn list(scan: &mut Scan, at: usize) -> Option<(Vec<u64>, &'static str, usize)> {
         };
         if next == end || !digits(scan, next) || out.len() >= 8 {
             break;
+        }
+        let again = (end..next).any(|i| scan.is(i, &["by", "of"]));
+        if some && (again || (!joiner.is_empty() && !said.is_empty())) {
+            return None;
         }
         if !said.is_empty() {
             // "4, 6 or 9 and 12" does not say how the parts combine.
@@ -308,7 +326,7 @@ pub(super) fn divisions(scan: &mut Scan) -> Option<Vec<Cond>> {
             }
             denied.extend(drops);
             scan.take_all(at..first);
-            (numbers, joiner, end) = list(scan, first)?;
+            (numbers, joiner, end) = list(scan, first, quantified(&words))?;
         } else if verb {
             // "at least one of 4, 6 and 10 divides it", "12 does not divide it".
             let mut last = if role { at - 2 } else { at };
@@ -338,7 +356,7 @@ pub(super) fn divisions(scan: &mut Scan) -> Option<Vec<Cond>> {
             denied = scan.denials(last..at);
             denied.extend(scan.denials(scan.back(lead)..lead));
             scan.take_all(lead..from);
-            let read = list(scan, from)?;
+            let read = list(scan, from, quantified(&words))?;
             if read.2 != last {
                 return None;
             }
@@ -451,7 +469,7 @@ pub(super) fn divisions(scan: &mut Scan) -> Option<Vec<Cond>> {
         } else {
             at + 2
         };
-        let (numbers, joiner, _) = list(scan, first)?;
+        let (numbers, joiner, _) = list(scan, first, false)?;
         if numbers.len() > 1 && joiner != "or" {
             return None;
         }

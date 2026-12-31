@@ -4,6 +4,7 @@
 //! is not) the same person as that one", whatever verb it uses.
 
 use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Clue, Who};
 use std::sync::LazyLock;
 
@@ -93,6 +94,14 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     // Each "different" announces one list, in the same sentence or later.
     let (mut listed, mut cat, mut differs) = (false, 0, 0);
     for shape in shapes.iter().take(opening) {
+        // "The oboe player drinks mint" is a clue wherever it stands.
+        let held = |w: &String| {
+            all.iter()
+                .any(|value| text::same_noun(value, &w.to_ascii_lowercase()))
+        };
+        if shape.iter().any(held) || vet::lavish(shape, n) {
+            return None;
+        }
         // "No two of them have the same pet": each has a different one.
         let said = re!(r"\bno2 ((?:[^ ,;&]+ )*?)same\b")
             .replace(&plain.read(shape), "each ${1}diff")

@@ -179,6 +179,23 @@ pub(super) fn digit_tests(scan: &mut Scan, out: &mut Vec<Cond>) -> Option<()> {
         if !(start..scan.fore(at)).any(|i| scan.is(i, &holds)) {
             return None;
         }
+        // "Only the digit 7", "each digit is an 8" speak of every digit, "a 7
+        // followed by a 3" of where the digits stand, "more 7s" of how many.
+        #[rustfmt::skip]
+        let more = [
+            "each", "every", "all", "only", "solely", "just", "exclusively", "entirely", "purely",
+            "nothing", "but", "both", "any", "or", "nor", "followed", "follow", "follows",
+            "following", "preceded", "precedes", "before", "after", "then", "next", "beside",
+            "alongside", "adjacent", "immediately", "directly", "right", "left", "twice", "once",
+            "times", "exactly", "more", "fewer", "less", "between", "together", "made",
+            "formed", "built", "composed", "written", "alone", "throughout",
+        ];
+        // What limits the digit may open the next clause: "a 7, then a 3".
+        let till = (scan.fore(at) + 4).min(scan.bounds(scan.sent(at)).end);
+        let free = |i: usize| scan.toks.get(i).is_some_and(|tok| !tok.used);
+        if (start..till).any(|i| free(i) && scan.is(i, &more)) {
+            return None;
+        }
         let denied = scan.denials(start.max(at.saturating_sub(6))..at);
         if denied.len() > 1 {
             return None;
@@ -190,8 +207,8 @@ pub(super) fn digit_tests(scan: &mut Scan, out: &mut Vec<Cond>) -> Option<()> {
         if some {
             scan.take_all(at - 3..at);
         }
-        // "Has the digit 1 inside".
-        if scan.low(at + 1) == "inside" {
+        // "Has the digit 1 inside", "digit 6 present".
+        if scan.is(at + 1, &["inside", "present"]) {
             scan.take(at + 1);
         }
         let cmp = if denied.is_empty() { Cmp::Ge } else { Cmp::Eq };

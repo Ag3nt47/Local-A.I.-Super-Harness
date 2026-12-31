@@ -5,6 +5,7 @@
 use super::claim::{joined, speaker, Claim};
 use super::gist;
 use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::vet;
 use std::sync::LazyLock;
 
 // The opening, and the sentence that says how many statements are true.
@@ -70,7 +71,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
         extra: &[],
         lexicon,
     };
-    let mut talk: Vec<(usize, String)> = Vec::new();
+    let mut talk: Vec<(usize, Vec<String>)> = Vec::new();
     let mut tally = None;
     let mut deed: Vec<String> = Vec::new();
     let mut nouns: Vec<String> = Vec::new();
@@ -92,7 +93,8 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
                 extra: &told,
                 lexicon: &CLAIMS,
             };
-            let said = claims.read(quote);
+            let said = vet::clauses(quote)?;
+            let said = said.iter().map(|part| claims.read(part)).collect();
             talk.push((speaker(line, &doc.people)?, said));
             continue;
         }
@@ -202,7 +204,8 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     };
     let mut claims = Vec::new();
     for (me, said) in &talk {
-        claims.push(joined(said, &|said| deed_claim(said, *me, n, &index))?);
+        let read = |said: &String| joined(said, &|said| deed_claim(said, *me, n, &index));
+        claims.push(Claim::All(said.iter().map(read).collect::<Option<_>>()?));
     }
     // One person must be the only fit, under either reading of "or".
     let guilty = |strict: bool| {
@@ -322,6 +325,10 @@ fn deed_claim(
     .captures(said)?;
     let list = group(&caps, 2);
     let joins = |word: &str| list.split(' ').filter(|t| *t == word).count();
+    // "Neither A nor B, C" does not say what C has to do with it.
+    if re!(r"(?:or|nor|&) (?:@\d|me) , (?:@\d|me)").is_match(list) {
+        return None;
+    }
     let names: Option<Vec<usize>> = list
         .split(' ')
         .filter(|t| ![",", "or", "nor", "&"].contains(t))

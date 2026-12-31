@@ -23,6 +23,9 @@ mod counts;
 mod rates;
 #[path = "quantitative/schedule.rs"]
 mod schedule;
+#[path = "quantitative/words.rs"]
+pub(super) mod words;
+use words::{actor, gathering, listing, person, place, plain, pronoun, refers, singular};
 
 // Fixed-point inputs avoid binary rounding at integer, cent and ceiling
 // boundaries. A scalar is at most 1e9 including its three fractional digits.
@@ -289,6 +292,11 @@ pub(super) fn solve(task: &str) -> Option<String> {
     .iter()
     .any(|w| body.contains(w))
     {
+        return None;
+    }
+    // Facts about you do not settle a question about me.
+    let says = |who: &str| body.split([' ', ',', '.', ';', ':']).any(|w| w == who);
+    if says("you") && (says("i") || says("we")) {
         return None;
     }
     let mut format = output_format(suffix)?;

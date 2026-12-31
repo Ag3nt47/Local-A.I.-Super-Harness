@@ -304,6 +304,8 @@ pub(super) fn connections(problem: &Problem) -> Option<String> {
         traveller,
     };
     let mut defined = 0;
+    // "The tram stop": the service the traveller waits for, when it is named.
+    let mut boarding = None;
     let mut rides = None;
     for (index, line) in lines.iter().enumerate() {
         let found = net.scan(line);
@@ -361,6 +363,7 @@ pub(super) fn connections(problem: &Problem) -> Option<String> {
                 if net.begin.is_some() {
                     return None;
                 }
+                boarding = at('V').and_then(Item::index);
                 net.begin = Some((at('P')?.index()?, at('@')?.n()?));
             }
             if line.asks {
@@ -453,6 +456,9 @@ pub(super) fn connections(problem: &Problem) -> Option<String> {
     while here != goal {
         // Each place has at most one service out of it, so the route is forced.
         let index = net.services.iter().position(|v| v.from == here)?;
+        if before.is_none() && boarding.is_some_and(|vehicle| vehicle != index) {
+            return None;
+        }
         let service = net.services.get(index)?;
         if let Some(last) = before {
             let stated = net

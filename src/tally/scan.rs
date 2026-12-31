@@ -344,6 +344,18 @@ pub(super) fn risky(word: &str) -> bool {
         "missed", "guess", "guesses", "guessed", "bets", "hopes", "hoped", "predicts", "predicted",
         "suspects", "wrong", "wrongly", "false", "falsely", "mistake", "mistaken", "bottom",
         "underside", "complement",
+        // Doubt, denial and dislike turn a statement round.
+        "doubt", "doubts", "doubted", "deny", "denies", "denied", "dispute", "disputes",
+        "disputed", "disbelieves", "contradicts", "disagrees", "rumour", "rumor", "illegal",
+        "unlawful", "oppose", "opposes", "opposed", "object", "objects", "objection", "protests",
+        "detests", "loathes", "bans", "ban", "impossible", "incompatible",
+        // A lean in what should be chance.
+        "bias", "preference", "prefers", "favour", "favours", "favor", "favors", "favourite",
+        "favorite", "favourites", "favorites", "tendency", "deliberate", "deliberately",
+        "carefully", "easier", "harder",
+        // Another time or another place.
+        "yesterday", "tomorrow", "previously", "formerly", "elsewhere", "ago", "earlier",
+        "successor", "predecessor",
     ];
     // "Unpainted", "unsold": the reverse of a word, so a reader that passed
     // over it would count the wrong side.
@@ -368,7 +380,8 @@ pub(super) fn split(task: &str) -> Option<Scan> {
     let text = flat(task);
     let mut out = Scan::default();
     let mut sent = 0;
-    for chunk in text.split_whitespace() {
+    let chunks: Vec<&str> = text.split_whitespace().collect();
+    for (place, &chunk) in chunks.iter().enumerate() {
         if chunk.contains("...") {
             out.mark("...", sent);
             if chunk.ends_with(',') {
@@ -377,7 +390,26 @@ pub(super) fn split(task: &str) -> Option<Scan> {
             continue;
         }
         if chunk.bytes().all(|c| c == b'-') {
-            out.mark(",", sent);
+            // Between two figures a dash is a minus sign or a span, never a
+            // pause: a comma there would lose the sign.
+            let figure = |chunk: Option<&&str>, last: bool| {
+                chunk.is_some_and(|chunk| {
+                    let inner = chunk.trim_matches(['(', ')']);
+                    let mut chars = inner.chars();
+                    let edge = if last {
+                        chars.next_back()
+                    } else {
+                        chars.next()
+                    };
+                    edge.is_some_and(|c| c.is_ascii_digit())
+                })
+            };
+            let before = place.checked_sub(1).and_then(|at| chunks.get(at));
+            if chunk.len() == 1 && figure(before, true) && figure(chunks.get(place + 1), false) {
+                out.word("-", sent);
+            } else {
+                out.mark(",", sent);
+            }
             continue;
         }
         let mut body = chunk;

@@ -2,6 +2,7 @@
 
 use super::gist::{self, Form, Stmt};
 use super::text::{self, group, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Clue, Span, Who};
 use std::sync::LazyLock;
 
@@ -54,9 +55,10 @@ const WORDS: Table = &[
     ),
     ("inward", "inward"),
     (
-        "after|sits|sit|is seated|are seated|is sitting|are sitting|sat|seated|sitting|is|are|was|were|does|do|did|in|at|of|from|to|on|table|around|has|have|had|as|takes|take|took|occupies|occupy|comes|come|placed|put|positioned|located|found|there|going|moving|proceeding|reading|working|heading|continuing|counting|then|so|the|a|an|with|also|too|that|this|it|evenly|equally|spaced|equal|intervals|all|each|every|everyone|everybody|side|hand|along|way|round the table|around the table|with one of them on each side|with one on each side|one of them on each side|one on each side|one on either side|him|apart|by|who|which|whose|one of",
+        "after|sits|sit|is seated|are seated|is sitting|are sitting|sat|seated|sitting|is|are|was|were|does|do|did|in|at|of|from|to|on|table|around|has|have|had|as|takes|take|took|occupies|occupy|comes|come|placed|put|positioned|located|found|there|going|moving|proceeding|reading|working|heading|continuing|counting|then|so|the|a|an|with|also|too|that|this|it|evenly|equally|spaced|equal|intervals|all|each|every|everyone|everybody|side|hand|along|way|round the table|around the table|with one of them on each side|with one on each side|one of them on each side|one on each side|one on either side|him|apart|by|who|which|whose",
         "",
     ),
+    ("one of", "oneof"),
 ];
 
 static CLUES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[gist::ASKER, WORDS]));
@@ -278,6 +280,33 @@ fn plainly(words: &[String]) -> Vec<String> {
         .collect()
 }
 
+// Whether a statement says that everybody faces the middle. The words that
+// lead up to it, from the last comma on, may name only the whole group
+// and the table: "some facing the centre" and "with their backs facing
+// the centre" are other matters.
+fn all_inward(reader: &Reader, words: &[String], n: usize) -> bool {
+    let Some(at) = words.iter().position(|w| w == "inward") else {
+        return false;
+    };
+    let from = words
+        .iter()
+        .take(at)
+        .rposition(|w| [",", ";", ":", "(", ")", "-"].contains(&w.as_str()))
+        .map_or(0, |i| i + 1);
+    let lead = words.get(from..at).unwrap_or_default();
+    let after = words.get(at + 1).map_or("", String::as_str);
+    let part = lead
+        .iter()
+        .any(|w| text::among("one some who that which he she it", &w.to_ascii_lowercase()));
+    let line = reader.read(lead);
+    let whole = line
+        .split(' ')
+        .filter(|t| !t.is_empty())
+        .all(|t| ["ppl", "seat", "ring", "them", "&"].contains(&t) || text::count(t) == Some(n));
+    let ends = ["", ",", ";", ":", ")", "-", "and", "with"].contains(&after);
+    whole && !part && ends && !words.iter().any(|w| w == "back" || w == "backs")
+}
+
 /// Who sits where round a table, listed one way round from a named person.
 pub(super) fn ring(stmts: &[Stmt], names: &[String]) -> Option<String> {
     let n = names.len();
@@ -287,7 +316,7 @@ pub(super) fn ring(stmts: &[Stmt], names: &[String]) -> Option<String> {
     let plain: Vec<Stmt> = stmts
         .iter()
         .map(|stmt| Stmt {
-            words: plainly(&stmt.words),
+            words: vet::turned(&plainly(&stmt.words)),
             ..stmt.clone()
         })
         .collect();
@@ -300,9 +329,9 @@ pub(super) fn ring(stmts: &[Stmt], names: &[String]) -> Option<String> {
         lexicon,
     };
     // Whether everybody faces the middle is said in the setting, so it is looked for first.
-    let inward = stmts.iter().any(|stmt| {
-        gist::read(&reader(&CLUES), &stmt.words).is_some_and(|read| gist::has(&read.line, "inward"))
-    });
+    let inward = stmts
+        .iter()
+        .any(|stmt| all_inward(&reader(&CLUES), &stmt.words, n));
     let table = Table8 { n, inward };
     let read = |said: &str, carry: Option<Carry>| table.clause(said, carry);
     // Turning the whole table changes nothing, so the first person is pinned.
@@ -311,15 +340,16 @@ pub(super) fn ring(stmts: &[Stmt], names: &[String]) -> Option<String> {
     let mut round = false;
     let setting = gist::Scene {
         n,
-        allowed: &["ppl", "seat", "ring", "inward", "them"],
+        allowed: &["ppl", "seat", "ring", "inward", "them", "oneof"],
         numbers: &[],
         story: false,
         deed: false,
     };
     for stmt in stmts {
         let line = gist::careful(&reader(&CLUES), &stmt.words)
-            .filter(|line| line.contains('@') && !stmt.ask)
+            .filter(|line| line.contains('@') && !stmt.ask && !vet::sidelong(&stmt.words))
             .map(|line| {
+                let line = vet::unpicked(&line);
                 let line = re!(r"(@\d) 's(?: seat)?( |$)")
                     .replace_all(&line, "$1$2")
                     .into_owned();

@@ -1,6 +1,23 @@
 //! Small closed grammars for recognized tasks. Never interpret arbitrary code.
-use crate::harness::pattern::Regex;
-use std::sync::LazyLock;
+use crate::harness::{pattern::Regex, wordlist};
+use std::{collections::BTreeSet, sync::LazyLock};
+
+/// Whether a word stands where a name could and yet names nobody: a pronoun,
+/// a quantifier, a word that only points, or a group of people. "Nothing comes
+/// after Fold" is no fact about something called Nothing.
+pub(super) fn nameless(word: &str) -> bool {
+    const WORDS: &str = "i me my mine myself we us our ours ourselves you your yours yourself \
+        yourselves he him his himself she her hers herself it its itself they them their theirs \
+        themselves this that these those here there who whom whose whoever whomever what whatever \
+        which whichever nobody noone none nothing no somebody someone something some anybody \
+        anyone anything any everybody everyone everything every each either neither both all \
+        another other others one ones few fewer many more most much less least several plenty \
+        enough half rest remainder same such former latter first last next then also now later \
+        finally afterwards today tonight tomorrow yesterday maybe perhaps possibly otherwise not \
+        never only just people folks persons men women boys girls children kids adults students teachers guests players \
+        runners workers members friends neighbors neighbours parents beyond task";
+    wordlist::has(WORDS, &word.to_ascii_lowercase())
+}
 
 // Expression synthesis for a one-argument Python repair. Only use a checked
 // parameter and an explicit operation. Neither the function name nor the
@@ -99,6 +116,14 @@ fn ordering(task: &str) -> Option<String> {
     let mut pairs = Vec::new();
     for sentence in sentences {
         let cap = EDGE.captures(sentence)?;
+        // "Tailors finish before Tom" speaks of several people, none named.
+        let plural = sentence
+            .split(' ')
+            .nth(1)
+            .is_some_and(|verb| wordlist::has("be come finish go follow precede", verb));
+        if nameless(&cap[1]) || nameless(&cap[4]) || plural && format.contains("names") {
+            return None;
+        }
         let backwards = matches!(
             cap.get(2).or_else(|| cap.get(3))?.as_str(),
             "after" | "follow" | "follows"
@@ -111,7 +136,14 @@ fn ordering(task: &str) -> Option<String> {
         pairs.push(format!("{a}<{b}"));
     }
     let graph = super::graph(&pairs.join(","))?;
-    if !graph.unique {
+    // Names that differ only in case may be one name or two.
+    let mut folded = BTreeSet::new();
+    if !graph.unique
+        || !graph
+            .nodes
+            .iter()
+            .all(|n| folded.insert(n.to_ascii_lowercase()))
+    {
         return None;
     }
     if let Some(size) = spec.get(1) {
@@ -161,19 +193,7 @@ fn extreme(task: &str) -> Option<String> {
     let mut dominated = Vec::new();
     for fact in task.split(". ") {
         let (_, [a, relation, b]) = FACT.captures(fact)?.extract();
-        if [a, b].iter().any(|n| {
-            matches!(
-                *n,
-                "It" | "He"
-                    | "She"
-                    | "Everyone"
-                    | "Nobody"
-                    | "Someone"
-                    | "They"
-                    | "Beyond"
-                    | "Task"
-            )
-        }) {
+        if nameless(a) || nameless(b) {
             return None;
         }
         let (less, more) = if relation == greater {
@@ -255,5 +275,47 @@ mod tests {
         assert_eq!(ordering(&task.replace("Paint", "Clean")), None);
         assert_eq!(ordering(&task.replace("the steps", "the four steps")), None);
         assert_eq!(ordering(&format!("{task} Explain.")), None);
+    }
+    #[test]
+    fn a_word_that_names_nobody_is_never_ordered() {
+        for task in [
+            "Wash comes before Dry. Dry comes before Fold. Nothing comes after Fold. List the steps in order, separated by commas.",
+            "Ann finishes before Bob. Bob finishes before Cid. Nobody finishes before Ann. List the names in order, separated by commas.",
+            "Everyone finishes before Tom. List the names in order, separated by commas.",
+            "Mix comes before Bake. It comes before Cool. List the steps in order, separated by commas.",
+            "Rosa must finish before Ivo. Others must finish after Ivo. Give the names in order, separated by commas.",
+            "Sand precedes Prime. Prime precedes Paint. none follows Paint. List the tasks in order, separated by commas.",
+            "Tailors finish before Tom. List the names in order, separated by commas.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        let plain = "Mix comes before Bake. Dishes come after Bake. List the steps in order, separated by commas.";
+        assert_eq!(ordering(plain).as_deref(), Some("Mix, Bake, Dishes"));
+    }
+    #[test]
+    fn a_word_that_names_nobody_is_never_the_extreme() {
+        for task in [
+            "Nothing is faster than Rex. Rex is faster than Bolt. Who is fastest? Name only.",
+            "None is taller than Omar. Omar is taller than Lia. Who is tallest?",
+            "Somebody is taller than Ana. Ana is taller than Bo. Who is tallest?",
+            "Another is older than Uma. Uma is older than Kit. Who is oldest?",
+            "Gus is lighter than Everything. Gus is heavier than Pia. Who is lightest?",
+            "Mine is slower than Dot. Dot is slower than Flash. Who is slowest? Name only.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        let named = "Rex is faster than Bolt. Bolt is faster than Dot. Who is fastest? Name only.";
+        assert_eq!(extreme(named).as_deref(), Some("Rex"));
+    }
+    #[test]
+    fn names_that_differ_only_in_case_are_not_ordered() {
+        for task in [
+            "Wash comes before Dry. Dry comes before wash. List the steps in order, separated by commas.",
+            "Cut comes before Glue. glue comes before Sand. Glue comes before glue. List the steps in order, separated by commas.",
+            "A comes before B. B comes before a. List the letters in order, separated by commas.",
+            "Mix precedes Bake. Bake precedes MIX. List the tasks in order, separated by commas.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
     }
 }

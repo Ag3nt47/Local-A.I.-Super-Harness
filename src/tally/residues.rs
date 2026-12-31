@@ -1,6 +1,6 @@
 //! Remainders: a count known only by what is left over when it is grouped
 //! several ways, and the remainder of a sum of large powers.
-use super::plain::{aside, mere};
+use super::plain::{aside, bare, mere, people};
 use super::text::{cap, cut, idle, loaded, named, number, plural, words, Reply};
 use super::Question;
 
@@ -190,6 +190,19 @@ macro_rules! span {
     };
 }
 
+/// Words for putting things in groups, and for the groups.
+#[rustfmt::skip]
+const SETS: &[&str] = &[
+    "sort", "sorts", "sorted", "sorting", "pack", "packs", "packed", "packing", "put", "puts",
+    "putting", "lay", "lays", "laid", "laying", "line", "lines", "lined", "lining", "arrange",
+    "arranges", "arranged", "arranging", "stack", "stacks", "stacked", "stacking", "group",
+    "groups", "grouped", "grouping", "share", "shared", "sharing", "split", "splitting", "place",
+    "placed", "placing", "bundle", "bundled", "tied", "tying", "seated", "seating", "boxed", "bagged", "bagging", "crated", "bottled", "batched",
+    "filled", "filling", "loaded", "loading", "counted", "counting", "rows", "boxes", "bags",
+    "divide", "dividing", "piles", "crates", "bunches", "teams", "tables", "trays", "columns", "leaves", "leave",
+    "remainder", "left", "leaving", "people", "stand", "stood", "march", "marching",
+];
+
 /// A count in a stated range, pinned down by several remainders.
 pub(super) fn together(question: &Question) -> Option<String> {
     let (ask, facts) = question.low.split_last()?;
@@ -266,10 +279,16 @@ pub(super) fn together(question: &Question) -> Option<String> {
     }
     let ((low, high, loose), items) = setting?;
     let mut groups = Vec::new();
-    for (fact, touched) in facts.iter_mut().zip(touched.iter_mut()) {
+    let mut grouped = vec![false; facts.len()];
+    let rows = facts
+        .iter_mut()
+        .zip(touched.iter_mut())
+        .zip(grouped.iter_mut());
+    for ((fact, touched), grouped) in rows {
         let before = groups.len();
         groupings(fact, &items, &mut groups)?;
-        *touched |= groups.len() > before;
+        *grouped = groups.len() > before;
+        *touched |= *grouped;
     }
     // The question has to be about the same things, or about "the number".
     // The word for a group ("crates of 12") was taken out above, so it
@@ -287,9 +306,33 @@ pub(super) fn together(question: &Question) -> Option<String> {
         "when", "if", "whenever", "but", "and", "then", "instead", "again", "also", "all", "each",
         "every", "once", "there", "which", "total", "were", "many", "gives", "giving", "give",
     ];
-    for (fact, touched) in facts.iter().zip(&touched) {
+    // Who or what is grouped has to be what is counted: "the girls leave 5
+    // over" says nothing about all the pupils.
+    let mut known = people(&question.raw);
+    for (at, fact) in facts
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| grouped.get(*at) == Some(&true))
+    {
+        let owner = words(fact).filter_map(|word| word.strip_suffix("'s"));
+        // "Ann's eggs" are some of them, unless Ann was spoken of before.
+        for name in owner {
+            let told = facts
+                .iter()
+                .take(at)
+                .any(|fact| words(fact).any(|w| w.starts_with(name)));
+            if at > 0 && !told {
+                return None;
+            }
+        }
+    }
+    known.extend([items.clone(), wanted.to_string()]);
+    let mut known: Vec<&str> = known.iter().map(String::as_str).collect();
+    known.extend(joiners);
+    known.extend(SETS);
+    for ((fact, touched), grouped) in facts.iter().zip(&touched).zip(&grouped) {
         let fine = if *touched {
-            idle(fact, &joiners)
+            idle(fact, &joiners) && (!grouped || bare(fact, &known))
         } else {
             aside(fact)
         };

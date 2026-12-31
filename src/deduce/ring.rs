@@ -2,6 +2,7 @@
 //! neighbours, opposite seats and clockwise order.
 
 use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Clue, Span, Who};
 use std::sync::LazyLock;
 
@@ -88,7 +89,11 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let mut nouns: Vec<String> = Vec::new();
     let mut round = false;
     for line in &doc.body {
-        let said = reader(&CLUES).read(&line.words);
+        let words = vet::turned(&line.words);
+        if vet::sidelong(&words) {
+            return None;
+        }
+        let said = reader(&CLUES).read(&words);
         // "A's seat" and "A's" are where A sits.
         let said = re!(r"(@\d) 's(?: seat)?")
             .replace_all(&said, "$1")

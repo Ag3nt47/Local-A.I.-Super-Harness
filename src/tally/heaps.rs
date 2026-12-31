@@ -214,7 +214,23 @@ fn part(scan: &Scan, at: usize) -> Option<bool> {
             &["remainder", "leaves", "leave", "leaving", "rest", "left"],
         );
     // "The last page gets only 3": what the last group holds is the rest.
-    let last = (scan.back(at)..at).any(|i| scan.is(i, &["last", "final"]));
+    let last = match (scan.back(at)..at).find(|i| scan.is(*i, &["last", "final"])) {
+        // "The last tray needs 1 more" says what is missing instead.
+        Some(from) => {
+            #[rustfmt::skip]
+            const HOLDS: &[&str] = &[
+                "has", "had", "have", "holds", "held", "hold", "gets", "got", "get", "contains",
+                "contained", "with", "is", "was", "are", "only", "just", "of", "would", "will",
+                "exactly", "a", "the", "in", "there", "seats", "takes", "receives",
+            ];
+            // The first word is the group itself, "the last tray".
+            if !(from + 2..at).all(|i| scan.is(i, HOLDS)) {
+                return None;
+            }
+            true
+        }
+        None => false,
+    };
     let mut after = at + 1;
     let mut left = false;
     let mut shared = scan.seq(at + 1, &["to", "a"])
@@ -230,6 +246,17 @@ fn part(scan: &Scan, at: usize) -> Option<bool> {
         // "Rows of 7 left 4 over": the verb, not what is left.
         if next.low == "left" && scan.num(after + 1).is_some() {
             break;
+        }
+        // "4 seats left over", "3 places stay free": room, not people.
+        #[rustfmt::skip]
+        const ROOM: &[&str] = &[
+            "seat", "seats", "place", "places", "spot", "spots", "space", "spaces", "slot", "slots",
+            "gap", "gaps", "room", "short", "missing", "needed", "wanting", "lacking", "empty",
+        ];
+        let sought = scan.seq(after.saturating_sub(2), &["without", "a"])
+            || scan.is(after - 1, &["a", "per", "each", "every", "the"]);
+        if ROOM.contains(&next.low.as_str()) && !sought {
+            return None;
         }
         left |= LEFT.contains(&next.low.as_str())
             || scan.seq(after, &["too", "many"])
@@ -253,6 +280,10 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         "remaining", "extra", "spare", "rest", "number", "divided", "division", "dividing",
         "divide", "equally", "but", "leftover", "too", "whole", "last", "only", "just", "match",
         "instead", "ordered", "sorted", "own", "live", "contain", "hold",
+        "leave", "leaves", "leaving", "boxed", "packed", "laid", "laying", "lay", "sorting", "lined",
+        "lining", "stacked", "stacking", "arranged", "arranging", "put", "putting", "placed",
+        "seated", "seat", "seating", "grouped", "grouping", "shared", "sharing", "bundled",
+        "packing", "bagged", "bagging", "crated", "bottled", "batched", "shelved", "shelving", "loaded", "standing", "filled", "counting",
     ];
     if !matches!(scan.reply, None | Some(Reply::Number)) {
         return None;
@@ -324,6 +355,27 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         }
         groups.push((size_value, over_value));
     }
+    let grouped: Vec<usize> = rest.iter().map(|at| scan.sent(*at)).collect();
+    // "2 boxes are left over": a group, not what goes in it.
+    let boxes = rest.iter().any(|at| {
+        let noun = scan.low(at + 1).trim_end_matches('s');
+        nouns
+            .iter()
+            .any(|i| scan.low(*i).trim_end_matches('s') == noun)
+    });
+    // "Ann's eggs" are some of them, unless Ann was spoken of before.
+    let first = rest.first().map_or(0, |at| scan.sent(*at));
+    let begin = scan.bounds(first).start;
+    let owned = (begin..scan.toks.len()).any(|at| {
+        let name = scan.toks.get(at);
+        name.is_some_and(|tok| tok.raw.ends_with("'s"))
+            && !scan.asking(scan.sent(at))
+            && !(0..begin).any(|i| scan.low(i) == scan.low(at))
+            && scan.toks.iter().any(|tok| tok.sent < first && tok.used)
+    });
+    if boxes || owned {
+        return None;
+    }
     for at in rest {
         scan.take(at);
     }
@@ -390,7 +442,34 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
             "which",
         ]),
     };
-    if !asks || !scan.idle(ALLOWED) {
+    // "The girls leave 5 over" does not count the pupils: what is grouped has
+    // to be what is asked for, or a word for it all.
+    let asked = asked_at.map(|at| scan.low(at + 2).trim_end_matches('s').to_string());
+    let other = (0..scan.toks.len())
+        .filter(|at| grouped.contains(&scan.sent(*at)) && !scan.asking(scan.sent(*at)))
+        .any(|at| {
+            let low = scan.low(at).trim_end_matches('s');
+            let group = nouns.iter().any(|noun| noun.trim_end_matches('s') == low)
+                || units.iter().any(|unit| unit == low);
+            let own = asked.as_deref().is_some_and(|word| word == low);
+            let sets = at > 1
+                && scan.is(at - 1, &["a", "an", "the", "our"])
+                && scan.is(at - 2, &["in", "on", "at", "into", "of"]);
+            // A thing that is spoken of: "the girls", "boys in rows of 6".
+            let begins = at == 0 || scan.sent(at - 1) != scan.sent(at);
+            let led = if begins {
+                scan.low(at).ends_with('s')
+            } else {
+                scan.is(
+                    at - 1,
+                    &[
+                        "the", "those", "these", "all", "her", "his", "their", "my", "only",
+                    ],
+                )
+            };
+            asked.is_some() && led && !group && !own && !sets && scan.thing(at, ALLOWED)
+        });
+    if !asks || other || !scan.idle(ALLOWED) {
         return None;
     }
     let (step, over) = groups.iter().copied().max()?;

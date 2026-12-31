@@ -148,6 +148,19 @@ fn combinations(query: &str) -> Option<u64> {
     )).unwrap()
     });
     warmable!(CHOOSE);
+    // "Groups of 4 made from 20 students" may split the students up. Only
+    // these words say that the possible selections are counted.
+    const SELECTIONS: [&str; 9] = [
+        "different ",
+        "distinct ",
+        "combinations ",
+        " ways ",
+        "choose ",
+        "select ",
+        "be chosen ",
+        "order does not matter",
+        "order doesn't matter",
+    ];
     static ARRANGE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
         r"^(?:in )?how many (?:different |distinct )?(?:ways can |permutations (?:are there of |of ))([0-9a-z-]+) ",
@@ -156,6 +169,14 @@ fn combinations(query: &str) -> Option<u64> {
     });
     warmable!(ARRANGE);
     let (n, k, ordered) = if let Some(cap) = CHOOSE.captures(query) {
+        // The kind of people chosen from may be "different" in either reading.
+        let asked = query.replace(" out of ", " from ");
+        let asked = format!("{} ", asked.split(" from ").next()?);
+        if !SELECTIONS.iter().any(|word| asked.contains(word))
+            && !SELECTIONS[7..].iter().any(|word| query.contains(word))
+        {
+            return None;
+        }
         let k = if &cap[1] == "pairs" && cap.get(2).is_none() {
             2
         } else {
@@ -284,20 +305,26 @@ fn container(query: &str) -> Option<i64> {
 fn aggregate(query: &str) -> Option<i64> {
     static QUERY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-        r"^(?:in sql,? )?(?:(?:table [a-z_]+[,.:] )?(?:the )?(?:column )?)([a-z_][a-z_0-9]*)",
+        r"^(?:in sql,? )?(?:table ([a-z_]+)[,.:] )?(?:the )?(?:column )?([a-z_][a-z_0-9]*)",
         r" (?:contains|has|holds|is)(?: the)?(?: values)?[: ]+([0-9,\[\] nul-]+)\. ",
         r"(?:what (?:does|will)|evaluate|what is the result of) ['\x60]?select (count|sum|min|max|avg) *\( *(distinct )?(\*|[a-z_][a-z_0-9]*) *\)",
-        r"(?: from [a-z_][a-z_0-9]*)?;?['\x60]?(?: return| produce| output)?$"
+        r"(?: from ([a-z_][a-z_0-9]*))?;?['\x60]?(?: return| produce| output)?$"
     )).unwrap()
     });
     warmable!(QUERY);
     let cap = QUERY.captures(query)?;
-    let distinct = cap.get(4).is_some();
-    let star = &cap[5] == "*";
-    if star && (distinct || &cap[3] != "count") || (!star && cap[1] != cap[5]) {
+    // The values belong to the table they were given for.
+    if let (Some(table), Some(queried)) = (cap.get(1), cap.get(7)) {
+        if table.as_str() != queried.as_str() {
+            return None;
+        }
+    }
+    let distinct = cap.get(5).is_some();
+    let star = &cap[6] == "*";
+    if star && (distinct || &cap[4] != "count") || (!star && cap[2] != cap[6]) {
         return None;
     }
-    let list = cap[2].trim();
+    let list = cap[3].trim();
     let list = if let Some(s) = list.strip_prefix('[') {
         s.strip_suffix(']')?
     } else {
@@ -314,7 +341,7 @@ fn aggregate(query: &str) -> Option<i64> {
         xs.dedup();
     }
     let len = xs.len() as i64;
-    match &cap[3] {
+    match &cap[4] {
         "count" if star => Some(list.split(',').count() as i64),
         "count" => Some(len),
         "min" => xs.into_iter().min(),
@@ -363,7 +390,7 @@ mod tests {
             ("What day is 9 days before Tuesday?", "Sunday"),
             ("How many integers from 4 to 25 inclusive are divisible by 4 or 6? Give the count alone.", "8"),
             ("How many numbers from 1 through 100 are divisible by 5 but not by 2?", "10"),
-            ("How many teams of three can be formed from 6 students?", "20"),
+            ("How many different teams of three can be formed from 6 students?", "20"),
             ("In how many ways can 4 different books be arranged in a row?", "24"),
             ("Evaluate the postfix expression '4 6 + 3 * 8 -'. Number only.", "22"),
         ]{
@@ -374,13 +401,62 @@ mod tests {
             "What day is 9 days before Tuesday? Explain it.",
             "How many integers from 9 to 2 are divisible by 2?",
             "How many integers from 1 to 100 are divisible by 0?",
-            "How many groups of 6 can be formed from 3 people?",
+            "How many different groups of 6 can be formed from 3 people?",
             "In how many ways can 99 distinct books be arranged in a row?",
             "Evaluate postfix: 14 0 /",
             "Evaluate postfix: 1 2 - 4",
             "Evaluate postfix: 7 3 /",
         ] {
             assert!(solve(task).is_none(), "{task}");
+        }
+    }
+
+    #[test]
+    fn groups_split_from_a_crowd_are_not_counted_as_selections() {
+        for task in [
+            "How many teams of 5 can you make from 20 players? Number only.",
+            "How many groups of 4 can be made from 20 students? Number only.",
+            "How many pairs can be formed from 12 people? Number only.",
+            "How many committees of 3 can you form from 9 people? Number only.",
+            "How many teams of six can be made out of 30 players? Number only.",
+            "How many groups of 2 can be made from 8 different items? Number only.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        for (task, value) in [
+            (
+                "How many different teams of 5 can you make from 20 players? Number only.",
+                "15504",
+            ),
+            (
+                "How many distinct pairs of 2 can be formed from 12 people?",
+                "66",
+            ),
+            (
+                "How many committees of 3 can be chosen from 9 people?",
+                "84",
+            ),
+            (
+                "How many groups of 4 can be made from 20 students if order does not matter?",
+                "4845",
+            ),
+            ("How many combinations of 2 items from 8 items?", "28"),
+        ] {
+            assert_eq!(
+                solve(task).map(|(_, s)| s).as_deref(),
+                Some(value),
+                "{task}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_column_is_not_summed_for_another_table() {
+        for (from, value) in [("a", Some("6")), ("b", None)] {
+            let task = format!(
+                "Table a: column x contains 1,2,3. What does SELECT SUM(x) FROM {from} return?"
+            );
+            assert_eq!(solve(&task).map(|(_, s)| s).as_deref(), value, "{task}");
         }
     }
 }

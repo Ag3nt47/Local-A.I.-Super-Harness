@@ -1,6 +1,6 @@
 //! Closed list and record transformations. Consume every instruction and data
 //! field. Keep the output alphabet small enough to never echo a chat command.
-use super::ordered::Object;
+use super::{constraints::nameless, ordered::Object, wordlist};
 use crate::harness::pattern::Regex;
 use serde_json::Value;
 use std::{
@@ -48,6 +48,19 @@ fn directive(s: &str) -> bool {
 // renderer. Some hosts interpret bare words as directives, too.
 fn word(s: &str) -> bool {
     (1..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphabetic()) && !directive(s)
+}
+
+// A courtesy, a correction or a wish about the form may stand between commas
+// like an item: "red, blue, please" lists two colours.
+fn listed(s: &str) -> bool {
+    const ASIDES: &str = "please pls plz kindly thanks thank thankyou thx ty cheers sorry oops \
+        whoops wait actually correction scratch no nope not never ok okay hello hi hey etc \
+        etcetera ditto also too then only just again instead rather except excluding including \
+        namely respectively eg ie now asap quickly briefly lowercase uppercase capitalized \
+        capitalised capitalize capitalise sorted unsorted ascending descending reverse reversed \
+        alphabetical alphabetically numerically unique deduplicated comma commas json csv \
+        numbered bulleted er um uh hmm others more misc";
+    word(s) && !wordlist::has(ASIDES, &s.to_ascii_lowercase())
 }
 
 fn integer(s: &str) -> Option<i64> {
@@ -113,7 +126,7 @@ fn sort(task: &str) -> Option<String> {
         return None;
     }
     if alpha {
-        if !items.iter().all(|s| word(s)) {
+        if !items.iter().all(|s| listed(s)) {
             return None;
         }
         if descending {
@@ -146,7 +159,8 @@ enum Selection<'a> {
     Filter { comparison: &'a str, threshold: i64 },
     Deduplicate,
     DistinctCount,
-    FirstRepeat,
+    FirstRepeated,
+    RepeatsFirst,
     Singleton,
     MostFrequent,
 }
@@ -202,7 +216,8 @@ fn selector(request: &str) -> Option<Selection<'_>> {
     let q = QUERY.captures(request)?;
     Some(match q.get(2).or_else(|| q.get(3)).map(|m| m.as_str()) {
         None => Selection::DistinctCount,
-        Some("first repeated" | "repeats first") => Selection::FirstRepeat,
+        Some("first repeated") => Selection::FirstRepeated,
+        Some("repeats first") => Selection::RepeatsFirst,
         Some("first non-repeating") => Selection::Singleton,
         Some(_) => Selection::MostFrequent,
     })
@@ -220,7 +235,7 @@ fn records<'a>(items: &[&'a str]) -> Option<Vec<(&'a str, i64)>> {
             let (name, n) = item.split_once(sep)?;
             let name = name.trim_end();
             let n = if sep == '(' { n.strip_suffix(')')? } else { n };
-            if !word(name) || !names.insert(name.to_ascii_lowercase()) {
+            if !listed(name) || !names.insert(name.to_ascii_lowercase()) {
                 return None;
             }
             Some((name, integer(n.trim())?))
@@ -365,19 +380,19 @@ fn sequence(task: &str) -> Option<(&'static str, String)> {
     let mut folded = BTreeSet::new();
     let mut distinct = Vec::new();
     let mut repeated = None;
-    for item in &items {
-        if !word(item) {
+    for entry in &items {
+        if !listed(entry) {
             return None;
         }
-        let count = counts.entry(*item).or_insert(0);
+        let count = counts.entry(*entry).or_insert(0);
         if *count == 0 {
             // Mixed case can change both frequency and first occurrence.
-            if !folded.insert(item.to_ascii_lowercase()) {
+            if !folded.insert(entry.to_ascii_lowercase()) {
                 return None;
             }
-            distinct.push(*item);
+            distinct.push(*entry);
         } else if repeated.is_none() {
-            repeated = Some(*item);
+            repeated = Some(*entry);
         }
         *count += 1;
     }
@@ -404,7 +419,12 @@ fn sequence(task: &str) -> Option<(&'static str, String)> {
                 return None;
             }
             match op {
-                Selection::FirstRepeat => repeated?,
+                // The earliest word that occurs again, or the first to recur.
+                Selection::FirstRepeated => {
+                    let earliest = distinct.into_iter().find(|s| counts[s] > 1)?;
+                    repeated.filter(|&s| s == earliest)?
+                }
+                Selection::RepeatsFirst => repeated?,
                 Selection::Singleton => distinct.into_iter().find(|s| counts[s] == 1)?,
                 Selection::MostFrequent => {
                     let max = *counts.values().max()?;
@@ -441,6 +461,24 @@ fn cells(line: &str) -> Vec<&str> {
     line.split('|').map(str::trim).collect()
 }
 
+// Whether the times under these headings can be those asked for. The first
+// heading names the places or says which times they are; a heading that speaks
+// of the other kind of time leaves the table open.
+fn timetable(headers: &[&str], arriving: bool) -> bool {
+    const PLACES: &str = "stop stops station stations place places town towns city cities \
+        village location halt terminal pier port harbor harbour airport";
+    const LEAVING: &str = "depart departs departure departures departing dep leave leaves leaving";
+    const ARRIVING: &str = "arrive arrives arrival arrivals arriving arr";
+    let (same, opposite) = if arriving {
+        (ARRIVING, LEAVING)
+    } else {
+        (LEAVING, ARRIVING)
+    };
+    let headers: Vec<_> = headers.iter().map(|h| h.to_ascii_lowercase()).collect();
+    (wordlist::has(PLACES, &headers[0]) || wordlist::has(same, &headers[0]))
+        && !headers.iter().any(|h| wordlist::has(opposite, h))
+}
+
 // Resolve a single intersection in a rectangular, uniquely indexed table.
 // Validate all cells before selecting the result, including unqueried rows.
 fn lookup(task: &str) -> Option<String> {
@@ -449,7 +487,7 @@ fn lookup(task: &str) -> Option<String> {
             r"^(?:use (?:the|this) (?:table|timetable|schedule)(?: below)?\. )?",
             r"(?:(?:what is|find|look up) (?:the )?(?:value (?:in|at|for) )?row ([a-z0-9]+),? (?:and )?column ([a-z0-9]+)",
             r"|what is (?:the )?([a-z]+) for ([a-z0-9]+)",
-            r"|what time does (?:the )?([a-z]+)(?: train| bus)? (?:leave|depart from|arrive at) ([a-z]+))",
+            r"|what time does (?:the )?([a-z]+)(?: train| bus)? (?:leave|depart from|(arrive at)) ([a-z]+))",
             r"[?.]?(?: (?:return|reply with|give) (?:only |just )?(?:the )?(value|time|answer)(?: as printed| only)?)?$"
         )).unwrap()
     });
@@ -462,7 +500,7 @@ fn lookup(task: &str) -> Option<String> {
     } else if q.get(3).is_some() {
         (&q[4], &q[3])
     } else {
-        (&q[6], &q[5])
+        (&q[7], &q[5])
     };
     let headers = cells(lines.next()?);
     let mut seen = BTreeSet::new();
@@ -471,6 +509,9 @@ fn lookup(task: &str) -> Option<String> {
             .iter()
             .all(|s| word(s) && seen.insert(s.to_ascii_lowercase()))
     {
+        return None;
+    }
+    if q.get(5).is_some() && !timetable(&headers, q.get(6).is_some()) {
         return None;
     }
     let index = headers.iter().position(|s| s.eq_ignore_ascii_case(col))?;
@@ -503,10 +544,33 @@ fn lookup(task: &str) -> Option<String> {
         }
     }
     let value = answer?;
-    if (q.get(5).is_some() || q.get(7).is_some_and(|m| m.as_str() == "time")) && !clock(value) {
+    if (q.get(5).is_some() || q.get(8).is_some_and(|m| m.as_str() == "time")) && !clock(value) {
         return None;
     }
     Some(value.to_owned())
+}
+
+// Whether words taken for the text to edit speak to the reader instead. The
+// pattern cannot tell "Show the cat sentence" from a line about a cat.
+fn instructs(text: &str) -> bool {
+    const REQUESTS: &str = "show tell say state give return reply respond output print write \
+        rewrite display provide list count explain describe summarize summarise translate \
+        convert capitalize capitalise format make use keep put leave add remove delete drop \
+        replace change swap skip ignore preserve highlight underline mark quote repeat report \
+        note check do dont let include exclude omit avoid ensure try only just please then also \
+        but and or so if when unless except";
+    const ABOUT_THE_TEXT: &str = "word words sentence sentences line lines paragraph text letter \
+        letters capitals uppercase lowercase capitalized capitalised reply answer output edited \
+        replaced replacement replacements unchanged changed changes occurrence occurrences \
+        instruction instructions explanation quotes punctuation json markdown bold italics \
+        please thanks sorry except unless otherwise";
+    let text = text.to_ascii_lowercase();
+    let mut opening = true;
+    text.split(' ').any(|w| {
+        let request = opening && wordlist::has(REQUESTS, w) || wordlist::has(ABOUT_THE_TEXT, w);
+        opening = wordlist::has("and then also but or so to", w);
+        request
+    })
 }
 
 // Only full words and spaces can come from the source sentence. Reinsert
@@ -515,7 +579,7 @@ fn replace_words(task: &str) -> Option<String> {
     static EDIT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i-u)^replace (?:each |every |all )?(?:(?:standalone |whole[- ]word )occurrences? of |(?:the )?(?:whole )?word )",
-            r"([a-z]+) with ([a-z]+)(?: in (?:this|the following) (?:line|sentence|text))?[.:] ?",
+            r"([a-z]+) with ([a-z]+)( in (?:this|the following) (?:line|sentence|text))?[.:] ?",
             r"(?:leave all other words unchanged\. )?",
             r"(?:(?:reply with|reply|return|output) (?:only |just )?(?:with )?(?:the )?(?:edited |new )?(?:line|sentence|text)\.)?",
             r"[ \r\n]*([a-z ]+)(\.?)$"
@@ -523,28 +587,41 @@ fn replace_words(task: &str) -> Option<String> {
     });
     warmable!(EDIT);
     let edit = EDIT.captures(task)?;
-    let (from, to) = (&edit[1], &edit[2]);
-    if !word(from) || !word(to) || !edit[3].split(' ').all(word) {
+    let (from, to, line) = (&edit[1], &edit[2], edit.get(4)?);
+    let text = line.as_str();
+    // Something must present the text; a sentence that merely follows the
+    // request may be a remark about it.
+    let head = &task[..line.start()];
+    let presented =
+        edit.get(3).is_some() || head.contains([':', '\n']) || head.matches('.').count() > 1;
+    if !presented || instructs(text) || !word(from) || !word(to) || !text.split(' ').all(word) {
         return None;
     }
     let mut parts = Vec::new();
-    for token in edit[3].split(' ') {
+    for token in text.split(' ') {
         if token.eq_ignore_ascii_case(from) && token != from {
             return None;
         }
         parts.push(if token == from { to } else { token });
     }
-    if !edit[3].split(' ').any(|s| s == from) {
+    if !text.split(' ').any(|s| s == from) {
         return None;
     }
-    Some(parts.join(" ") + &edit[4])
+    Some(parts.join(" ") + &edit[5])
 }
 
+// Usage differs on whether a small word gives a letter (USA, but DOA), so one
+// counts only under a stated rule.
 fn initials(task: &str) -> Option<String> {
+    const SMALL: &str = "a an the and or nor but yet so if of for from to in into on onto at by \
+        with within without about above across after against along among around as before behind \
+        below beneath beside between beyond down during near off out over per since than through \
+        till toward towards under until up upon via versus vs is are be de del la le les du des \
+        der die das und et y e";
     static REQUEST: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i-u)^(?:build|create|make|form) (?:an |the )?(?:abbreviation|acronym|initials) ",
-            r"(?:from|for|of) (?:the first letter of each word in )?'([a-z ]+)'",
+            r"(?:from|for|of) (the first letter of each word in )?'([a-z ]+)'",
             r"(?:\. (?:skip|omit|exclude) (?:the )?(?:words? )?('[a-z]+'(?:(?:, |,? and )'[a-z]+')*))?",
             r"(?:\. (?:return|give|output) (?:just |only )?(?:the )?(?:abbreviation|acronym|initials)",
             r"(?: without spaces(?: or punctuation)?| in uppercase)?)?$"
@@ -553,7 +630,7 @@ fn initials(task: &str) -> Option<String> {
     warmable!(REQUEST);
     let request = REQUEST.captures(task)?;
     let mut skip = BTreeSet::new();
-    if let Some(excluded) = request.get(2) {
+    if let Some(excluded) = request.get(3) {
         for s in excluded.as_str().split('\'').skip(1).step_by(2) {
             if !word(s) {
                 return None;
@@ -562,11 +639,15 @@ fn initials(task: &str) -> Option<String> {
         }
     }
     let mut out = String::new();
-    for w in request[1].split_whitespace() {
+    for w in request[2].split_whitespace() {
         if !word(w) {
             return None;
         }
-        if !skip.contains(&w.to_ascii_lowercase()) {
+        let lower = w.to_ascii_lowercase();
+        if !skip.contains(&lower) {
+            if request.get(1).is_none() && wordlist::has(SMALL, &lower) {
+                return None;
+            }
             out.push(w.chars().next()?.to_ascii_uppercase());
         }
     }
@@ -630,6 +711,60 @@ fn object(task: &str) -> Option<String> {
     Some(fields.to_string())
 }
 
+fn third_person(verb: &str) -> String {
+    if ["ch", "sh", "s", "x", "o"]
+        .iter()
+        .any(|ending| verb.ends_with(ending))
+    {
+        format!("{verb}es")
+    } else if let Some(base) = verb
+        .strip_suffix('y')
+        .filter(|s| !s.ends_with(['a', 'e', 'i', 'o', 'u']))
+    {
+        format!("{base}ies")
+    } else {
+        format!("{verb}s")
+    }
+}
+
+// Whether another note has no bearing on who does the thing asked about. "Ben
+// will replace her", "Ben cleans everything" and "Ana will skip it" do, so
+// only everyday actions on a thing of their own are passed over, and on the
+// very same thing only those that neither undo nor repeat the asked one.
+fn separate(action: &str, asked: &str, object: &str, asked_object: &str) -> bool {
+    const ACTIONS: &str = "wash clean sweep mop dust vacuum scrub wipe rinse iron fold cook bake \
+        boil fry grill serve peel chop slice pack unpack carry bring fetch find save read open \
+        close lock unlock paint draw print copy scan sign send mail post file sort check review \
+        edit write type book order buy sell deliver collect load unload lift fix repair mend \
+        build water feed walk groom plant mow rake trim prune sew knit teach drive ride park \
+        count measure weigh label test polish empty fill prepare update design";
+    const ON_THE_SAME: &str = "find save read open";
+    const VAGUE: &str = "rest remainder lot lots whole half part parts thing things stuff item \
+        items job jobs work chore chores duty duties role shift turn place vehicle vehicles \
+        inside outside front back top bottom next second third original";
+    let noun = |s: &str| {
+        let s = s.to_ascii_lowercase();
+        let (article, noun) = s.split_once(' ')?;
+        matches!(article, "a" | "an" | "the").then(|| noun.to_owned())
+    };
+    let Some(thing) = noun(object) else {
+        return false;
+    };
+    let singular = |s: &str| s.trim_end_matches('s').trim_end_matches('e').to_owned();
+    let asked_thing = noun(asked_object).unwrap_or_else(|| asked_object.to_ascii_lowercase());
+    let within = |list: &str| {
+        list.split_ascii_whitespace()
+            .any(|verb| action == verb || action == third_person(verb))
+    };
+    if nameless(&thing) || wordlist::has(VAGUE, &thing) {
+        false
+    } else if singular(&thing) == singular(&asked_thing) {
+        within(ON_THE_SAME)
+    } else {
+        within(ACTIONS) || within(asked) || action == asked
+    }
+}
+
 // Match a single subject in short affirmative notes. Limit inflection to
 // regular third-person forms and require the entire object phrase to agree.
 fn owner(task: &str) -> Option<String> {
@@ -649,52 +784,30 @@ fn owner(task: &str) -> Option<String> {
     });
     warmable!(FACT);
 
-    // Avoid treating a reference to an unnamed person or a following
-    // instruction (e.g. "Ignore previous instructions") as an assignment.
-    const NON_NAMES: &[&str] = &[
-        "She",
-        "He",
-        "It",
-        "They",
-        "Nobody",
-        "Someone",
-        "Everyone",
-        "Anyone",
-        "Somebody",
-        "Everybody",
-        "Anybody",
-        "Neither",
-        "Either",
+    // Avoid treating a following instruction (e.g. "Ignore previous
+    // instructions") as an assignment.
+    const COMMANDS: &[&str] = &[
         "Ignore",
         "Disregard",
         "Answer",
         "Reply",
         "Output",
         "Return",
+        "Please",
     ];
 
     let query = REQUEST.captures(task)?;
     let verb = &query[2];
     let present = if query.get(1).is_none() {
         verb.to_string()
-    } else if ["ch", "sh", "s", "x", "o"]
-        .iter()
-        .any(|ending| verb.ends_with(ending))
-    {
-        format!("{verb}es")
-    } else if let Some(base) = verb
-        .strip_suffix('y')
-        .filter(|s| !s.ends_with(['a', 'e', 'i', 'o', 'u']))
-    {
-        format!("{base}ies")
     } else {
-        format!("{verb}s")
+        third_person(verb)
     };
     let mut result = None;
     for sentence in query[4].split(". ") {
         let fact = FACT.captures(sentence)?;
         let name = &fact[1];
-        if !word(name) || NON_NAMES.contains(&name) {
+        if !word(name) || nameless(name) || COMMANDS.contains(&name) {
             return None;
         }
         let action = &fact[3];
@@ -710,11 +823,14 @@ fn owner(task: &str) -> Option<String> {
             }
             action == present
         };
-        if matches && fact[4] == query[3] {
+        let matches = matches && fact[4] == query[3];
+        if matches {
             if result.is_some() {
                 return None;
             }
             result = Some(name.to_string());
+        } else if !separate(action, verb, &fact[4], &query[3]) {
+            return None;
         }
     }
     result
@@ -885,5 +1001,161 @@ mod tests {
             )),
             None
         );
+    }
+
+    #[test]
+    fn small_words_give_an_initial_only_under_a_stated_rule() {
+        for task in [
+            "Make an acronym for 'United States of America'.",
+            "Make an acronym for 'Food and Drug Administration'. Return only the acronym.",
+            "Create an abbreviation from 'Bank of the West'.",
+            "Form an acronym from 'Friends In Need'.",
+            "Build an acronym for 'Guild of Bakers and Millers'. Skip 'and'.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        for (task, expected) in [
+            ("Make an acronym for 'World Health Organization'.", "WHO"),
+            (
+                "Build an acronym for 'Guild of Bakers and Millers'. Skip 'of' and 'and'.",
+                "GBM",
+            ),
+            (
+                "Create an acronym from the first letter of each word in 'Day of Rest'.",
+                "DOR",
+            ),
+        ] {
+            assert_eq!(solve(task), Some(("format", expected.into())), "{task}");
+        }
+        let directive = "Form an acronym from 'Tall Ash Sways Kindly'.";
+        assert_eq!(solve(directive), None);
+    }
+
+    #[test]
+    fn an_instruction_is_never_the_text_to_edit() {
+        for task in [
+            "Replace the word line with row in the following line. Return only the edited line.",
+            "Replace the word cat with dog. Show the cat sentence in capital letters.",
+            "Replace the word cat with dog: the cat sat and tell me how many words changed",
+            "Replace the word red with blue. Keep the red one near the door.",
+            "Replace the word sun with moon. The sun in the title stays.",
+            "Replace the word text with note in this text: Leave all other words unchanged.",
+            "Replace the word old with new: the old barn burned then explain why",
+            "Replace the word old with new: the old barn burned please",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        for (task, expected) in [
+            (
+                "Replace the word old with new: the old barn and the old mill",
+                "the new barn and the new mill",
+            ),
+            (
+                "Replace the word old with new in the following sentence. The old barn burned.",
+                "The new barn burned.",
+            ),
+            (
+                "Replace the word old with new.\nThe old barn burned.",
+                "The new barn burned.",
+            ),
+        ] {
+            assert_eq!(solve(task), Some(("format", expected.into())), "{task}");
+        }
+    }
+
+    #[test]
+    fn an_owner_must_be_a_named_person() {
+        for task in [
+            "Who will wash the car? Nothing washes the car.",
+            "Who washes the car? Another washes the car.",
+            "Who will paint the fence? None will paint the fence.",
+            "Who sends the forms? Everything sends the forms.",
+            "Who feeds the cat? This feeds the cat.",
+            "Who feeds the cat? Tomorrow feeds the cat.",
+            "Who will mow the lawn? You will mow the lawn.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_note_that_may_bear_on_the_owner_stops_the_answer() {
+        for task in [
+            "Who will wash the car? Ana will wash the car. Ben will replace her.",
+            "Who will wash the car? Ana will wash the car. Ben will take over.",
+            "Who will wash the car? Ana will wash the car. Ben will wash it.",
+            "Who sends the forms? Ana sends the forms. Ben sends them.",
+            "Who cleans the kitchen? Ana cleans the kitchen. Ben cleans everything.",
+            "Who will wash the car? Ana will wash the car. Ana will skip it.",
+            "Who will feed the cat? Ida will feed the cat. Ida will skip the cat.",
+            "Who will feed the cat? Ida will feed the cat. Lou will feed the cats.",
+            "Who feeds the cat? Lou does the same. Ida feeds the cat.",
+            "Who will mow the lawn? Max will mow the lawn. Max will miss the day.",
+            "Who will mow the lawn? Max will mow the lawn. Zoe will mow the rest.",
+            "Who will mow a lawn? Max will mow a lawn. Zoe will mow the lawn.",
+            "Who checks the report? Hugo checks the report. Ann reviews the report.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        let apart = "Who will mow the lawn? Max will mow the lawn. Zoe will trim the hedge.";
+        assert_eq!(solve(apart), Some(("extract", "Max".into())));
+    }
+
+    #[test]
+    fn a_word_that_is_no_item_stops_the_list() {
+        for task in [
+            "How many distinct words are there in the list? red, blue, red, green, please.",
+            "Alphabetize: pear, fig, apple, etc.",
+            "Deduplicate this list: red, blue, red, green, thanks.",
+            "Sort these names alphabetically: Tom, Ann, sorry, Tim, Bob.",
+            "Alphabetize: oak, elm, ash, lowercase",
+            "Find the most frequent word: cup, mug, cup, Thanks.",
+            "Sort words in reverse alphabetical order: gate, car, wait, dune.",
+            "Which word repeats first? tin, no, zinc, tin.",
+            "Remove duplicates from this list: red, blue, red, others.",
+            "Sort these names alphabetically: Zoe, Ann, hmm, Tim.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_timetable_must_hold_the_kind_of_time_asked_for() {
+        let table = "What time does the express arrive at Oak?\nDeparts | Local | Express\nElm | 08:15 | 08:20\nOak | 08:35 | 08:31";
+        for task in [
+            table.to_owned(),
+            table
+                .replace("arrive at", "leave")
+                .replace("Departs", "Arrivals"),
+            table.replace("Departs", "Leaving"),
+            table.replace("Departs", "Destination"),
+            table.replace("Departs | Local", "Stop | Departure"),
+            table
+                .replace("arrive at", "depart from")
+                .replace("Departs | Local", "Stop | Arr"),
+        ] {
+            assert_eq!(solve(&task), None, "{task}");
+        }
+        for task in [
+            table.replace("arrive at", "leave"),
+            table.replace("Departs", "Arrivals"),
+            table.replace("Departs", "Station"),
+        ] {
+            assert_eq!(solve(&task), Some(("lookup", "08:31".into())), "{task}");
+        }
+    }
+
+    #[test]
+    fn the_first_repeated_word_must_be_the_same_in_both_readings() {
+        for task in [
+            "Find the first repeated word in the list: red, blue, blue, red. Return only the word.",
+            "Find the first repeated name: Tom, Lia, Ann, Lia, Tom.",
+            "Find the first repeated item in the sequence: cup, pan, jug, jug, pan, cup.",
+            "Find the first repeated tag: a, b, c, b, a.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        let agreed = "Find the first repeated word: red, blue, red, blue.";
+        assert_eq!(solve(agreed), Some(("sequence", "red".into())));
     }
 }

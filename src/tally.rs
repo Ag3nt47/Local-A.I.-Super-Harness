@@ -242,5 +242,8 @@ fn strict(task: &str) -> Option<String> {
 #[path = "tally/loose_tests.rs"]
 mod loose_tests;
 #[cfg(test)]
+#[path = "tally/misread_tests.rs"]
+mod misread_tests;
+#[cfg(test)]
 #[path = "tally/tests.rs"]
 mod tests;

@@ -5,6 +5,7 @@
 use super::claim::{joined, Claim};
 use super::gist::{self, Form, Stmt};
 use super::text::{self, among, group, Lexicon, Reader, Table};
+use super::vet;
 use std::sync::LazyLock;
 
 const SAYS: &str = "says said say claims claimed states stated declares declared replies replied \
@@ -150,6 +151,8 @@ fn deed(said: &str, me: usize) -> Option<Claim> {
     let (mut nots, mut nors, mut ors, mut ands) = (0, 0, 0, 0);
     let (mut neither, mut oneof, mut noneof) = (false, false, false);
     let mut first_not = false;
+    // How the last two names were joined, and whether the list was closed by a word.
+    let (mut comma, mut closed) = (false, false);
     let mut joined = true;
     for (at, token) in said.split(' ').filter(|t| !t.is_empty()).enumerate() {
         let who = match token {
@@ -158,13 +161,16 @@ fn deed(said: &str, me: usize) -> Option<Claim> {
         };
         if let Some(who) = who {
             // Two people side by side with nothing to join them is not a list.
-            if !joined || people.contains(&who) {
+            // "Neither A nor B, C" does not say what C has to do with it.
+            if !joined || people.contains(&who) || comma && closed {
                 return None;
             }
             people.push(who);
             joined = false;
             continue;
         }
+        comma = token == ",";
+        closed |= !people.is_empty() && ["or", "nor", "&"].contains(&token);
         match token {
             "not" => {
                 nots += 1;
@@ -196,7 +202,8 @@ fn deed(said: &str, me: usize) -> Option<Claim> {
             }
             true
         }
-        (false, false, 1) if !many || (first_not && (ands == 0 || oneof)) => false,
+        // "Not A, B" may go on to accuse B; "not A or B" clears both.
+        (false, false, 1) if !many || (first_not && (ands == 0 && ors >= 1 || oneof)) => false,
         (false, false, k) if k >= 2 && k == people.len() && ors == 0 && nors == 0 => false,
         _ => return None,
     };
@@ -257,6 +264,13 @@ pub(super) fn culprit(stmts: &[Stmt], names: &[String]) -> Option<String> {
                 || gist::has(&read.line, "st") && !gist::risky(w) && gist::told(stmts, stmt, w)
                 || group.iter().any(|noun| text::same_noun(noun, w))
         });
+        let truths_word = |w: &str| {
+            let mark = reader(&TALLIES, &[]).read(&[w.to_string()]);
+            mark == "T" || mark == "F"
+        };
+        if counted && !stmt.ask && vet::partitive(&stmt.words, &truths_word) {
+            return None;
+        }
         let told = tally(&read.line, n).filter(|_| counted && fine && !stmt.ask);
         if let Some(k) = told {
             if truths.replace(k).is_some_and(|before| before != k) {
@@ -300,8 +314,12 @@ pub(super) fn culprit(stmts: &[Stmt], names: &[String]) -> Option<String> {
         .collect();
     let mut claims = Vec::new();
     for (who, said) in &talk {
-        let line = gist::whole(&reader(&DEEDS, &told), said)?;
-        claims.push((*who, deed(&line, *who)?));
+        let mut parts = Vec::new();
+        for part in vet::clauses(said)? {
+            let line = gist::whole(&reader(&DEEDS, &told), &part)?;
+            parts.push(deed(&line, *who)?);
+        }
+        claims.push((*who, Claim::All(parts)));
     }
     let request = gist::request(&reader(&ASKS, &[]), stmts, &asks)?;
     let numbers = request.split(' ').filter_map(|t| t.parse::<usize>().ok());
@@ -334,6 +352,23 @@ pub(super) fn culprit(stmts: &[Stmt], names: &[String]) -> Option<String> {
         _ => return None,
     };
     names.get(chosen).cloned()
+}
+
+// Whether an unread word next to a count of a kind adds nothing to it: it
+// leads up to the count, or only says where the whole group is. "Two knaves
+// are bakers" and "two knaves in the bakery" do not count all the knaves.
+fn idle(lower: &[String], word: &str) -> bool {
+    const WHERE: &str = "island isle islet group room village town city party gathering circle \
+        company bunch lot crowd club camp land country place";
+    let placed = || {
+        lower.iter().position(|w| w == word).is_some_and(|at| {
+            let mut before = lower.iter().take(at).rev();
+            let link = before.find(|w| !among("the this that our", w));
+            let last = at + 1 == lower.len() && among(WHERE, word);
+            last && link.is_some_and(|w| among("on in at here", w))
+        })
+    };
+    among(COUNTING, word) || among(gist::CLOSED, word) || among(gist::FRAME, word) || placed()
 }
 
 // What one person says about the kinds of the others.
@@ -670,6 +705,12 @@ pub(super) fn kinds(stmts: &[Stmt], names: &[String]) -> Option<String> {
         extra: &extra,
         lexicon,
     };
+    // The words this prompt has for its two kinds.
+    let named = |w: &str| {
+        extra
+            .iter()
+            .any(|(known, symbol)| known == w && !symbol.is_empty())
+    };
     let mut asks: Vec<&Stmt> = Vec::new();
     let mut facts: Vec<Claim> = Vec::new();
     let setting = gist::Scene {
@@ -706,6 +747,11 @@ pub(super) fn kinds(stmts: &[Stmt], names: &[String]) -> Option<String> {
             return None;
         }
         if telling && !told_fact {
+            // "All three speak truly" is said of these people and defines nothing.
+            let kinded = kinded || lower.iter().any(|w| named(w));
+            if !kinded && vet::verdict(&stmt.words, names) {
+                return None;
+            }
             // A definition: its denials are read above; nothing else in
             // it may be a word that changes the puzzle, a third kind
             // would need a second "or", and a number in it must be the
@@ -765,10 +811,17 @@ pub(super) fn kinds(stmts: &[Stmt], names: &[String]) -> Option<String> {
         } else if kinded {
             // "Exactly two of them are knaves" is a fact about the group;
             // "each is a knight or a knave" only names the kinds again.
-            let sure = read.unread.len() <= 6 && !read.unread.iter().any(|w| gist::risky(w));
+            // "Two of the knaves are bakers" does not say how many knaves there are.
+            let kind =
+                |w: &str| named(w) || ["T", "F"].contains(&plain.read(&[w.to_string()]).as_str());
+            let sure = read.unread.len() <= 6
+                && !read.unread.iter().any(|w| gist::risky(w))
+                && !vet::partitive(&stmt.words, &kind);
             let line = read.line.trim_matches([' ', ',']);
             match kind_atom(line, n).filter(|_| sure) {
-                Some(fact @ Claim::Count(..)) => facts.push(fact),
+                Some(fact @ Claim::Count(..)) if read.unread.iter().all(|w| idle(&lower, w)) => {
+                    facts.push(fact);
+                }
                 Some(_) => return None,
                 None => {
                     // "Each of five islanders, A, B, ..., is a knight or a knave."
@@ -780,11 +833,16 @@ pub(super) fn kinds(stmts: &[Stmt], names: &[String]) -> Option<String> {
                             ]
                             .contains(&t)
                     });
-                    if !(sure && names_kinds) {
+                    // "All three are knaves" names one kind and offers no choice.
+                    let sides =
+                        gist::has(line, "or") || gist::has(line, "T") && gist::has(line, "F");
+                    if !(sure && names_kinds && sides) {
                         return None;
                     }
                 }
             }
+        } else if vet::verdict(&stmt.words, names) {
+            return None;
         } else {
             setting.admits(&reader(&KINDS), stmts, stmt, false)?;
         }

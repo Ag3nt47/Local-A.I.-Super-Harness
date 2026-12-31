@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -149,6 +149,8 @@ pub struct Engine<'a> {
     spent: usize,
     /// The code files. The ones changed last are at the end.
     order: Vec<String>,
+    /// Whether all code stands at the front of each prompt, once decided.
+    steady: OnceLock<bool>,
     seed: u64,
     learned: Vec<String>,
     deadline: Option<Instant>,
@@ -378,6 +380,7 @@ impl<'a> Engine<'a> {
         let code = kit.atlas.pages.iter().filter(|p| is_code(p));
         Self {
             order: code.map(|p| p.path.clone()).collect(),
+            steady: OnceLock::new(),
             job,
             record,
             space,

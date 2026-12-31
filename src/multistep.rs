@@ -1,6 +1,11 @@
 //! Bind the actors and units in a word problem before constructing an
 //! arithmetic expression. Only validated quantities reach the exact evaluator.
-use super::{discrete::numeric_body, exact, word_math::number};
+use super::{
+    discrete::numeric_body,
+    exact,
+    quantitative::words::{plain, pronoun},
+    word_math::number,
+};
 use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
@@ -172,6 +177,88 @@ fn work_scale(unit: &str, base: &str) -> Option<u64> {
     seconds(unit)
 }
 
+/// One piece of work that several hands get through sooner.
+fn is_job(product: &str) -> bool {
+    const JOBS: [&str; 24] = [
+        "job",
+        "task",
+        "house",
+        "wall",
+        "fence",
+        "shed",
+        "barn",
+        "bridge",
+        "road",
+        "ditch",
+        "trench",
+        "tunnel",
+        "canal",
+        "building",
+        "garage",
+        "deck",
+        "roof",
+        "field",
+        "tank",
+        "pool",
+        "reservoir",
+        "hall",
+        "dam",
+        "path",
+    ];
+    JOBS.iter().any(|job| same(job, product))
+}
+
+/// Whether twice the workers get the same work done in half the time. A
+/// closed list on every side: a race, a test, a book, a cake in an oven and a
+/// pregnancy take as long however many take part.
+fn shareable(actor: &str, action: &str, product: &str, count: u64) -> bool {
+    const MACHINES: [&str; 9] = [
+        "machine",
+        "printer",
+        "robot",
+        "press",
+        "presses",
+        "pump",
+        "pipe",
+        "loom",
+        "excavator",
+    ];
+    const HANDS: [&str; 20] = [
+        "worker",
+        "man",
+        "men",
+        "builder",
+        "painter",
+        "carpenter",
+        "mason",
+        "bricklayer",
+        "laborer",
+        "labourer",
+        "digger",
+        "roofer",
+        "baker",
+        "packer",
+        "tailor",
+        "seamstress",
+        "weaver",
+        "assembler",
+        "welder",
+        "mechanic",
+    ];
+    const LIVING: [&str; 8] = [
+        "baby", "babies", "child", "children", "twin", "friend", "mistake", "decision",
+    ];
+    let among = |list: &[&str]| list.iter().any(|one| same(one, actor) || *one == actor);
+    let able = among(&MACHINES) || among(&HANDS);
+    let divisible = match action {
+        "do" | "finish" | "complete" => is_job(product),
+        "make" | "produce" | "build" | "print" | "pack" | "paint" | "assemble" | "process"
+        | "sew" | "fill" | "dig" => is_job(product) || count > 1,
+        _ => false,
+    };
+    able && divisible && !LIVING.iter().any(|one| same(one, product))
+}
+
 // A fixed output per worker per unit of time. Solve for exactly one missing
 // quantity. The flag requires whole workers and products, but allows
 // fractional durations.
@@ -199,6 +286,18 @@ fn production(facts: &str, query: &str) -> Option<(String, bool)> {
         .strip_suffix(" at the same rate")
         .or_else(|| query.strip_suffix(" at this rate"))
         .unwrap_or(query);
+    // Eight runners do not finish a race sooner than four. Work that cannot be
+    // shared out only repeats: as much for each worker takes as long as before.
+    let shared = shareable(actor, action, product, count);
+    let alike = |workers_now: u64, count_now: u64| {
+        count % workers == 0
+            && u128::from(count) * u128::from(workers_now)
+                == u128::from(count_now) * u128::from(workers)
+    };
+    let whole_shares = |workers_now: u64, count_now: u64| {
+        shared && (is_job(product) || count_now >= workers_now) || alike(workers_now, count_now)
+    };
+    let as_long = |t: &str, u: &str| t == duration && seconds(u) == Some(scale);
     let rate = format!("({count} / {workers} / {duration} / {scale})");
     let bound = |person: &str, verb: &str, item: &str| {
         let job = |v: &str| matches!(v, "do" | "complete" | "finish");
@@ -215,7 +314,9 @@ fn production(facts: &str, query: &str) -> Option<(String, bool)> {
         r"how many ([a-z]+) (?:can|will|would|do|could) ([a-z0-9-]+) ([a-z]+) ",
         r"([a-z]+) in ([a-z0-9.-]+) ([a-z]+)"
     ) {
-        if !bound(person, verb, item) {
+        if !bound(person, verb, item)
+            || !(shared || count % workers == 0 && as_long(&measure(t)?, time))
+        {
             return None;
         }
         format!(
@@ -229,7 +330,9 @@ fn production(facts: &str, query: &str) -> Option<(String, bool)> {
         r"how many ([a-z]+) (?:are|would be|will be) (?:needed|required) to ",
         r"([a-z]+) (the same|[a-z0-9-]+) ([a-z]+) in ([a-z0-9.-]+) ([a-z]+)"
     ) {
-        if !bound(person, verb, item) {
+        if !bound(person, verb, item)
+            || !(shared || count % workers == 0 && as_long(&measure(t)?, time))
+        {
             return None;
         }
         format!(
@@ -251,7 +354,7 @@ fn production(facts: &str, query: &str) -> Option<(String, bool)> {
                 r"(?:take|need) to ([a-z]+) (the same|[a-z0-9-]+) ([a-z]+)"
             )
         })?;
-        if !bound(person, verb, item) {
+        if !bound(person, verb, item) || !whole_shares(amount(n)?, target(quantity)?) {
             return None;
         }
         let scale = work_scale(asked.strip_prefix("many ").unwrap_or(unit), unit)?;
@@ -319,6 +422,15 @@ fn staggered(facts: &str, query: &str) -> Option<String> {
     Some(format!("{elapsed} / {}", work_scale(unit, ua)?))
 }
 
+/// A worker, or one labelled or counted machine such as "pump b".
+fn named(who: &str) -> bool {
+    let machine = ["pipe", "worker", "pump", "machine", "a", "one", "another"];
+    who.split_once(' ')
+        .is_some_and(|(kind, _)| machine.contains(&kind))
+        || matches!(who, "a" | "b" | "c")
+        || plain(who)
+}
+
 // Two independent workers can combine their individual job rates. Never
 // sum completion times or mix the durations of two different jobs.
 fn together(facts: &str, query: &str) -> Option<String> {
@@ -337,6 +449,7 @@ fn together(facts: &str, query: &str) -> Option<String> {
             && (object == "it" || object.split_whitespace().last() == Some(job))
     };
     if first == second
+        || [first, second].iter().any(|&who| !named(who))
         || (verb == "fill") != filling
         || (!action2.is_empty()
             && !action2
@@ -413,6 +526,9 @@ fn trip(facts: &str, query: &str) -> Option<String> {
         r"(?:a |an |the )?([a-z]+) ",
         r"(goes|went|drives?|drove|travels?|traveled|travelled|rides?|rode|walks?|walked|runs?|ran|cycles?|cycled) (.+)"
     )?;
+    if !plain(actor) && !pronoun(actor) {
+        return None;
+    }
     if query.contains("round trip") || query.contains("round-trip") {
         return round_trip(legs, &query);
     }
@@ -555,9 +671,9 @@ fn round_trip(legs: &str, query: &str) -> Option<String> {
 // Signed perpendicular components on a plane. Restrict to integral roots
 // so this path never chooses a rounding policy for the caller.
 fn displacement(facts: &str, query: &str) -> Option<String> {
-    let [legs] = fields!(
+    let [traveller, legs] = fields!(
         facts,
-        r"(?:a |an |the )?[a-z]+ (?:travels?|moves?|walks?|runs?|goes|sails?|flies|drives?) (.+?)",
+        r"(?:a |an |the )?([a-z]+) (?:travels?|moves?|walks?|runs?|goes|sails?|flies|drives?) (.+?)",
         r"(?: (?:across|on) (?:a |the )?[a-z]+)?"
     )?;
     let [asked] = fields!(
@@ -568,6 +684,9 @@ fn displacement(facts: &str, query: &str) -> Option<String> {
         query,
         r"(?:what is|find|calculate) (?:the|its|their) (?:straight-line distance (?:from|to) the (?:start|starting point|origin)|(?:net )?displacement magnitude|magnitude of (?:the |its )?(?:net )?displacement) in ([a-z]+)"
     ))?;
+    if !plain(traveller) && !pronoun(traveller) {
+        return None;
+    }
     let unit = |s: &str| match s {
         "km" | "kilometers" | "kilometres" => Some((true, 1000)),
         "m" | "meters" | "metres" => Some((true, 1)),
@@ -654,12 +773,15 @@ fn room_count(facts: &str, query: &str) -> Option<i32> {
     ) {
         return None;
     }
-    let [buffer, count, spans] = fields!(
+    let [kind, buffer, count, listed, spans] = fields!(
         facts,
-        r"each (?:workshop|class|meeting|session|event) (?:needs|requires) (?:its own|a separate|one) room ",
+        r"each (workshop|class|meeting|session|event) (?:needs|requires) (?:its own|a separate|one) room ",
         r"during the (?:session|event|meeting|class|workshop) and for ([a-z0-9-]+) minutes? of (?:cleanup|cleaning|turnaround) afterward\. ",
-        r"(?:the )?([a-z0-9-]+) (?:sessions|classes|workshops|meetings|events) (?:run|are|are scheduled for) (.+)"
+        r"(?:the )?([a-z0-9-]+) (sessions|classes|workshops|meetings|events) (?:run|are|are scheduled for) (.+)"
     )?;
+    if !matches!(listed, "sessions" | "events") && listed.strip_prefix(kind).is_none() {
+        return None;
+    }
     let cleanup = number(buffer)?;
     let count = positive(count)?;
     let mut events = Vec::new();
@@ -703,7 +825,7 @@ fn conditional_pair(facts: &str, query: &str) -> Option<String> {
         r"from ([a-z0-9-]+) ([a-z]+) and ([a-z0-9-]+) ([a-z]+)[.;] ",
         r"given that at least one (?:selected |chosen |drawn )?([a-z]+) is (?:an? )?([a-z]+)"
     )?;
-    if !same(items, item) || same(a, b) {
+    if !same(items, item) || same(a, b) || ![items, a, b].into_iter().all(plain) {
         return None;
     }
     let [event, category] = fields!(
@@ -1025,5 +1147,51 @@ mod tests {
         ] {
             assert_eq!(solve(task), None, "{task}");
         }
+    }
+
+    #[test]
+    fn work_that_cannot_be_shared_out_is_not_done_sooner_by_more() {
+        for task in [
+            "4 runners finish a race in 60 minutes. How many minutes will it take 8 runners to finish the race? Number only.",
+            "1 mother can produce a baby in 270 days. How many days will it take 9 mothers to produce a baby? Number only.",
+            "10 people complete a survey in 6 minutes. How many minutes will it take 20 people to complete the survey? Number only.",
+            "5 students write a test in 60 minutes. How many minutes will it take 10 students to write the test? Number only.",
+            "4 friends read a book in 8 days. How many days will it take 8 friends to read the book? Number only.",
+            "2 ovens bake a cake in 40 minutes. How many minutes will it take 4 ovens to bake the cake? Number only.",
+            "6 swimmers finish a course in 24 minutes. How many minutes will it take 2 swimmers to finish the course? Number only.",
+            "2 women can make a baby in 270 days. How many days will it take 6 women to make a baby? Number only.",
+            "3 kilns bake 6 pots in 90 minutes. How many minutes will it take 9 kilns to bake 6 pots? Number only.",
+            "4 students read 4 books in 12 days. How many days will it take 8 students to read 4 books? Number only.",
+            "8 students complete a task in 30 minutes. How many minutes will it take 4 students to complete the task? Number only.",
+            "2 mothers produce 2 babies in 270 days. How many mothers are needed to produce 2 babies in 90 days? Number only.",
+            "4 friends read 4 books in 8 days. How many books can 8 friends read in 4 days? Number only.",
+            "5 printers print 5 posters in 10 minutes. How many minutes will it take 50 printers to print 5 posters? Number only.",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        for (task, result) in [
+            ("2 mothers produce 2 babies in 270 days. How many days will it take 9 mothers to produce 9 babies?", "270"),
+            ("5 students write 5 tests in 60 minutes. How many tests will 12 students write in 60 minutes?", "12"),
+            ("4 builders build a wall in 6 days. How many days will it take 8 builders to build the same wall?", "3"),
+            ("2 machines make 40 lids in 10 minutes. How many minutes will it take 4 machines to make 40 lids?", "5"),
+        ] {
+            assert_eq!(solve(task).as_deref(), Some(result), "{task}");
+        }
+    }
+
+    #[test]
+    fn an_actor_or_event_is_named_and_the_same_throughout() {
+        for task in [
+            "Nobody drives 120 km at 60 km/h and then another 120 km at 40 km/h. What is the average speed for the entire trip in km/h?",
+            "Half travels 6 km north and 8 km east. Find the straight-line distance from the start in km.",
+            "Each can do a job in 6 hours and Ben can do it in 12 hours. Working together, how many hours will they take to complete it?",
+            "Each class needs a separate room during the class and for 15 minutes of cleaning afterward. Three meetings are 11:00-11:45, 11:30-12:00 and 12:00-13:00. How many rooms are needed?",
+        ] {
+            assert_eq!(solve(task), None, "{task}");
+        }
+        assert_eq!(
+            solve("I drive 120 km at 60 km/h and then another 120 km at 40 km/h. What is the average speed for the entire trip in km/h?").as_deref(),
+            Some("48")
+        );
     }
 }

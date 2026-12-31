@@ -66,17 +66,17 @@ async fn an_aim_names_the_functions_to_write() {
         assert_eq!(last, "Say in one sentence what is wrong. Then write each function you change, in full, in one ```python block.");
         let aimed = shown(engine, &named(&["scan", "Parser.atom"]), &[], false);
         let (same, last) = aimed.rsplit_once('\n').unwrap();
-        assert_eq!(same, front, "nothing else changes");
-        assert_eq!(last, "Write the whole corrected function scan, Parser.atom in one ```python block.");
+        assert!(same.starts_with(front), "nothing before it changes");
+        assert!(last.contains("Most likely: `scan` (app.py), `Parser.atom` (app.py)."));
         // A model that only talked is still told not to.
         assert!(shown(engine, &named(&["scan"]), &[], true)
-            .ends_with("function scan in one ```python block. Write only code, no other text."));
+            .ends_with(" Write only code, no other text."));
     })
     .await;
 }
 
 #[tokio::test]
-async fn a_gap_is_told_with_the_failure() {
+async fn a_gap_is_told_in_a_line() {
     let s = Scratch::new();
     let _lock = bench(&s).await;
     s.file("app.py", CODE);
@@ -88,7 +88,7 @@ async fn a_gap_is_told_with_the_failure() {
     };
     with_engine(&job(&s, &base), |engine| {
         let text = shown(engine, &Aim::default(), std::slice::from_ref(&gap), false);
-        assert!(text.contains(&format!("error: 1 is not 2\n{}\n", gap.line)));
+        assert!(text.contains(&format!("does not have yet:\n- {}\n", gap.line)));
     })
     .await;
 }
@@ -111,10 +111,10 @@ async fn a_part_can_be_switched_off() {
     let text = |engine: &mut Engine| shown(engine, &Aim::default(), &[], false);
     let with = with_engine(&all, text).await;
     let (front, rest) = with.split_once("\n# A way that works: ").unwrap();
-    let (cards, back) = rest.split_once("\n# Current content\n").unwrap();
+    let (cards, back) = rest.split_once("\n# Now\n").unwrap();
     assert!(cards.contains("Our limits\nCount from one."), "{cards}");
     let without = with_engine(&less, text).await;
-    assert_eq!(without, format!("{front}\n# Current content\n{back}"));
+    assert_eq!(without, format!("{front}\n# Now\n{back}"));
 
     let unknown = Job {
         without: vec!["cards".into(), "luck".into()],

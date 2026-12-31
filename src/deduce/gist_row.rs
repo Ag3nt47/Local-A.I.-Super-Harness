@@ -3,6 +3,7 @@
 
 use super::gist::{self, Form, Stmt};
 use super::text::{self, group, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Clue, Span, Who};
 use std::sync::LazyLock;
 
@@ -51,6 +52,7 @@ const WORDS: Table = &[
         "the one with|one with|the one that has|the one holding|the one containing|the one where|the one|same for|the same for|the same goes for|likewise for|the same is true of|as for",
         "",
     ),
+    ("one of", "oneof"),
     ("last|final", "last"),
     ("both", "both"),
     ("not|never", "not"),
@@ -63,7 +65,7 @@ const WORDS: Table = &[
     ("at least|no fewer than", ">="),
     ("at most|no more than", "<="),
     (
-        "is|are|was|were|has|have|had|holds|hold|contains|contain|sells|sell|sold|stored|stores|stands|stand|stood|standing|grew|grows|kept|keeps|keep|sits|sit|lies|lie|in|at|on|of|the|a|an|to|by|than|which|that|there|also|so|it|does|do|did|side|somewhere|anywhere|from|one of|with|gives|give|equals|makes|make|you get|we get|i get|uses|use|used|runs|run|works|work|owns|own|occupies|occupy|belongs|belong|goes|go|found|located|placed|put|set|row|line|corridor|street|road|hall|hallway|avenue|terrace|quay|passage|then|too|as|you|get",
+        "is|are|was|were|has|have|had|holds|hold|contains|contain|sells|sell|sold|stored|stores|stands|stand|stood|standing|grew|grows|kept|keeps|keep|sits|sit|lies|lie|in|at|on|of|the|a|an|to|by|than|which|that|there|also|so|it|does|do|did|side|somewhere|anywhere|from|with|gives|give|equals|makes|make|you get|we get|i get|uses|use|used|runs|run|works|work|owns|own|occupies|occupy|belongs|belong|goes|go|found|located|placed|put|set|row|line|corridor|street|road|hall|hallway|avenue|terrace|quay|passage|then|too|as|you|get",
         "",
     ),
 ];
@@ -530,6 +532,7 @@ pub(super) fn row(stmts: &[Stmt], names: &[String]) -> Option<String> {
         n,
         allowed: &[
             "seat", "num", "dL", "dR", "dW", "dE", "dN", "dS", "own", "them", "end", "beside",
+            "oneof",
         ],
         numbers: &[],
         story: false,
@@ -556,7 +559,8 @@ pub(super) fn row(stmts: &[Stmt], names: &[String]) -> Option<String> {
             .collect();
         let line = gist::careful(&reader(&CLUES), &words)
             .filter(|line| (line.contains('@') || line.contains('#')) && !stmt.ask)
-            .map(|line| tidy(&line));
+            .filter(|_| !vet::sidelong(&words))
+            .map(|line| tidy(&vet::unpicked(&line)));
         let line = line.map(|line| gist::echoed(line.trim_matches([' ', ',', ':', '-'])));
         let clue = line.as_deref().and_then(|line| compound(line, &read));
         if let Some(clue) = clue {
@@ -571,6 +575,8 @@ pub(super) fn row(stmts: &[Stmt], names: &[String]) -> Option<String> {
         }
         if gist::requests(stmt) {
             asks.push(stmt);
+        } else if vet::lavish(&stmt.words, n) {
+            return None;
         } else {
             let counted: Vec<usize> = (1..=n).collect();
             let spelt = full

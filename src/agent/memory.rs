@@ -138,7 +138,7 @@ impl Memory {
     pub fn rules(&self, tree: &Path, files: &[String], tier: Tier) -> String {
         for name in ["AGENTS", "CLAUDE"] {
             if let Ok(text) = fs::read_to_string(tree.join(format!("{name}.{}.md", tier.name()))) {
-                return super::trim::clip(&text, tier.room()).text;
+                return super::trim::prose(&text, tier.room());
             }
             let Ok(text) = fs::read_to_string(tree.join(format!("{name}.md"))) else {
                 continue;

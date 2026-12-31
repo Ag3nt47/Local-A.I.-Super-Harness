@@ -351,6 +351,11 @@ impl Page {
             .unwrap_or(at..at)
     }
 
+    /// Whether the reply form was read in this sentence.
+    pub(super) fn replies(&self, span: &Range<usize>) -> bool {
+        self.reply_at.iter().any(|at| span.contains(at))
+    }
+
     pub(super) fn seen_in(&self, span: Range<usize>) -> &str {
         self.seen.get(span).unwrap_or("")
     }
@@ -1173,7 +1178,7 @@ pub(super) fn sound(page: &Page, rules: &Rules) -> bool {
             return false;
         }
         // "Write nothing else" stands by itself after a semicolon.
-        let replied = page.reply_at.iter().any(|at| span.contains(at))
+        let replied = page.replies(&span)
             || re!([
                 concat!(
                     r"^\s*(?:and |but |please )*(?:write|reply|respond|answer|return|output|print|include|add|send",
@@ -1569,7 +1574,8 @@ pub(super) fn one_unit(page: &mut Page) -> bool {
         }
     }
     // "in thousands of crowns": one scale, and the bare unit nowhere else.
-    let scale = re!(r"\b(tens of thousands|thousands?|hundreds?|millions?)(?: of)? ([a-z]+)\b");
+    let scale =
+        re!(r"\b(tens of thousands|tens|dozens|thousands?|hundreds?|millions?)(?: of)? ([a-z]+)\b");
     let mut stated: Option<(String, String)> = None;
     let mut spans = Vec::new();
     for found in scale.captures_iter(&text) {

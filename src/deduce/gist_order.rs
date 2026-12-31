@@ -3,6 +3,7 @@
 
 use super::gist::{self, Form, Stmt};
 use super::text::{self, group, Lexicon, Reader, Table};
+use super::vet;
 use super::world::{self, Clue, Span, Who};
 use std::sync::LazyLock;
 
@@ -56,9 +57,10 @@ const WORDS: Table = &[
         "ppl",
     ),
     (
-        "in some order|in either order|in one order or the other|either way round|somewhere|finished|finish|finishes|finishing|came|come|comes|came in|come in|was|is|were|are|placed|ended|ended up|end up|crossed|crossing|cross|crosses|line|took|takes|got|did|does|do|in|by|of|there|home|in turn|also|too|had|has|have|been|with|across|over|race|event|contest|competition|to|arrived|arrives|arrive|reached|ranked|claimed|secured|earned|result|results|the|a|an|at|on|than|as|it|overall|eventually|order|standings|likewise|similarly|made|make|makes|held|holds|hold|occupy|occupies|occupied|that|this|so|then|final|finally|time|sheet|list|table|classification|one of",
+        "in some order|in either order|in one order or the other|either way round|somewhere|finished|finish|finishes|finishing|came|come|comes|came in|come in|was|is|were|are|placed|ended|ended up|end up|crossed|crossing|cross|crosses|line|took|takes|got|did|does|do|in|by|of|there|home|in turn|also|too|had|has|have|been|with|across|over|race|event|contest|competition|to|arrived|arrives|arrive|reached|ranked|claimed|secured|earned|result|results|the|a|an|at|on|than|as|it|overall|eventually|order|standings|likewise|similarly|made|make|makes|held|holds|hold|occupy|occupies|occupied|that|this|so|then|final|finally|time|sheet|list|table|classification",
         "",
     ),
+    ("one of", "oneof"),
 ];
 
 static CLUES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[gist::ASKER, WORDS]));
@@ -371,7 +373,7 @@ pub(super) fn race(stmts: &[Stmt], names: &[String]) -> Option<String> {
     let mut asks: Vec<&Stmt> = Vec::new();
     let setting = gist::Scene {
         n,
-        allowed: &["ppl", "pl", "them"],
+        allowed: &["ppl", "pl", "them", "oneof"],
         numbers: &[],
         story: false,
         deed: false,
@@ -382,7 +384,7 @@ pub(super) fn race(stmts: &[Stmt], names: &[String]) -> Option<String> {
             .filter(|line| line.contains('@') && !stmt.ask)
             .map(|line| {
                 gist::uncounted(
-                    &line
+                    &vet::unpicked(&line)
                         .replace("adj pl", "adj")
                         .replace("csc pl", "csc")
                         .replace("adj csc", "csc"),

@@ -1,6 +1,7 @@
 //! Tasks with lengths and prerequisites read from any layout: the shortest
 //! time for the whole plan with free hands or a few shared workers, and
 //! how far one task may overrun without lengthening it.
+use super::asked::{wants, Asks, LEAD, LEAST, UNITS};
 use super::packs::lists;
 use super::page::{
     is_plain_letter, measured, no_name, one_unit, order_keys, sound, words, Form, Page, Rules,
@@ -626,6 +627,16 @@ fn workers(page: &mut Page, kinds: &[String], tasks: usize) -> Option<Option<usi
         if !(us || agent) || value == tasks && value > 4 {
             continue;
         }
+        // "Each task is done by two workers" says what a task takes.
+        let lead = seen.get(page.sentence(at).start..at).unwrap_or("");
+        let shared = value > 1
+            && re!(r"\b(?:by|with|needs?|requires?|takes?|occupies|occupy|ties up|uses?|for)(?: (?:exactly|just|only|both|the|at least))*\s*$")
+            .is_match(lead)
+            && re!(r"\b(?:each|every|any|an?|no|one|all)(?: [a-z]+)? [a-z]+ (?:is|are|must|has|have|can|may|needs?|requires?|takes?|occup\w+|ties|uses?)\b")
+                .is_match(lead);
+        if shared {
+            return None;
+        }
         if !(1..=4).contains(&value) || stated.is_some_and(|known| known != value) {
             return None;
         }
@@ -693,6 +704,86 @@ fn bare_key(key: &str) -> String {
     };
     let kept: Vec<&str> = parts.iter().copied().filter(|part| !unit(part)).collect();
     if kept.is_empty() { parts } else { kept }.join("_")
+}
+
+/// Whether what is asked is the time until all is done, not the time of one
+/// task or half of them.
+fn of_the_whole(page: &Page, kinds: &[String]) -> bool {
+    let whole = re!([concat!(
+        r"\b(?:whole|entire|all|every\w*|complet\w*|finish\w*|done|takes?|ready|built|edited|over|makespan",
+        r"|critical path|project|job|plan|pass)\b",
+    ),]);
+    let one = re!(r"\b(?:an?|any|one|each|per|average)(?: single)? ([a-z]+)\b");
+    let asked = re!(r"\b(?:what|how|find|determine|calculate|compute|give|state)\b");
+    let mut said = false;
+    for (span, question) in page.sentences() {
+        let text = page.seen_in(span);
+        if !question && !asked.is_match(text) {
+            continue;
+        }
+        said |= whole.is_match(text);
+        let single = one.captures_iter(text).any(|found| {
+            found.get(1).is_some_and(|noun| {
+                let noun = noun.as_str();
+                re!(r"^(?:task|job|step|activity|operation|stage|phase)$").is_match(noun)
+                    || kinds.iter().any(|kind| kind == noun)
+            })
+        });
+        if question && single {
+            return false;
+        }
+    }
+    said
+}
+
+const TIME: &str = r"(?:time|duration|length|span|makespan|completion time|finishing time|finish time|project (?:length|duration|time))";
+const GIVE: &str = r"(?:slack|float|overrun|delay|leeway|margin|slippage|spare time)";
+
+/// The ways of asking for the length of the whole plan and for the slack of
+/// one task.
+fn lengths<'a>() -> Asks<'a> {
+    Asks {
+        heads: re!(&format!(
+            concat!(
+                "{lead} {least}(?: possible| total| overall| project)*(?: {units})? (?:{time}|amount of time)\\b",
+                "|{lead} {least}(?: possible)?(?: total)? number of (?P<noun>[a-z]+)\\b",
+                "|{lead} {least}(?: possible)? {units}\\b",
+                "|{lead} earliest(?: possible)?(?: time| {units}| moment| date)?\\b",
+                "|{lead} (?:total |overall )?(?:length|duration)(?: in {units})? of the (?:critical path|project|plan|schedule|whole|entire)\\b",
+                "|{lead} (?:makespan|critical path)\\b",
+                "|^how (?:long|soon|quickly|fast) (?:does|do|will|would|is|can|could|must|at|before|until)\\b",
+                "|^how (?:many|few) {units}(?: (?:does|do|will|would|is|are|can|could|must|at|pass|need|before|until|of {give}|longer|late|later|over|more))\\b",
+                "|^by how many {units}\\b|^how much (?:longer|later|{give}|extra time|spare time)\\b",
+                "|{lead} (?:(?:largest|greatest|maximum|most|longest|total|biggest)(?: possible)? )?(?:number of (?:extra |additional |spare )?{units}|{give})\\b",
+            ),
+            lead = LEAD,
+            least = LEAST,
+            units = UNITS,
+            time = TIME,
+            give = GIVE,
+        )),
+        tail: re!(&format!(
+            concat!(
+                r"^(?:all|every|everything|each|task|job|step|activity|complete\w*|finish\w*|done|build|built|run|runs|made|ready|until|till",
+                r"|before|after|which|when|if|by|least|most|best|minimum|take|takes|taken|over|pass|together",
+                r"|parallel|critical|path|project|length|duration|time|late|later|longer|long|than|stated|planned",
+                r"|delay\w*|overr[ua]n\w*|slip\w*|absorb\w*|alone|itself|own|its|without|making|lengthen\w*|extend\w*",
+                r"|prolong\w*|affect\w*|chang\w*|unchanged|any|bigger|beyond|extra|only|other|while|up|earliest|day|end|leave|answer|suppose|kept",
+                r"|{least}|{units}|{give}|push\w*|mov\w*|total|not|no|start|starts|begin|begins|still)$",
+            ),
+            least = LEAST,
+            units = UNITS,
+            give = GIVE,
+        )),
+        best: re!(&format!(
+            r"^(?:{TIME}|{GIVE}|{UNITS}|project|completion|finishing|finish|amount|number|path|time)$"
+        )),
+        counts: &|noun| re!(&format!("^{UNITS}$")).is_match(noun),
+        done: true,
+        says: re!(&format!(
+            r"^(?:times?|durations?|lengths?|makespan|slack|overrun|delay|total|{UNITS})$"
+        )),
+    }
 }
 
 pub(super) fn plan(mut page: Page, form: Form) -> Option<String> {
@@ -767,7 +858,7 @@ pub(super) fn plan(mut page: Page, form: Form) -> Option<String> {
         r"|cushion|(?:run|runs|go|goes) over|drag\w*)\b",
     ),]);
     let asked = soonest.find(&seen)?.start();
-    if !one_unit(&mut page) {
+    if !one_unit(&mut page) || !wants(&page, &lengths()) || !of_the_whole(&page, &kinds) {
         return None;
     }
     let free_hands = re!([concat!(

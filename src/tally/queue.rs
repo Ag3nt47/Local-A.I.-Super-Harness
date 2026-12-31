@@ -36,6 +36,50 @@ fn names(kind: &str, word: &str) -> bool {
     shared >= 5 && kind.len().abs_diff(word.len()) <= 3 && shared + 3 >= kind.len().min(word.len())
 }
 
+/// Words that may stand in a rule without changing it.
+#[rustfmt::skip]
+const KNOWN: &[&str] = &[
+    "stay", "remain", "stands", "hang", "hangs", "hanging", "sit", "sits", "side", "by", "form",
+    "forms", "put", "placed", "standing", "position", "positions", "slots", "spots", "shoulder",
+    "back", "gap", "gaps", "break", "interruption", "interruptions", "straight", "keep", "kept",
+    "directly", "immediately", "coming", "row", "line", "order", "always", "allowed", "permitted",
+    "at", "least", "one", "another", "doesn", "arranged", "neighbour", "neighbor", "left",
+    "separated", "displayed", "seated", "planted", "neighbouring", "neighboring", "lineup",
+];
+
+/// Whether a clause ties its things to one place in the row, or to a thing
+/// that is none of the kinds.
+fn placed(scan: &Scan, clause: std::ops::Range<usize>, spots: &[usize]) -> bool {
+    #[rustfmt::skip]
+    const PLACES: &[&str] = &[
+        "left", "right", "far", "first", "last", "start", "beginning", "end", "ends", "middle",
+        "centre", "center", "front", "rear", "nearest", "closest", "head", "tail", "edge",
+        "leftmost", "rightmost", "second", "third", "fourth", "wall", "corner", "corners",
+    ];
+    let beside = |at: usize| {
+        let after = if scan.seq(at, &["next", "to"]) || scan.seq(at, &["adjacent", "to"]) {
+            at + 2
+        } else if scan.is(
+            at,
+            &["beside", "alongside", "touching", "touch", "by", "near"],
+        ) {
+            at + 1
+        } else {
+            return false;
+        };
+        let thing = after + usize::from(scan.is(after, &["the", "a", "an", "my", "our"]));
+        thing > after && !spots.contains(&thing) && !spots.contains(&(thing + 1))
+    };
+    clause.into_iter().any(|at| {
+        // "End up", "from left to right", "side by side" are no places.
+        let idiom = scan.seq(at, &["end", "up"])
+            || scan.seq(at, &["left", "to", "right"])
+            || (at > 1 && scan.seq(at - 2, &["left", "to", "right"]));
+        let free = scan.toks.get(at).is_some_and(|tok| !tok.used);
+        (free && !idiom && scan.is(at, PLACES)) || beside(at)
+    })
+}
+
 pub(super) fn solve(scan: &Scan) -> Option<String> {
     #[rustfmt::skip]
     const ALLOWED: &[&str] = &[
@@ -49,7 +93,7 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         "displayed", "sequence", "sequences", "permutation", "permutations", "put", "lay",
         "laid", "stand", "standing", "hang", "hanging", "hung", "sit", "seated", "keep",
         "kept", "admissible", "allowed", "valid", "permitted", "open", "look", "like", "things",
-        "items", "position", "positions", "slot", "slots",
+        "items", "position", "positions", "slot", "slots", "leave",
     ];
     if !matches!(scan.reply, None | Some(Reply::Number)) {
         return None;
@@ -231,6 +275,21 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
         }
         kinds.push((name, usize::try_from(scan.num(*at)?).ok()?));
     }
+    // What every entry is called: "three club banners, two flag banners".
+    let common: Vec<String> = words.first().map_or(Vec::new(), |own| {
+        let every = |word: &str| {
+            words
+                .iter()
+                .all(|other| other.iter().any(|i| scan.low(*i) == word))
+        };
+        let said = own.iter().map(|i| scan.low(*i).to_string());
+        said.filter(|word| every(word)).collect()
+    });
+    for at in 0..scan.toks.len() {
+        if common.iter().any(|word| word == scan.low(at)) {
+            scan.take(at);
+        }
+    }
     for (own, at) in words.iter().zip(&entries) {
         scan.take(*at);
         for word in own {
@@ -402,6 +461,26 @@ pub(super) fn solve(scan: &Scan) -> Option<String> {
             }
             [kind] => {
                 let size = kinds.get(*kind)?.1;
+                // "Together beside the door", "together at the far left": a
+                // place in the row, or a neighbour that is no kind.
+                // Any other word there may turn the rule round: "a crime to
+                // have them together", "too large to stand together".
+                let turned = (start..end).any(|at| {
+                    let name = scan
+                        .toks
+                        .get(at)
+                        .is_some_and(|tok| tok.raw.starts_with(|c: char| c.is_ascii_uppercase()));
+                    let cue = near.contains(&at)
+                        || far.contains(&at)
+                        || denied.contains(&at)
+                        || spots.contains(&at);
+                    scan.low(at) == "too"
+                        || scan.seq(at, &["used", "to"])
+                        || (!cue && !name && scan.thing(at, KNOWN) && scan.thing(at, ALLOWED))
+                });
+                if turned || placed(scan, start..end, &spots) {
+                    return None;
+                }
                 // The size said with the name has to be the kind's.
                 for spot in &spots {
                     for at in start.max(spot.saturating_sub(2))..*spot {

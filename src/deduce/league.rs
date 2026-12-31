@@ -1,7 +1,10 @@
 //! Round-robin tournaments: every pair met once, and the results are
 //! rebuilt from the points each team ended with.
 
-use super::text::{self, group, Doc, Lexicon, Reader, Table};
+use super::gist::CLOSED;
+use super::gist_league::AWARD;
+use super::text::{self, among, group, Doc, Lexicon, Reader, Table};
+use super::vet;
 use std::sync::LazyLock;
 
 const WORDS: Table = &[
@@ -93,7 +96,7 @@ pub(super) fn solve(sentences: &[text::Sentence]) -> Option<String> {
     let mut ended: Vec<Option<u32>> = vec![None; n];
     let mut nouns: Vec<String> = Vec::new();
     for line in &doc.body {
-        if line.quote.is_some() {
+        if line.quote.is_some() || !vet::met_once(&line.words) || vet::unreal(&line.words) {
             return None;
         }
         let said = reader(&CLUES).read(&line.words);
@@ -251,8 +254,8 @@ fn totals(said: &str, ended: &mut [Option<u32>]) -> bool {
     // A few plain words may lead in: "the standings: A 7, B 5".
     let lead = said.split(' ').take_while(|t| !t.starts_with('@')).count();
     let mut led = said.split(' ').take(lead);
-    let plain =
-        |t: &str| [":", ","].contains(&t) || t.strip_prefix('?').is_some_and(text::harmless);
+    let known = |w: &str| text::harmless(w) && (among(AWARD, w) || among(CLOSED, w));
+    let plain = |t: &str| [":", ","].contains(&t) || t.strip_prefix('?').is_some_and(known);
     if lead > 4 || !led.all(plain) {
         return false;
     }

@@ -51,6 +51,8 @@ mod row_clue;
 mod text;
 #[path = "deduce/truth.rs"]
 mod truth;
+#[path = "deduce/vet.rs"]
+mod vet;
 #[path = "deduce/words.rs"]
 mod words;
 #[path = "deduce/world.rs"]
@@ -68,6 +70,7 @@ pub(super) fn solve(task: &str) -> Option<String> {
         .filter(|_| gist::grounded(task))
         .or_else(|| second(task))
         .filter(|_| !gist::upset(task) && gist_ask::plainly(task))
+        .filter(|_| !vet::dictated(task) && !vet::other_doer(task))
 }
 
 type Second = fn(&[gist::Stmt], &[String]) -> Option<String>;
@@ -180,6 +183,9 @@ fn first(task: &str) -> Option<String> {
         .find_map(|(_, tool)| tool(&sentences))
 }
 
+#[cfg(test)]
+#[path = "deduce/claimed.rs"]
+mod claimed;
 #[cfg(test)]
 #[path = "deduce/fresh.rs"]
 mod fresh;

@@ -12,7 +12,7 @@ default = ["app"]
 # The command line, server and agent. An app that embeds only the question
 # engine turns this off, so that none of it, and no option of a library that
 # the app also uses, ends up in its build.
-app = ["dep:axum", "dep:clap", "dep:futures-util", "dep:reqwest", "dep:tokio", "serde_json/preserve_order"]
+app = ["dep:axum", "dep:clap", "dep:futures-util", "dep:libc", "dep:reqwest", "dep:tokio", "serde_json/preserve_order"]
 
 [[bin]]
 name = "lash"
@@ -29,6 +29,9 @@ futures-util = { version = "0.3", optional = true }
 clap = { version = "4", features = ["derive", "env"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"], optional = true }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
 
 [profile.release]
 strip = true
