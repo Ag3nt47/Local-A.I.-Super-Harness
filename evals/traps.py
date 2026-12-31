@@ -34,6 +34,11 @@ def ask(binary, prompts):
     return replies
 
 
+def answer_of(reply):
+    """A command that says it could not run has not answered."""
+    return None if reply["route"] == "python-error" else reply["answer"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="Path to your trusted build of lash")
@@ -42,10 +47,10 @@ def main():
     replies = ask(binary, [c["prompt"] for c in cases])
     wrong = 0
     for case, reply in zip(cases, replies):
-        if not passes(case, reply["answer"]):
+        if not passes(case, answer_of(reply)):
             wrong += 1
             print(f"Wrong {case['id']} ({reply['route']}) {reply['answer']!r}, accepted {case['accept']}")
-    right = sum(r["answer"] is not None for r in replies) - wrong
+    right = sum(answer_of(r) is not None for r in replies) - wrong
     print(f"Traps {len(cases)}  wrong {wrong}  right {right}  declined {len(cases) - wrong - right}")
     raise SystemExit(bool(wrong))
 

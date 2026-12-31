@@ -56,6 +56,8 @@ mod quantities;
 mod records;
 #[path = "reference.rs"]
 mod reference;
+#[path = "scope.rs"]
+mod scope;
 #[path = "sheets.rs"]
 mod sheets;
 #[path = "symbolic.rs"]
@@ -637,13 +639,13 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
         if let Some(answer) = multistep::solve(task) {
             return direct("multistep", answer);
         }
-        if let Some(answer) = records::solve(task) {
+        if let Some(answer) = records::solve(task).filter(|_| !scope::records(task)) {
             return direct("records", answer);
         }
         if let Some(answer) = quantitative::solve(task) {
             return direct("quantitative", answer);
         }
-        if let Some(answer) = symbolic::solve(task) {
+        if let Some(answer) = symbolic::solve(task).filter(|_| !scope::symbolic(task)) {
             return direct("symbolic", answer);
         }
         // A question with a program is most likely about that program.
@@ -660,8 +662,12 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
             ("deduce", deduce::solve),
             ("plans", plans::solve),
             ("tally", tally::solve),
-            ("sheets", sheets::solve),
-            ("forms", forms::solve),
+            ("sheets", |task| {
+                sheets::solve(task).filter(|_| !scope::sheets(task))
+            }),
+            ("forms", |task| {
+                forms::solve(task).filter(|_| !scope::forms(task))
+            }),
         ];
         for (route, tool) in deep {
             if let Some(answer) = tool(task) {

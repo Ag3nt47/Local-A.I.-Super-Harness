@@ -20,6 +20,10 @@ class TrapTests(unittest.TestCase):
         self.assertFalse(traps.passes(case, '{"a":2}'))
         self.assertFalse(traps.passes({"accept": []}, "7"))
 
+    def test_a_command_that_could_not_run_has_not_answered(self):
+        self.assertIsNone(traps.answer_of({"route": "python-error", "answer": "SwitchBlade could not"}))
+        self.assertEqual(traps.answer_of({"route": "python", "answer": "7"}), "7")
+
 
 if __name__ == "__main__":
     unittest.main()

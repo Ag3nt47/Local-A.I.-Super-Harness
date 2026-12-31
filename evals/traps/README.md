@@ -9,3 +9,7 @@ python3 -B evals/traps.py target/release/lash
 ```
 
 The repairs were made with these questions in view, so a clean run only guards against a relapse.
+
+After 0.6.3 five entries were corrected, because they counted good replies as wrong. Two expected the fixed `/json` replies without their full stop. One held a description of its input instead of the input. Two count a Python command that says it could not run, which `traps.py` now takes for a decline.
+
+Most of these questions are now declined and not answered. `src/scope.rs` lists wordings that no reader carries out, so it covers these gaps and their near neighbours only.

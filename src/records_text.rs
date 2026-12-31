@@ -251,6 +251,11 @@ pub(super) fn edit(head: &str, data: &str) -> Option<String> {
     }
     tokens[target] = op[4].to_owned();
     if op.get(5).is_some() {
+        // Headlines put their verb in the present: "wins", "takes". Another
+        // word, as in "a new set menu", need not be the verb at all.
+        if !tokens[i].ends_with('s') {
+            return None;
+        }
         tokens[i] = past(&tokens[i])?;
     }
     Some(tokens.join(" "))

@@ -636,10 +636,10 @@
  },
  {
   "id": "trap-commands-12",
-  "prompt": "/json followed by 200 '[' and then 200 ']' (also 128 nested objects)",
+  "prompt": "/json [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
   "wrong": "Invalid JSON at line 1, column 128.",
   "accept": [
-   "Valid JSON"
+   "Valid JSON."
   ],
   "cause": "json-parser-limits-reported-as-syntax-errors (nesting depth)"
  },
@@ -648,7 +648,7 @@
   "prompt": "/json 1e999",
   "wrong": "Invalid JSON at line 1, column 5.",
   "accept": [
-   "Valid JSON"
+   "Valid JSON."
   ],
   "cause": "json-parser-limits-reported-as-syntax-errors (number range, lone surrogate)"
  },
@@ -657,7 +657,7 @@
   "prompt": "/json {\"a\": 1,\n\"b\": \"x\ny\"}",
   "wrong": "Invalid JSON at line 3, column 0.",
   "accept": [
-   "Invalid JSON at line 2, column 8"
+   "Invalid JSON at line 2, column 8."
   ],
   "cause": "json-error-position (raw newline in a string; also columns count bytes, so {\"é\":1 x} gives column 9 instead of 8)"
  },
