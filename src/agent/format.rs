@@ -308,7 +308,7 @@ const FIRST: [&str; 5] = [
 const CONTENT: &str = "# Current content";
 /// The headings that may follow the files.
 const LATER: [&str; 7] = [
-    "# Other files",
+    OTHERS,
     "# Lessons from earlier work",
     "# Your part now",
     "# A way that works",
@@ -317,6 +317,10 @@ const LATER: [&str; 7] = [
     "# Now",
 ];
 
+const OTHERS: &str = "# Other files";
+/// How the heading of a card begins. Its title follows.
+const CARD: &str = "# A way that works: ";
+
 /// How far a block of code has come in a copy of the prompt. Small models
 /// write the prompt down again, and change the code on their way.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -324,7 +328,10 @@ pub(super) enum Copied {
     /// Nothing but empty lines so far.
     #[default]
     Unknown,
+    /// Code of its own.
     No,
+    /// The same, and then a line that may be the heading above other files.
+    Maybe,
     Above,
     Files,
     /// Past the files. No code is to come.
@@ -338,8 +345,14 @@ impl Copied {
             Self::Unknown if line.is_empty() => self,
             Self::Unknown | Self::Above if line == CONTENT => Self::Files,
             Self::Unknown if FIRST.contains(&line) => Self::Above,
-            Self::Unknown => Self::No,
-            Self::Files if LATER.contains(&line) => Self::Below,
+            // Some write their code first and then go on with the prompt. Only
+            // what no comment would say counts here.
+            Self::Unknown | Self::No | Self::Maybe if line.starts_with(CARD) => Self::Below,
+            Self::Maybe if line.starts_with("== ") => Self::Below,
+            Self::Maybe if line.is_empty() => self,
+            Self::Unknown | Self::No | Self::Maybe if line == OTHERS => Self::Maybe,
+            Self::Unknown | Self::Maybe => Self::No,
+            Self::Files if LATER.contains(&line) || line.starts_with(CARD) => Self::Below,
             other => other,
         }
     }
@@ -349,6 +362,26 @@ impl Copied {
 pub(super) fn is_title(line: &str) -> bool {
     // The map of files stands above their content.
     line == "# Files" || FIRST.contains(&line) || LATER.contains(&line)
+}
+
+/// The code before the place where a block goes on with the prompt. Nothing
+/// when it does not.
+fn before_copy<'a>(body: &[&'a str]) -> Option<Vec<&'a str>> {
+    let (mut at, mut end) = (Copied::default(), 0);
+    for (n, line) in body.iter().enumerate() {
+        let before = at;
+        at = at.after(line);
+        match at {
+            Copied::Below => {
+                let end = if before == Copied::Maybe { end } else { n };
+                return Some(body[..end].to_vec());
+            }
+            Copied::Maybe if before != Copied::Maybe || line.trim_end() == OTHERS => end = n,
+            Copied::Above | Copied::Files => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The files of a copied prompt, without what stands around them and without
@@ -389,7 +422,9 @@ pub fn parts_and_end(
     let fenced = list.len();
     let (mut out, mut ends_open) = (Vec::new(), false);
     for (at, mut fence) in list.into_iter().enumerate() {
-        if let Some(files) = uncopied(&fence.body, known) {
+        let files = before_copy(&fence.body).or_else(|| uncopied(&fence.body, known));
+        // A file for people may well say such things.
+        if let Some(files) = files.filter(|_| !fence.quotes()) {
             fence.body = files;
         }
         let mut title = fence.title();
@@ -949,6 +984,31 @@ mod tests {
             "# Goal\nx = 1\n",
             "x = 1\n# Current content\n# Now\ny = 1\n",
             "# Current content\nx = 1\n",
+        ] {
+            let got = read_parts(&format!("```python\n{body}```"));
+            assert_eq!(got, [(None, body.into())]);
+        }
+    }
+
+    #[test]
+    fn code_that_goes_on_with_the_prompt_ends_there() {
+        let code = "def a():\n    return 2\n";
+        let want = [(Some("notes.py".to_owned()), code.to_owned())];
+        let others =
+            "# Other files\n== calc/lexer.py — may not change\ny = 1\n\n# Now\nThe check fails\n";
+        for more in [
+            others.to_owned(),
+            format!("# A way that works: Errors\nCheck inputs at the top.\n\n{others}"),
+            "# A way that works: Errors\nCheck inp".to_owned(),
+        ] {
+            let got = read_parts(&format!("```python\n# notes.py\n{code}\n{more}```\nDone."));
+            assert_eq!(got, want, "{more}");
+        }
+        // The same words as comments of real code.
+        for body in [
+            "x = 1\n# Other files\ny = 1\n",
+            "x = 1\n# Now\ny = 1\n# So far\nz = 1\n",
+            "# Other files\n\nx = 1\n",
         ] {
             let got = read_parts(&format!("```python\n{body}```"));
             assert_eq!(got, [(None, body.into())]);

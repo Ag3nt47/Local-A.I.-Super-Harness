@@ -37,4 +37,6 @@ This is weak evidence. Twelve tasks and one run could give a gap like this by lu
 
 **Long projects: no milestone out of 95, before the fix and after it.** The same model worked on the ten projects in `long/` with 300 seconds for each, once with the build from before the fix and once with the one after it. Both reached nothing and broke nothing, so this says nothing about the fix. The projects are too hard for this model in that time.
 
+**Qwen2.5-Coder 3B Instruct (Q4_K_M), 300 seconds per task: the agent solved 5 of 12 and the plain loop 1 of 12.** The two ways took turns on each task. The agent solved pages, group, roman, ranges and stats. The plain loop solved pages, and in 19 seconds where the agent took 90, 48 of them to measure a model it had not seen. No task was solved by the plain loop alone (exact sign test, p = 0.125, so this alone is weak evidence too). In 12 of 47 replies the model wrote its code and then went on with the prompt below it. That took 914 of 2,169 seconds, and most of those edits were refused. The agent has been changed since to end such a reply where the prompt begins.
+
 Earlier trials under 200 seconds per task, without a plain loop to compare: Llama 3.2 3B solved one of four tasks and Qwen2.5-Coder 0.5B none of those tried.

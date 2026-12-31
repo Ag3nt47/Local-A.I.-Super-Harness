@@ -290,6 +290,21 @@ mod tests {
                 true,
             ),
             (
+                "code that goes on with the prompt",
+                "```python\nx = 1\n\n# A way that works: Errors\n".into(),
+                true,
+            ),
+            (
+                "code that goes on with other files",
+                "```python\nx = 1\n\n# Other files\n== a.py\n".into(),
+                true,
+            ),
+            (
+                "a comment about other files",
+                "```python\nx = 1\n\n# Other files\ny = 1\n".into(),
+                false,
+            ),
+            (
                 "a comment like a heading",
                 "```python\nx = 1\n# Current content\ny = 1\n# Now\n".into(),
                 false,
