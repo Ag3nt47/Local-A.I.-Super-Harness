@@ -464,6 +464,12 @@ impl Fence<'_> {
         named(self.info).or_else(|| named(self.above).filter(|_| self.above.len() < 80))
     }
 
+    /// Whether it is a copy of the prompt that has not come to the files.
+    fn copies_above(&self) -> bool {
+        let lines = self.body.iter();
+        lines.fold(Copied::default(), |at, line| at.after(line)) == Copied::Above
+    }
+
     /// Whether it holds a file for people, which may have blocks of its own.
     fn quotes(&self) -> bool {
         let word = self.info.split_whitespace().next().unwrap_or("");
@@ -513,6 +519,11 @@ fn fences<'a>(reply: &'a str, known: &dyn Fn(&str) -> bool) -> (Vec<Fence<'a>>, 
         }
         let bare = info.trim().is_empty();
         if let Some(fence) = &mut open {
+            // A prompt quotes its tests above its files, and so does a copy.
+            if fence.copies_above() && all[at..].iter().any(|l| l.trim_end() == CONTENT) {
+                fence.body.push(line);
+                continue;
+            }
             let quotes = !bare && fence.quotes() && named(info).is_none();
             if marks < fence.marks || quotes || bare && quoted > 0 || in_string(fence, &all[at..]) {
                 if marks >= fence.marks {
@@ -926,6 +937,13 @@ mod tests {
         let whole = copy("x = 2\n");
         let half = whole.split("== calc/lexer").next().unwrap();
         assert_eq!(read_parts(half), want);
+        // The prompt has a block of its own around a test.
+        let quoted = whole.replace(
+            "Make it 2.\n",
+            "Make it 2.\nThe test, from tests/a.py:\n```\ndef test_a():\n    assert x == 2\n```\n",
+        );
+        assert_ne!(quoted, whole);
+        assert_eq!(read_parts(&quoted), want);
         // Such a line alone makes no copy.
         for body in [
             "# Goal\nx = 1\n",

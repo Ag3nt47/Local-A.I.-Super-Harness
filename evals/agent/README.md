@@ -35,4 +35,6 @@ This is weak evidence. Twelve tasks and one run could give a gap like this by lu
 
 **A second run after a fix: again 4 of 12, the same four.** In the first run the model wrote the whole prompt down inside its code block in 18 of 97 replies, and that took 673 of 1,764 seconds. The agent now takes the code out of such a copy and stops waiting once it is past the files. In the second run 19 of 86 replies were copies. They took 465 of 1,631 seconds, and none was refused as a syntax error any more. No further task was solved. In `merge` the agent passed the tests of the project and missed a hidden case: a plain value replaced by nested settings.
 
+**Long projects: no milestone out of 95, before the fix and after it.** The same model worked on the ten projects in `long/` with 300 seconds for each, once with the build from before the fix and once with the one after it. Both reached nothing and broke nothing, so this says nothing about the fix. The projects are too hard for this model in that time.
+
 Earlier trials under 200 seconds per task, without a plain loop to compare: Llama 3.2 3B solved one of four tasks and Qwen2.5-Coder 0.5B none of those tried.

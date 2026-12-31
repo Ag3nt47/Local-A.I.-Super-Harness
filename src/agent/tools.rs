@@ -547,6 +547,10 @@ impl<'a> Kit<'a> {
         for (path, text) in placed {
             let cut = cut && end.as_ref() == Some(&path);
             let prose = super::format::is_prose(&path);
+            // Before anything is put together, or lines could come in twice.
+            let shown = self.atlas.page(&path).map_or("", |p| p.text.as_str());
+            let text = filled(&text, shown)
+                .map_err(|gap| format!("The file has a gap: {gap}\nWrite out every line."))?;
             let old = self.atlas.page(&path).filter(|_| !prose);
             let fitted = match old {
                 _ if !self.may_change(&path) => continue,
@@ -599,6 +603,12 @@ impl<'a> Kit<'a> {
         if !content.ends_with('\n') {
             content.push('\n');
         }
+        content = match filled(&content, old.as_deref().unwrap_or("")) {
+            Ok(whole) => whole,
+            Err(gap) => {
+                return refused(format!("The file has a gap: {gap}\nWrite out every line."))
+            }
+        };
         if let Some(gap) = placeholder(&content, old.as_deref().unwrap_or("")) {
             return refused(format!("The file has a gap: {gap}\nWrite out every line."));
         }
@@ -665,7 +675,13 @@ impl<'a> Kit<'a> {
             Err(hint) => refused(hint),
             Ok(new) if new == old => refused("That edit changes nothing."),
             Ok(new) => {
-                if let Some(gap) = placeholder(replace, &old) {
+                let gap = placeholder(replace, &old).or_else(|| {
+                    replace
+                        .lines()
+                        .find(|l| hidden(l).is_some())
+                        .map(str::to_owned)
+                });
+                if let Some(gap) = gap {
                     return refused(format!(
                         "The new text has a gap: {gap}\nWrite out every line."
                     ));
@@ -777,6 +793,44 @@ fn unfenced(text: &str) -> &str {
         return text;
     }
     body
+}
+
+/// The lines that `[lines 3-9 not shown]` stands for, as a prompt says it of a
+/// long file.
+fn hidden(line: &str) -> Option<(usize, usize)> {
+    let range = line
+        .trim()
+        .strip_prefix("[lines ")?
+        .strip_suffix(" not shown]")?;
+    let (from, to) = range.split_once('-')?;
+    Some((from.parse().ok()?, to.parse().ok()?))
+}
+
+/// A text in which the lines that the prompt left out are back in their
+/// place. The mark may stand within a function, so it cannot just go. Marks
+/// that do not fit the file are a gap, and the first one is the error.
+fn filled(new: &str, old: &str) -> std::result::Result<String, String> {
+    if !new.lines().any(|l| hidden(l).is_some()) {
+        return Ok(new.to_owned());
+    }
+    let lines: Vec<&str> = old.lines().collect();
+    let (mut out, mut last) = (String::with_capacity(old.len()), 0);
+    for line in new.lines() {
+        if let Some((from, to)) = hidden(line) {
+            if from <= last || to < from || to > lines.len() {
+                return Err(line.trim().to_owned());
+            }
+            for line in &lines[from - 1..to] {
+                out += line;
+                out.push('\n');
+            }
+            last = to;
+        } else {
+            out += line;
+            out.push('\n');
+        }
+    }
+    Ok(out)
 }
 
 /// "… rest of the code …" in place of the code.
@@ -1328,6 +1382,35 @@ mod tests {
         let part = "const pick = (a, now = Date.now(), ok = () => true) => {\n  return 2;\n};\n";
         let want = old.replace("return 1;", "return 2;");
         assert_eq!(reply("a.js", old, part, false).unwrap(), want);
+    }
+
+    #[test]
+    fn lines_that_were_not_shown_come_back() {
+        let old = "import re\n\n\ndef a(x):\n    x += 1\n    x += 2\n    return x\n\n\ndef b():\n    return 1\n\n\ndef c():\n    return 3\n";
+        // The first mark hides a part of a function.
+        let text = "[lines 1-3 not shown]\ndef a(x):\n[lines 5-6 not shown]\n    return x\n\n\ndef b():\n    return 2\n[lines 12-15 not shown]\n";
+        let want = old.replace("return 1", "return 2");
+        assert_eq!(filled(text, old).unwrap(), want);
+        assert_eq!(reply("a.py", old, text, false).unwrap(), want);
+        for wrong in [
+            "[lines 5-3 not shown]\n",
+            "[lines 0-3 not shown]\n",
+            "[lines 9-16 not shown]\n",
+            "[lines 5-6 not shown]\n[lines 2-3 not shown]\n",
+        ] {
+            let text = format!("def b():\n    return 2\n{wrong}");
+            assert!(filled(&text, old).is_err(), "{wrong}");
+            // Refused before it gets to the file.
+            assert!(reply("a.py", old, &text, false).is_err(), "{wrong}");
+        }
+        assert_eq!(filled("x = [1]\n", old).unwrap(), "x = [1]\n");
+        // A mark in a class, around a method that changed.
+        let class = "class A:\n    def a(self):\n        return 1\n\n    def b(self):\n        return 2\n\n    def c(self):\n        return 3\n";
+        let text = "class A:\n[lines 2-4 not shown]\n    def b(self):\n        return 7\n[lines 7-9 not shown]\n";
+        assert_eq!(
+            reply("a.py", class, text, false).unwrap(),
+            class.replace("return 2", "return 7")
+        );
     }
 
     #[test]

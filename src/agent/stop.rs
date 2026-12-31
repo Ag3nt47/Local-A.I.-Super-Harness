@@ -129,6 +129,8 @@ impl<'a> Seen<'a> {
 
     fn line(&mut self, line: &'a str) {
         match (Fence::read(line), &self.open) {
+            // A copy of the prompt has the tests in blocks of their own.
+            (Some(_), Some(_)) if self.copied == Copied::Above => {}
             (Some(end), Some(start)) if start.closed_by(&end) => {
                 self.code |= start.holds_code();
                 self.open = None;
@@ -279,6 +281,12 @@ mod tests {
             (
                 "a copy of the prompt, past its files",
                 "```python\n# Goal\nGo\n\n# Current content\n== a.py\nx = 1\n\n# Now\n".into(),
+                true,
+            ),
+            (
+                "a copy of a prompt that quotes a test",
+                "```python\n# Goal\nGo\n```\nassert x\n```\n# Current content\n== a.py\nx = 1\n\n# Now\n"
+                    .into(),
                 true,
             ),
             (
