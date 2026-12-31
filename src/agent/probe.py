@@ -23,6 +23,7 @@ ended = 0
 open_calls = {}
 whose = {}
 paths = {}
+names_of = {}
 
 
 def kind(path):
@@ -49,13 +50,38 @@ def show(value):
     return text if len(text) <= WIDE else text[: WIDE - 2] + " …"
 
 
+def full_name(code):
+    """A function's name with its classes. Python has it from 3.11 on, and
+    before that it is read from the file."""
+    if hasattr(code, "co_qualname"):
+        return code.co_qualname
+    file = code.co_filename
+    if file not in names_of:
+        found = names_of[file] = {}
+
+        def walk(outer, before):
+            for inner in outer.co_consts:
+                if hasattr(inner, "co_firstlineno"):
+                    name = before + inner.co_name
+                    found[inner.co_name, inner.co_firstlineno] = name
+                    # A function has names of its own, and a class body has not.
+                    walk(inner, name + (".<locals>." if inner.co_flags & 2 else "."))
+
+        try:
+            with open(file, "rb") as source:
+                walk(compile(source.read(), file, "exec", dont_inherit=True), "")
+        except Exception:
+            pass
+    return names_of[file].get((code.co_name, code.co_firstlineno), code.co_name)
+
+
 def place(code):
     """A function's file and name. What is defined in a function belongs to it."""
     file = code.co_filename
     if file not in paths:
         # Asking the disk for every call would take longer than the test.
         paths[file] = os.path.realpath(file)[len(ROOT):].replace(os.sep, "/")
-    return paths[file], getattr(code, "co_qualname", code.co_name).split(".<locals>")[0]
+    return paths[file], full_name(code).split(".<locals>")[0]
 
 
 def cut():
@@ -94,7 +120,7 @@ def trace(frame, event, arg):
         return None
     names = code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]
     given = [show(frame.f_locals.get(n)) for n in names if n not in ("self", "cls")]
-    row = [depth, getattr(code, "co_qualname", code.co_name).split("<locals>.")[-1], ", ".join(given), "did not return", line, file, None, place(code), KEEP]
+    row = [depth, full_name(code).split("<locals>.")[-1], ", ".join(given), "did not return", line, file, None, place(code), KEEP]
     calls.append(row)
     open_calls[frame] = row
     error = ""
