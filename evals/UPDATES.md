@@ -4,7 +4,27 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-SwitchBlade 0.6.2 keeps every answer of 0.6.0. Together with 0.6.1 it changes how the engine is delivered. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f), so this is a repeat of the 0.6.0 measurement on the new build and not a further gain. The [manifest](update.json) records the source trees.
+SwitchBlade 0.6.3 repairs a serious fault of 0.6.0 to 0.6.2 and stays perfect on the completed levels. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records the source trees.
+
+**The fault.** When a check of `lash work` ran past its time limit on Linux, it was stopped with `kill -9 -PID`. The `kill` program of many Linux systems reads that as process -1, every process it may stop, if the number begins with 1. This ended whole CI machines. The group is now ended with a system call, and a test proves that a bystander survives. macOS and Windows were not affected in our checks.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Third wording](restated/README.md) | 7 → 100 | Met | 234.235 → 0.853 | −99.6% | Met |
+| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.503 → 0.648 | +28.7% | Missed |
+| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.647 → 0.800 | +23.7% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.243 → 0.275 | +12.8% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.193 → 0.185 | −4.2% | Missed |
+
+The full Python sample passed 800/800 in 1.290 seconds. The audit of 300 earlier prompts kept 52 correct direct answers with none wrong. The fourth wording was not measured again. Of the 329 [trap questions](traps/README.md) that 0.6.2 is known to misread, this build still answers 139 wrongly. It declines 181 and gets 9 right.
+
+**The first run of this candidate failed.** It scored 98 on the mixed tasks, because new checks against misread questions turned two good ones away. One took the verb "apply" for an adverb, the other did not see that "the full loop" is the loop trail. Both causes were repaired and every suite was run again. The table shows the second run.
+
+New since 0.6.2 are assisted answers, an MCP server (`lash mcp`) and a rework of the agent for long coding work. The agent has not yet been measured again with real models.
+
+### Embedded engine
+
+SwitchBlade 0.6.2 keeps every answer of 0.6.0. Together with 0.6.1 it changes how the engine is delivered. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f), so this is a repeat of the 0.6.0 measurement on the new build and not a further gain. Its exports remain as `engine.jsonl` and `engine-full.jsonl`.
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|

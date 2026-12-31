@@ -35,22 +35,24 @@ SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ol
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
-### 0.6.2 · current results
+### 0.6.3 · current results
 
-[SwitchBlade 0.6.2](evals/UPDATES.md#current-candidate) was measured against 0.5.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first five rows are **development workloads**: the tools were built or widened with those questions in view.
+**Update from 0.6.0, 0.6.1 or 0.6.2 if you use `lash work` on Linux.** A check that ran past its time limit could stop every process you own. [What happened](evals/UPDATES.md#current-candidate).
 
-| Workload | 0.5.0 | 0.6.2 | Total time |
+[SwitchBlade 0.6.3](evals/UPDATES.md#current-candidate) was measured against 0.5.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first five rows are **development workloads**: the tools were built or widened with those questions in view.
+
+| Workload | 0.5.0 | 0.6.3 | Total time |
 |---|---:|---:|---:|
-| [Third wording of the harder tasks](evals/restated/README.md) | 7/100 | 100/100 | 218.503 s → 0.870 s (−99.6%) |
-| [Rewrites of the harder tasks](evals/rewrites/README.md) | 100/100 | 100/100 | 0.531 s → 0.725 s (+36.6%) |
-| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.621 s → 0.784 s (+26.2%) |
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.264 s → 0.308 s (+16.5%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.207 s → 0.188 s (−9.4%) |
+| [Third wording of the harder tasks](evals/restated/README.md) | 7/100 | 100/100 | 234.235 s → 0.853 s (−99.6%) |
+| [Rewrites of the harder tasks](evals/rewrites/README.md) | 100/100 | 100/100 | 0.503 s → 0.648 s (+28.7%) |
+| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.647 s → 0.800 s (+23.7%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.243 s → 0.275 s (+12.8%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.193 s → 0.185 s (−4.2%) |
 | [A fourth wording, at first sight](evals/fourth/README.md) | 2/100 | 18/100 | 203.638 s → 179.299 s (−12.0%) |
 
-On the first five workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/engine-full.jsonl) passed 800/800 in 1.272 seconds.
+On the first five workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/repaired-full.jsonl) passed 800/800 in 1.290 seconds.
 
-**The last row is the one to read before trusting the others.** It was measured with 0.6.0, whose question tools 0.6.2 keeps. A new group of authors wrote each question a fourth time, and nobody working on the tools saw their text. The tools answered 17 of those 100, all correctly, where 0.5.0 answered 1. That is real progress on new wording, and it still leaves 83 of 100 to the model. That [fourth wording](evals/fourth/README.md) is the open level.
+**The last row is the one to read before trusting the others.** It was measured with 0.6.0 and not again since. A new group of authors wrote each question a fourth time, and nobody working on the tools saw their text. The tools answered 17 of those 100, all correctly, where 0.5.0 answered 1. That is real progress on new wording, and it still leaves 83 of 100 to the model. That [fourth wording](evals/fourth/README.md) is the open level.
 
 **Reading got slower on questions 0.5.0 already knew**, by one to two milliseconds each. The tools now account for every sentence before they answer. We put 6,743 altered questions to this round's tools, each with one added sentence that changes the task. The tools declined all but ten. In those ten the sentence had landed inside a letter template, so copying it was right.
 
