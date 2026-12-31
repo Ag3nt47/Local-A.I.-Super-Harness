@@ -16,6 +16,10 @@ static WRITER: Mutex<()> = Mutex::new(());
 const LIMIT: u64 = 1024 * 1024;
 pub const OUTCOMES: [&str; 4] = ["correct", "wrong", "format", "incomplete"];
 
+/// Stages that say where an answer came from. A plain reply of the model is
+/// `done`.
+const ANSWERED: [&str; 4] = ["direct", "checked", "computed", "unsolved"];
+
 pub struct Trace {
     pub id: String,
     path: Option<PathBuf>,
@@ -235,7 +239,8 @@ struct Summary {
     routing: Vec<u64>,
     first: Vec<u64>,
     failures: usize,
-    direct: usize,
+    /// Successful answers by stage, in the order of [`ANSWERED`].
+    answered: [usize; ANSWERED.len()],
     added: u64,
     outcomes: BTreeMap<&'static str, usize>,
 }
@@ -250,17 +255,25 @@ impl Summary {
             self.routing.push(t);
         }
         self.failures += usize::from(failed);
-        self.direct += usize::from(!failed && row["stage"] == "direct");
+        for (stage, count) in ANSWERED.iter().zip(&mut self.answered) {
+            *count += usize::from(!failed && row["stage"] == *stage);
+        }
         self.added = self
             .added
             .saturating_add(row["added_chars"].as_u64().unwrap_or_default());
     }
 
     fn report(&mut self, name: &str) -> String {
-        let mut text = format!("{name}  requests={}  failed={}  added_chars={}  routing_us={}  first_byte_ms={}  total_ms={}  direct={}  rated={}",
+        let mut text = format!("{name}  requests={}  failed={}  added_chars={}  routing_us={}  first_byte_ms={}  total_ms={}",
             self.total.len(), self.failures, self.added,
-            percentiles(&mut self.routing), percentiles(&mut self.first), percentiles(&mut self.total),
-            self.direct, self.outcomes.values().sum::<usize>());
+            percentiles(&mut self.routing), percentiles(&mut self.first), percentiles(&mut self.total));
+        for (stage, count) in ANSWERED.iter().zip(self.answered) {
+            text.push_str(&format!("  {stage}={count}"));
+        }
+        text.push_str(&format!(
+            "  rated={}",
+            self.outcomes.values().sum::<usize>()
+        ));
         for name in OUTCOMES {
             text.push_str(&format!(
                 "  {name}={}",
@@ -514,6 +527,36 @@ mod tests {
         assert!(report.contains("rated=0  correct=0"));
         assert!(!report.contains("Recent quality misses"));
         fs::remove_file(previous(&path)).unwrap();
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn stats_count_who_answered_by_route() {
+        let path = test_path();
+        for (route, status, stage) in [
+            ("math", 200, "direct"),
+            ("own", 200, "computed"),
+            ("own", 200, "computed"),
+            ("own", 200, "unsolved"),
+            ("own", 200, "done"),
+            ("own", 502, "checked"),
+            ("gap", 200, "checked"),
+        ] {
+            let mut trace = Trace::new(Some(path.clone()));
+            trace.routed(route, None, 0);
+            trace.finish(status, stage);
+        }
+        let report = stats(&path).unwrap();
+        for (route, counts) in [
+            ("All", "direct=1  checked=1  computed=2  unsolved=1"),
+            ("math", "direct=1  checked=0  computed=0  unsolved=0"),
+            ("own", "direct=0  checked=0  computed=2  unsolved=1"),
+            ("gap", "direct=0  checked=1  computed=0  unsolved=0"),
+        ] {
+            assert!(report
+                .lines()
+                .any(|line| line.starts_with(route) && line.contains(counts)));
+        }
         fs::remove_file(path).unwrap();
     }
 

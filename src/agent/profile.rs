@@ -171,6 +171,8 @@ pub async fn measure(backend: &Backend, limit: Duration) -> Result<Fit> {
             temperature: 0.0,
             seed: 1,
             room: q.room,
+            stop: None,
+            until: None,
         };
         let reply = backend.ask(&ask).await?;
         tokens += reply.output_tokens;
@@ -214,9 +216,10 @@ impl Fit {
             _ => (false, 2, 12, 5, 80),
         };
         self.tries = if mean < 85 { 3 } else { 2 };
-        // Code inside a JSON string is where small models slip.
+        // Code inside a JSON string is where small models slip, and a quote of
+        // the old lines has to be exact. Whole functions need neither.
         let (blocks, edits) = (self.blocks.unwrap_or(0), self.edits.unwrap_or(0));
-        self.code = edits < 50 || blocks >= 50 && (mean < 85 || blocks > edits);
+        self.code = edits < 50 || blocks >= 50 && (mean < 85 || blocks >= edits);
         self.rewrite = self.rewrites.unwrap_or(0) > self.edits.unwrap_or(0);
     }
 

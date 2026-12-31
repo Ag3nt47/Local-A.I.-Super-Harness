@@ -21,6 +21,11 @@ class NoRedirect(HTTPRedirectHandler):
 HTTP = build_opener(ProxyHandler({}), NoRedirect)
 HERE = Path(__file__).resolve().parent
 GROUPS = {"code": 40, "reasoning": 40, "general": 20}
+OTHER_GROUPS = {"forge": {"code": 60, "planning": 40}}
+
+
+def groups_of(folder):
+    return OTHER_GROUPS.get(folder.name, GROUPS)
 
 
 def read_suite(folder=HERE):
@@ -28,7 +33,7 @@ def read_suite(folder=HERE):
         import crux
         return crux.load(folder / "cruxeval.jsonl")
     cases = []
-    for group, size in GROUPS.items():
+    for group, size in groups_of(folder).items():
         items = json.loads((folder / (group + ".json")).read_text(encoding="utf-8"))
         if len(items) != size:
             raise ValueError("Incomplete group " + group)
@@ -86,11 +91,11 @@ def schedule(cases, paths):
                 yield case, orders[i % len(orders)][offset]
 
 
-def ask(base, model, prompt):
+def ask(base, model, prompt, limit=64):
     url = urlsplit(base)
     if url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"} or url.username:
         raise ValueError("Expected a local HTTP endpoint")
-    data = json.dumps(dict(model=model, temperature=0, max_tokens=64, stream=False,
+    data = json.dumps(dict(model=model, temperature=0, max_tokens=limit, stream=False,
                            messages=[dict(role="user", content=prompt)])).encode()
     req = Request(base.rstrip("/") + "/chat/completions", data, {"Content-Type": "application/json"})
     start = time.perf_counter()
@@ -98,9 +103,16 @@ def ask(base, model, prompt):
         obj = json.load(response)
         elapsed = time.perf_counter() - start
         request_id = response.headers.get("x-lash-id")
+        answered_by = response.headers.get("x-lash-answer")
     choice = obj['choices'][0]
-    return dict(seconds=round(elapsed, 6), request=request_id, answer=choice['message']['content'],
-                finish=choice.get('finish_reason'), tokens=obj.get('usage', {}).get('completion_tokens'))
+    row = dict(seconds=round(elapsed, 6), request=request_id, answer=choice['message']['content'],
+               finish=choice.get('finish_reason'), tokens=obj.get('usage', {}).get('completion_tokens'))
+    if answered_by:
+        row['answered_by'] = answered_by
+    # The model's own words behind a computed answer show whether it accepted what it was shown.
+    if isinstance(obj.get('lash'), dict) and 'work' in obj['lash']:
+        row['work'] = obj['lash']['work']
+    return row
 
 
 def attach_metrics(rows, name, path):
@@ -124,6 +136,25 @@ def attach_metrics(rows, name, path):
         raise ValueError(f"Missing {len(by_id)} requests in {path}")
 
 
+def answerers(rows, cases):
+    """Who gave the answers. Assisted ones stay apart from those of the exact tools."""
+    by_id = {c['id']: c for c in cases}
+    lines = ["| Path | Answered by | Answers | Right | Wrong | Total (s) | Output tokens |",
+             "|---|---|---:|---:|---:|---:|---:|"]
+    for name in dict.fromkeys(r['path'] for r in rows if 'answered_by' in r):
+        ours = [r for r in rows if r['path'] == name]
+        kinds = ['tool', 'checked', 'computed', 'unsolved', 'model']
+        kinds += sorted({r.get('answered_by', 'unlabelled') for r in ours} - set(kinds))
+        for kind in kinds:
+            group = [r for r in ours if r.get('answered_by', 'unlabelled') == kind]
+            right = sum(score(by_id[r['id']], r['answer']) for r in group)
+            # A lane that says it has no answer is not right, but it misleads nobody.
+            wrong = '-' if kind == 'unsolved' else len(group) - right
+            lines.append(f"| {name} | {kind} | {len(group)} | {right} | {wrong} | "
+                         f"{sum(r['seconds'] for r in group):.3f} | {sum(r.get('tokens') or 0 for r in group)} |")
+    return '\n'.join(lines)
+
+
 def report(rows, folder=HERE):
     if not rows or any(row.get("partial") for row in rows):
         raise ValueError("Incomplete run. Only a finished export can be scored.")
@@ -139,7 +170,7 @@ def report(rows, folder=HERE):
             row = index[case['id'], name]
             if row['passed'] != score(case, row['answer']):
                 raise ValueError("Saved score disagrees with the benchmark for " + case['id'])
-    groups = {'All': cases, **{g.title(): [c for c in cases if c['group'] == g] for g in GROUPS}}
+    groups = {'All': cases, **{g.title(): [c for c in cases if c['group'] == g] for g in groups_of(folder)}}
     if 'stage' in index[cases[0]['id'], 'SwitchBlade']:
         for direct, label in [(True, 'Handled locally'), (False, 'Sent to model')]:
             groups[label] = [c for c in cases if
@@ -176,6 +207,8 @@ def report(rows, folder=HERE):
                          f"| {count}/{len(group)} | {extra} | {med:g} |")
     import scorecard
     lines.extend(["", scorecard.report(rows, cases)])
+    if any('answered_by' in r for r in rows):
+        lines.extend(["", answerers(rows, cases)])
     return '\n'.join(lines)
 
 
@@ -213,7 +246,7 @@ def run(args, paths, cases, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "restated", "fourth", "crux"), default="original")
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "restated", "fourth", "forge", "crux"), default="original")
     parser.add_argument("--replay", type=Path, help="Score an existing JSONL run offline")
     parser.add_argument("--model", help="Model ID accepted by all endpoints")
     parser.add_argument("--direct", default="http://127.0.0.1:11434/v1")

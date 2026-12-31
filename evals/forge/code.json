@@ -1,0 +1,686 @@
+[
+ {
+  "id": "forge-c01",
+  "prompt": "Ticket VM-212. Our toy stack machine is below. As it stands, CALL gives the callee a fresh handler list, so a trap that is not handled inside a function travels up to the caller (see the `except Trap` block in `run`).\n\nclass Trap(Exception):\n    def __init__(self, code):\n        super().__init__(code)\n        self.code = code\n\n\nclass Frame:\n    def __init__(self, code, args):\n        self.code = code\n        self.pc = 0\n        self.slots = list(args) + [0] * 4\n        self.stack = []\n        self.handlers = []\n\n\nclass Machine:\n    def __init__(self, funcs):\n        self.funcs = {k: [tuple(s.split()) for s in v.split(';')]\n                      for k, v in funcs.items()}\n        self.out = []\n        self.ticks = 0\n\n    def run(self, name, *args):\n        f = Frame(self.funcs[name], args)\n        while True:\n            op, *arg = f.code[f.pc]\n            f.pc += 1\n            self.ticks += 1\n            try:\n                done, value = self.step(f, op, arg)\n                if done:\n                    return value\n            except Trap as t:\n                if not f.handlers:\n                    raise\n                target, depth = f.handlers.pop()\n                del f.stack[depth:]\n                f.stack.append(t.code)\n                f.pc = target\n\n    def step(self, f, op, arg):\n        s = f.stack\n        n = int(arg[-1]) if arg and arg[-1].lstrip('-').isdigit() else 0\n        if op == 'push':\n            s.append(n)\n        elif op == 'load':\n            s.append(f.slots[n])\n        elif op == 'store':\n            f.slots[n] = s.pop()\n        elif op in ('add', 'sub', 'mul', 'mod'):\n            b, a = s.pop(), s.pop()\n            if op == 'mod' and b == 0:\n                raise Trap(77)\n            s.append({'add': a + b, 'sub': a - b, 'mul': a * b,\n                      'mod': a % b if b else 0}[op])\n        elif op == 'jz':\n            if s.pop() == 0:\n                f.pc = n\n        elif op == 'jmp':\n            f.pc = n\n        elif op == 'try':\n            f.handlers.append((n, len(s)))\n        elif op == 'endtry':\n            f.handlers.pop()\n        elif op == 'throw':\n            raise Trap(s.pop())\n        elif op == 'call':\n            s.append(self.run(arg[0], *[s.pop() for _ in range(n)]))\n        elif op == 'print':\n            self.out.append(s.pop())\n        elif op == 'sum':\n            total = sum(s)\n            s.clear()\n            s.append(total)\n        elif op == 'ret':\n            return True, s.pop()\n        return False, None\n\n\nFUNCS = {\n    # slot 0 = divisor, slot 1 = value\n    'safe': 'try 7;push 5;push 6;load 1;load 0;mod;ret;push 1000;add;sum;ret',\n    'risky': 'load 0;push 3;mod;push 2;sub;jz 8;load 0;ret;push 40;load 0;throw',\n    'main': ('push 6;store 0;push 9;try 19;load 0;jz 29;push 20;load 0;push 3;sub;'\n             'call safe 2;print;load 0;load 0;call risky 1;add;print;endtry;jmp 24;'\n             'load 0;mul;store 1;load 1;print;load 0;push 1;sub;store 0;jmp 3;'\n             'endtry;sum;print;push 0;ret'),\n}\nm = Machine(FUNCS)\ntry:\n    r = m.run('main')\nexcept (Trap, IndexError) as e:\n    r = type(e).__name__\nprint(*m.out, r, m.ticks, sep=',')\n\nWe are changing one thing: when a trap is caught in a frame, the operand stack of that frame is no longer cut back to the recorded depth. The trap code is just pushed on top of whatever is on the stack. Nothing else changes.\n\nWhat does the program print after the change? Reply with the printed line only.",
+  "kind": "text",
+  "expect": "2,12,0,25,0,8,1088,6,0,4,0,2,16,0,234"
+ },
+ {
+  "id": "forge-c02",
+  "prompt": "Can you double-check a cache redesign for me? Current code:\n\nclass Entry:\n    __slots__ = ('value', 'expiry', 'hits', 'stamp', 'ttl')\n\n    def __init__(self, value, expiry, stamp, ttl):\n        self.value = value\n        self.expiry = expiry\n        self.hits = 0\n        self.stamp = stamp\n        self.ttl = ttl\n\n\nclass Cache:\n    \"\"\"Evicts the fewest hits first, then the oldest use.\"\"\"\n\n    def __init__(self, room):\n        self.room = room\n        self.data = {}\n        self.now = 0\n        self.seq = 0\n        self.gone = []\n\n    def tick(self, n):\n        self.now += n\n\n    def get(self, key):\n        self.seq += 1\n        e = self.data.get(key)\n        if e is None:\n            return None\n        if self.now >= e.expiry:\n            del self.data[key]\n            self.gone.append(key.lower())\n            return None\n        e.hits += 1\n        e.stamp = self.seq\n        return e.value\n\n    def put(self, key, value, ttl):\n        self.seq += 1\n        if key not in self.data and len(self.data) >= self.room:\n            self.make_room()\n        self.data[key] = Entry(value, self.now + ttl, self.seq, ttl)\n\n    def make_room(self):\n        victim = min(self.data, key=lambda k: (self.data[k].hits, self.data[k].stamp))\n        del self.data[victim]\n        self.gone.append(victim)\n\n\nSCRIPT = \"\"\"\nput A 1 10\nput B 2 4\nget A\nput C 3 9\nget B\ntick 3\nget B\nput D 4 6\ntick 2\nget A\nget D\nget B\nput E 5 3\nput C 6 8\ntick 4\nget C\nget E\nput F 7 20\nget B\nget A\nput G 8 5\nget C\nput D 9 2\ntick 2\nget D\nget F\nput H 1 9\nget G\nput A 2 9\n\"\"\"\n\nc = Cache(4)\nseen = []\nfor line in SCRIPT.split('\\n'):\n    if not line:\n        continue\n    op, *rest = line.split()\n    if op == 'put':\n        c.put(rest[0], int(rest[1]), int(rest[2]))\n    elif op == 'tick':\n        c.tick(int(rest[0]))\n    else:\n        v = c.get(rest[0])\n        seen.append('-' if v is None else str(v))\nprint(''.join(seen), ''.join(c.gone), ''.join(sorted(c.data)))\n\nPlanned edits, all three together:\n1. `get` on a live entry must also push its expiry out to now + ttl (sliding expiry), using the ttl that entry was stored with.\n2. When room is needed, look for expired entries first. If there is at least one, remove all expired entries and evict nothing else. Only if there is none, evict as today.\n3. `put` on an existing live key must keep the hit count of the entry in place of resetting it. If the key is present but expired, it starts at zero hits as today.\n\nExpired means now >= expiry, before and after. With the edits in place, what is the one line the script prints?",
+  "kind": "text",
+  "expect": "1221426--16--8 CEBFd ACGH"
+ },
+ {
+  "id": "forge-c03",
+  "prompt": "import heapq\n\nQUANTUM = 2\nSWITCH_COST = 1\nAGE_EVERY = 4\n\n\nclass Job:\n    def __init__(self, name, arrive, prio, phases, needs=()):\n        self.name = name\n        self.arrive = arrive\n        self.base = prio\n        self.phases = list(phases)      # cpu, io, cpu, io, ... cpu\n        self.needs = set(needs)\n        self.queued_at = None\n        self.done = None\n\n    def level(self, now):\n        return self.base - (now - self.queued_at) // AGE_EVERY\n\n\nclass Runner:\n    def __init__(self, jobs, quantum):\n        self.jobs = {j.name: j for j in jobs}\n        self.quantum = quantum\n        self.now = 0\n        self.ready = []\n        self.events = []\n        self.waiting = {}\n        self.last = None\n        self.serial = 0\n        for j in jobs:\n            self.at(j.arrive, 'arrive', j)\n\n    def at(self, when, what, job):\n        self.serial += 1\n        heapq.heappush(self.events, (when, self.serial, what, job))\n\n    def enqueue(self, job, now):\n        job.queued_at = now\n        self.ready.append(job)\n\n    def drain(self):\n        while self.events and self.events[0][0] <= self.now:\n            when, _, what, job = heapq.heappop(self.events)\n            if what == 'arrive':\n                open_needs = {n for n in job.needs if self.jobs[n].done is None}\n                if open_needs:\n                    self.waiting[job.name] = open_needs\n                    continue\n            self.enqueue(job, when)\n\n    def finish(self, job):\n        job.done = self.now\n        for name in sorted(self.waiting):\n            left = self.waiting[name]\n            left.discard(job.name)\n            if not left:\n                del self.waiting[name]\n                self.enqueue(self.jobs[name], self.now)\n\n    def pick(self):\n        best = min(self.ready, key=lambda j: (j.level(self.now), j.queued_at, j.name))\n        self.ready.remove(best)\n        return best\n\n    def run(self):\n        while self.ready or self.events:\n            self.drain()\n            if not self.ready:\n                self.now = self.events[0][0]\n                continue\n            job = self.pick()\n            if self.last not in (None, job.name):\n                self.now += SWITCH_COST\n            self.last = job.name\n            step = min(self.quantum, job.phases[0])\n            self.now += step\n            job.phases[0] -= step\n            self.drain()\n            if job.phases[0]:\n                self.enqueue(job, self.now)\n            elif len(job.phases) == 1:\n                self.finish(job)\n            else:\n                self.at(self.now + job.phases[1], 'io', job)\n                del job.phases[:2]\n        return self.jobs\n\n\ndef workload():\n    return [\n        Job('web', 0, 1, [2, 5, 2, 5, 1]),\n        Job('etl', 0, 4, [7, 2, 4]),\n        Job('mail', 3, 2, [3, 1, 3], needs=['web']),\n        Job('scan', 4, 3, [6]),\n        Job('bill', 6, 2, [1, 6, 5]),\n        Job('ping', 9, 0, [1, 3, 1, 3, 1, 3, 1]),\n    ]\n\n\nif __name__ == '__main__':\n    done = Runner(workload(), QUANTUM).run()\n    print({n: j.done for n, j in done.items()})\n\nAbove is a cut-down copy of the job runner we use for load studies (one CPU, preemptive, priorities age while waiting). A colleague claims that raising the time slice `QUANTUM` can never make the last job finish later here.\n\nRun the numbers for QUANTUM = 1, 2, 3, 4 and 5 with everything else as shown and give, for each, the finishing time of job \"etl\" (the `done` value). Answer as a JSON array of five integers, in that order.",
+  "kind": "json",
+  "expect": [
+   69,
+   59,
+   56,
+   48,
+   49
+  ]
+ },
+ {
+  "id": "forge-c04",
+  "prompt": "Hi! I am porting a little pricing language to a new runtime and need reference values. There is no old code left, only this description from the wiki:\n\n- Tokens are non-negative decimal integers, the operators + - * / ^ ? : ! and parentheses. Blanks mean nothing.\n- From tightest to loosest binding: postfix !, then prefix -, then ^, then + and - (one level), then * and / (one level), then the conditional a ? b : c. Yes, plus and minus really bind tighter than times and divide.\n- ^ groups to the right. Both of its operands may carry a prefix minus, so 2^-1^2 is read as 2^((-1)^2). A prefix minus takes in only the postfix expression after it (another prefix minus may follow it), so -2^2 is (-2)^2.\n- + - * / group to the left. The conditional groups to the right, and its middle part may be any expression.\n- x! is x*(x+1)/2 for every integer x, also negative ones. It may be repeated: 3!! is (3!)!.\n- a^b with b >= 0 is the usual power (0^0 is 1). With b < 0 the result is 0.\n- a/b rounds toward minus infinity. Division by zero gives 0.\n- The conditional takes its middle part if a is greater than 0, otherwise the last part.\n\nWhat are the values of these six expressions?\n\n1) 2 * 3 + 4 * 5 - 6\n2) -3! ^ 2 - 1 / 7\n3) 2 ^ 3 ^ 2 / 3 + 4!\n4) 5 - 9 * 2 ? 1 : 0 ? 8 : 3 + 3 * 2 - 7\n5) -4!! - 2 ^ 3 / 2 - -3\n6) (1 - 2 ^ 2!) / 2 * -2 ^ 3 + 4 / 0 - 0 ? 9 : 7 / 2 - 5\n\nReply with a JSON array of six integers, in that order.",
+  "kind": "json",
+  "expect": [
+   -14,
+   5,
+   39,
+   -30,
+   -13,
+   -3
+  ]
+ },
+ {
+  "id": "forge-c05",
+  "prompt": "Review request: `free_slots` returns the wrong thing for some calendars. Spec: `busy` is a list of [start, end) integer pairs with start < end, in any order, overlaps allowed. Return the maximal free intervals inside [lo, hi), sorted, as tuples, that are at least `need` long (need >= 1). Busy intervals may stick out of [lo, hi) or lie fully outside. lo < hi. The caller's list must not be modified.\n\nBroken version:\n\ndef free_slots(busy, lo, hi, need):\n    out, cur = [], lo\n    for s, e in sorted(busy):\n        if s - cur >= need:\n            out.append((cur, s))\n        cur = e\n    if hi - cur >= need:\n        out.append((cur, hi))\n    return out\n\nFour people sent a replacement for the function. Exactly one meets the spec for every valid input. Which one? Reply with one letter, A, B, C or D.\n\n# A\ndef free_slots(busy, lo, hi, need):\n    out, cur = [], lo\n    for s, e in sorted(busy):\n        if s - cur >= need:\n            out.append((cur, min(s, hi)))\n        cur = max(cur, e)\n    if hi - cur >= need:\n        out.append((cur, hi))\n    return out\n\n# B\ndef free_slots(busy, lo, hi, need):\n    out, cur = [], lo\n    for s, e in sorted(busy, key=lambda p: p[1]):\n        s, e = max(s, lo), min(e, hi)\n        if s - cur >= need:\n            out.append((cur, s))\n        cur = max(cur, e)\n    if hi - cur >= need:\n        out.append((cur, hi))\n    return out\n\n# C\ndef free_slots(busy, lo, hi, need):\n    out, cur = [], lo\n    for s, e in sorted(busy) + [(hi, hi)]:\n        s = min(s, hi)\n        if s - cur >= need:\n            out.append((cur, s))\n        cur = max(cur, e)\n    return out\n\n# D\ndef free_slots(busy, lo, hi, need):\n    out, cur = [], lo\n    for s, e in sorted((max(s, lo), min(e, hi)) for s, e in busy):\n        if s - cur >= need:\n            out.append((cur, s))\n        cur = e if e > cur else cur\n        if cur >= hi:\n            return out\n    out.append((cur, hi))\n    return out",
+  "kind": "text",
+  "expect": "C"
+ },
+ {
+  "id": "forge-c06",
+  "prompt": "Interview exercise, step 3. The candidate must fix `first_ge_rotated`. The array `a` was sorted in non-decreasing order (duplicates possible) and then rotated by an unknown amount. The function must return the smallest VALUE in `a` that is >= x, or None if there is none. `a` is never empty. Linear time is acceptable in the worst case, but the result has to be right for every such array and every integer x.\n\nHere are four submissions. One is right on all inputs, three are not. Give the letter of the right one and nothing else.\n\n# A\ndef first_ge_rotated(a, x):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] > a[hi]:\n            lo = mid + 1\n        else:\n            hi = mid\n    b = a[lo:] + a[:lo]\n    lo, hi = 0, len(b)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if b[mid] < x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return b[lo] if lo < len(b) else None\n\n# B\ndef first_ge_rotated(a, x):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] > a[hi]:\n            lo = mid + 1\n        elif a[mid] < a[hi]:\n            hi = mid\n        else:\n            hi -= 1\n    if x <= a[-1]:\n        hi = len(a) - 1\n    else:\n        lo, hi = 0, lo\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return a[lo] if a[lo] >= x else None\n\n# C\ndef first_ge_rotated(a, x):\n    best = None\n    lo, hi = 0, len(a) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if a[mid] >= x and (best is None or a[mid] < best):\n            best = a[mid]\n        if a[lo] == a[mid] == a[hi]:\n            lo, hi = lo + 1, hi - 1\n        elif a[lo] <= a[mid]:\n            if a[lo] <= x <= a[mid]:\n                hi = mid - 1\n            else:\n                lo = mid + 1\n        elif a[mid] <= x <= a[hi]:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return best\n\n# D\ndef first_ge_rotated(a, x):\n    cut = 0\n    for i in range(1, len(a)):\n        if a[i] < a[i - 1]:\n            cut = i\n    part = a[:cut] if cut and a[-1] < x else a[cut:]\n    for v in part:\n        if v >= x:\n            return v\n    return None",
+  "kind": "text",
+  "expect": "D"
+ },
+ {
+  "id": "forge-c07",
+  "prompt": "\"Greedy is fine for our coin sets\" - famous last words. Teller code:\n\ndef greedy(coins, amount):\n    used = 0\n    for c in sorted(coins, reverse=True):\n        used += amount // c\n        amount %= c\n    return used\n\n`greedy` is supposed to use the fewest coins for the exact amount, and it does for many sets. Consider sets of exactly three coin values 1 < b < c with c <= 12.\n\n(a) How many of these sets make `greedy` give more coins than needed for at least one amount?\n(b) Among all the pairs (set, amount) where greedy is not best, take the one with the smallest amount. If several sets share that amount, take the smallest c, then the smallest b. Report amount, b and c.\n(c) For which set does the smallest failing amount come out largest? Report that amount only.\n\nReply as a JSON array of five integers: [count, amount, b, c, largest_smallest_failure].",
+  "kind": "json",
+  "expect": [
+   28,
+   6,
+   3,
+   4,
+   22
+  ]
+ },
+ {
+  "id": "forge-c08",
+  "prompt": "We inherited this run-length coder. Round trip should be the identity for every string over the letters a, b and the digit 1:\n\nimport re\n\ndef encode(s):\n    out = []\n    i = 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i] and j - i < 9:\n            j += 1\n        n = j - i\n        if n >= 3 or (s[i].isdigit() and n == 2):\n            out.append('%d%s' % (n, s[i]))\n        else:\n            out.append(s[i] * n)\n        i = j\n    return ''.join(out)\n\ndef decode(t):\n    return re.sub(r'(\\d)(.)', lambda m: m[2] * int(m[1]), t)\n\nSomeone on the team says \"it never fails in practice\". Please list the breaking inputs of the smallest length, i.e. all strings s of that length for which decode(encode(s)) != s or decode raises. Also say how many strings of length exactly 5 break. Answer as JSON: {\"shortest\": [strings in ASCII order], \"len5\": number}. Compact or spaced JSON is both fine.",
+  "kind": "json",
+  "expect": {
+   "shortest": [
+    "1a",
+    "1b"
+   ],
+   "len5": 134
+  }
+ },
+ {
+  "id": "forge-c09",
+  "prompt": "Postmortem draft, need two facts filled in. The ring log below should behave exactly like a `collections.deque(maxlen=cap)` whose `last(k)` returns the newest k items, oldest first (all of them if k is larger than the number held). One line is wrong. Listing with line numbers:\n\n 1| class RingLog:\n 2|     def __init__(self, cap):\n 3|         self.cap = cap\n 4|         self.buf = [None] * cap\n 5|         self.head = 0          # next write position\n 6|         self.size = 0\n 7| \n 8|     def push(self, x):\n 9|         self.buf[self.head] = x\n10|         self.head = (self.head + 1) % self.cap\n11|         if self.size < self.cap:\n12|             self.size += 1\n13| \n14|     def resize(self, cap):\n15|         keep = self.last(self.size)[:cap]\n16|         self.cap = cap\n17|         self.buf = keep + [None] * (cap - len(keep))\n18|         self.size = len(keep)\n19|         self.head = self.size % self.cap\n20| \n21|     def last(self, k):\n22|         k = min(k, self.size)\n23|         start = (self.head - k) % self.cap\n24|         return [self.buf[(start + i) % self.cap] for i in range(k)]\n\nFor the driver\n\nr, out = RingLog(4), []\nfor step in range(1, 26):\n    if step % 9 == 0:\n        r.resize(3 if step % 2 else 6)\n    elif step % 4 == 0:\n        out.append(r.last(step % 5 + 1))\n    else:\n        r.push(step)\n\ntell me: the number of the wrong line, the index (0-based, position in `out`) of the first entry that differs from the correct behavior, and the wrong entry itself as printed by this code. JSON array of three: [line, index, entry], where entry is itself a list.",
+  "kind": "json",
+  "expect": [
+   15,
+   2,
+   [
+    6,
+    10,
+    11
+   ]
+  ]
+ },
+ {
+  "id": "forge-c10",
+  "prompt": "Quick one for the performance guild. `plan` below is called from the top exactly once per question.\n\nBOARD = [\"..#..\",\n         \"...#.\",\n         \".#...\",\n         \"...#.\"]\nH, W = len(BOARD), len(BOARD[0])\n\ndef plan(r, c, k):\n    \"\"\"Count right/down paths that step on at most k walls.\"\"\"\n    if r >= H or c >= W:\n        return 0\n    if BOARD[r][c] == '#':\n        if k == 0:\n            return 0\n        k -= 1\n    if (r, c) == (H - 1, W - 1):\n        return 1\n    return plan(r, c + 1, k) + plan(r + 1, c, k)\n\nI would like three numbers for plan(0, 0, 2) on the board shown: how many times the body of `plan` is entered when it runs as written (no caching), how many times when `@functools.lru_cache(maxsize=None)` is put on it, and how many times when `@functools.lru_cache(maxsize=2)` is put on it. The top call counts as one. JSON array of three integers.",
+  "kind": "json",
+  "expect": [
+   177,
+   47,
+   89
+  ]
+ },
+ {
+  "id": "forge-c11",
+  "prompt": "One of our services logs its shutdown steps as single letters and the order looks odd. I boiled it down to this Python 3 program. The full line is long, so please send just two things, separated by one blank: the number of characters of ''.join(log) at the end, and the last 24 characters of the piece of it that belongs to mode 1 (the text between the first and the second |).\n\nfrom contextlib import contextmanager\n\nlog = []\n\n\nclass Res:\n    def __init__(self, name, swallow=(), fail_close=False):\n        self.name = name\n        self.swallow = swallow\n        self.fail_close = fail_close\n\n    def __enter__(self):\n        log.append(self.name)\n        if self.name == 'q':\n            raise LookupError('enter')\n        return self\n\n    def __exit__(self, kind, exc, tb):\n        log.append(self.name.upper() + (kind.__name__[0] if kind else '-'))\n        if self.fail_close:\n            raise OSError(self.name)\n        return bool(kind) and issubclass(kind, self.swallow or ())\n\n\n@contextmanager\ndef span(tag):\n    log.append('<' + tag)\n    try:\n        yield tag\n    except ValueError as e:\n        log.append('v' + tag)\n        raise KeyError(tag) from e\n    else:\n        log.append('+' + tag)\n    finally:\n        log.append(tag + '>')\n\n\ndef feed(n):\n    try:\n        for i in range(n):\n            got = yield i\n            if got == 'x':\n                log.append('x%d' % i)\n    except GeneratorExit:\n        log.append('g')\n        raise\n    finally:\n        log.append('f')\n\n\ndef work(mode):\n    for turn in range(3):\n        try:\n            with Res('a', KeyError), span('s%d' % turn), Res('b', fail_close=mode == 1):\n                src = feed(4)\n                next(src)\n                src.send('x')\n                if turn == mode:\n                    raise ValueError(turn)\n                if turn == 1:\n                    with Res('c', LookupError), Res('q'):\n                        log.append('!')\n                    continue\n                src.close()\n                if mode == 2:\n                    return turn\n        except OSError as e:\n            log.append('o' + type(e.__context__).__name__[0])\n        else:\n            log.append('e')\n        finally:\n            src = None\n            log.append('.')\n    else:\n        log.append('L')\n    return -1\n\n\nresults = []\nfor mode in range(3):\n    results.append(work(mode))\n    log.append('|')\nprint(''.join(log), results)",
+  "kind": "text",
+  "expect": "148 Vgf.a<s2bx0gfB-s2>AOoN.L"
+ },
+ {
+  "id": "forge-c12",
+  "prompt": "def leaf(tag, limit):\n    total = 0\n    try:\n        while total < limit:\n            try:\n                got = yield (tag, total)\n            except KeyError as e:\n                total += e.args[0]\n                got = 1\n            total += got if got is not None else 2\n    except ValueError:\n        return -total\n    finally:\n        trace.append(tag + str(total))\n    return total\n\n\ndef branch(depth):\n    acc = []\n    for i in range(3):\n        try:\n            if depth and i == 1:\n                r = yield from branch(depth - 1)\n                acc.append(sum(r))\n            else:\n                acc.append((yield from leaf('xyz'[i] * (depth + 1), 5 + depth)))\n        except RuntimeError as e:\n            acc.append(100)\n            back = yield 'caught ' + str(e)\n            acc.append(back or 7)\n    return acc\n\n\ntrace = []\ng = branch(1)\nplan = [None, 3, KeyError(1), None, None, ValueError(), 4, RuntimeError('r1'), 6,\n        None, None, None, RuntimeError('r2'), None, KeyError(9), 2, 2, 2, 2]\nseen = []\ntry:\n    for p in plan:\n        v = g.throw(p) if isinstance(p, Exception) else g.send(p)\n        seen.append(v if isinstance(v, str) else v[0][0] * len(v[0]) + str(v[1]))\nexcept StopIteration as stop:\n    seen.append(stop.value)\nprint(*seen)\nprint(*trace)\n\nI keep getting this one wrong when I trace it on paper: `yield from`, `send`, `throw` and return values all in one place. I need the last value of the first printed line (it is a list) and the complete second line. Write them as: list / second line",
+  "kind": "text",
+  "expect": "[7, 110, 100, 7] / xx7 x2 y4 z6 zz0"
+ },
+ {
+  "id": "forge-c13",
+  "prompt": "Our config store keeps history the way git does: commits with parents, a three-way merge per key, conflicts resolved by a rule. Model of it:\n\nclass Commit:\n    count = 0\n\n    def __init__(self, tree, parents, note):\n        Commit.count += 1\n        self.id = Commit.count\n        self.tree = dict(tree)\n        self.parents = parents\n        self.note = note\n\n\nclass Repo:\n    def __init__(self, tree):\n        root = Commit(tree, [], 'root')\n        self.heads = {'main': root}\n        self.on = 'main'\n        self.conflicts = []\n\n    @property\n    def head(self):\n        return self.heads[self.on]\n\n    def branch(self, name):\n        self.heads[name] = self.head\n\n    def switch(self, name):\n        self.on = name\n\n    def commit(self, **changes):\n        tree = dict(self.head.tree)\n        for k, v in changes.items():\n            if v is None:\n                tree.pop(k, None)\n            else:\n                tree[k] = v\n        self.heads[self.on] = Commit(tree, [self.head], 'c')\n\n    @staticmethod\n    def ancestors(c):\n        seen, todo = {}, [c]\n        while todo:\n            x = todo.pop()\n            if x.id not in seen:\n                seen[x.id] = x\n                todo.extend(x.parents)\n        return seen\n\n    def base(self, a, b):\n        \"\"\"Newest common ancestor that is not an ancestor of another one.\"\"\"\n        common = self.ancestors(a).keys() & self.ancestors(b).keys()\n        nodes = self.ancestors(a)\n        best = set(common)\n        for i in common:\n            best -= self.ancestors(nodes[i]).keys() - {i}\n        return nodes[max(best)]\n\n    def merge(self, name):\n        ours, theirs = self.head, self.heads[name]\n        base = self.base(ours, theirs)\n        if base is theirs:\n            return 'up to date'\n        if base is ours:\n            self.heads[self.on] = theirs\n            return 'fast-forward'\n        tree = {}\n        for k in sorted(ours.tree.keys() | theirs.tree.keys() | base.tree.keys()):\n            o, t, b = (x.tree.get(k) for x in (ours, theirs, base))\n            if o == t or t == b:\n                v = o\n            elif o == b:\n                v = t\n            else:\n                self.conflicts.append(k)\n                v = max(x for x in (o, t) if x is not None)\n            if v is not None:\n                tree[k] = v\n        self.heads[self.on] = Commit(tree, [ours, theirs], 'm')\n        return 'merged'\n\n    def revert(self, steps):\n        \"\"\"Undo the first-parent change of the commit `steps` back.\"\"\"\n        c = self.head\n        for _ in range(steps):\n            c = c.parents[0]\n        old, new = c.parents[0].tree, c.tree\n        keys = old.keys() | new.keys()\n        self.commit(**{k: old.get(k) for k in keys if old.get(k) != new.get(k)})\n\nNow run this history on a new `Repo({'a': 1, 'b': 1, 'c': 1, 'd': 1})`:\n\nbranch x; commit b=2 e=5; switch x; commit a=3 b=4; branch y; commit c=None\nswitch y; commit d=6 a=2; switch main; merge x; commit a=9\nswitch x; merge main; merge y; commit f=7\nswitch y; merge main; commit c=8 b=1\nswitch main; revert 1; merge y; switch x; merge main; commit e=None\nswitch main; commit e=4 f=2; merge x; revert 0; merge y; merge x\n\n(Separate steps with ; or a line end. `branch` does not switch. \"commit k=v ...\" means repo.commit(k=v, ...). All other words call the method of that name.)\n\nPrint-out of the state of branch `main` at the end, please, as key=value pairs in key order separated by single spaces (deleted keys are left out). Add a final pair `n=<total number of conflicts recorded>`.",
+  "kind": "text",
+  "expect": "a=1 b=2 c=8 d=6 e=4 f=2 n=7"
+ },
+ {
+  "id": "forge-c14",
+  "prompt": "PR #881 \"simplify normalise()\" says \"no functional change\". Before:\n\ndef normalise(items, default=0, seen=None):\n    seen = seen or []\n    out = []\n    for x in items:\n        if x is None:\n            x = default\n        if isinstance(x, str):\n            x = x.strip()\n            if not x:\n                continue\n            try:\n                x = int(x)\n            except ValueError:\n                x = len(x)\n        if x not in seen:\n            seen.append(x)\n            out.append(x)\n    return out[::-1] + [len(seen)]\n\nAfter:\n\ndef normalise(items, default=0, seen=None):\n    seen = {} if seen is None else dict.fromkeys(seen)\n    fresh = {}\n    for x in items:\n        x = x or default\n        if isinstance(x, str):\n            x = x.strip()\n            if not x:\n                continue\n            x = int(x) if x.lstrip('+-').isdigit() else len(x)\n        if x not in seen:\n            seen[x] = fresh[x] = None\n    return list(fresh)[::-1] + [len(seen)]\n\nBelow is a table of calls. For which of them does the outcome differ (different return value, or one raises and the other does not, or they raise different exception types)? Compare values with ==, but True and 1 count as different, and so do 1 and 1.0.\n\n1) normalise([3, None, 3, 2])\n2) normalise([0, 5, 0], default=5)\n3) normalise([' 7 ', 'seven', 7])\n4) normalise(['1_000', 4])\n5) normalise(['', 2], default=9)\n6) normalise(['', 2])\n7) normalise([True, 1, 0, False])\n8) normalise(['+-5', '-5'])\n9) normalise([[1], [1], 2])\n10) normalise([4, 4], seen=[4, 4])\n11) normalise([1.0, '1', 2], seen=())\n12) normalise(['--', '- 3', ' -3'])\n13) normalise((x for x in (0.0, 0, 3)), default=0)\n14) normalise(['12a', '\\t', None], default='  ')\n\nReply with a JSON array of the call numbers in ascending order.",
+  "kind": "json",
+  "expect": [
+   2,
+   4,
+   5,
+   6,
+   8,
+   9,
+   10,
+   13
+  ]
+ },
+ {
+  "id": "forge-c15",
+  "prompt": "For a talk on catastrophic backtracking I wrote a mini matcher that counts its own steps:\n\nclass Node:\n    def __init__(self, kind, a=None, b=None):\n        self.kind, self.a, self.b = kind, a, b\n\n\ndef parse(src):\n    pos = 0\n\n    def alt():\n        nonlocal pos\n        left = seq()\n        while pos < len(src) and src[pos] == '|':\n            pos += 1\n            left = Node('alt', left, seq())\n        return left\n\n    def seq():\n        nonlocal pos\n        node = Node('empty')\n        while pos < len(src) and src[pos] not in '|)':\n            item = unit()\n            node = item if node.kind == 'empty' else Node('cat', node, item)\n        return node\n\n    def unit():\n        nonlocal pos\n        if src[pos] == '(':\n            pos += 1\n            node = alt()\n            pos += 1\n        else:\n            node = Node('chr', src[pos])\n            pos += 1\n        while pos < len(src) and src[pos] in '*?':\n            op = src[pos]\n            pos += 1\n            if op == '*' and src[pos:pos + 1] == '?':\n                pos += 1\n                node = Node('lazy', node)\n            else:\n                node = Node('star' if op == '*' else 'opt', node)\n        return node\n\n    return alt()\n\n\nclass Matcher:\n    def __init__(self, text):\n        self.text = text\n        self.steps = 0\n\n    def m(self, node, i, k):\n        \"\"\"Match node at i, then call the continuation k with the new index.\"\"\"\n        self.steps += 1\n        kind = node.kind\n        if kind == 'empty':\n            return k(i)\n        if kind == 'chr':\n            if i < len(self.text) and node.a in (self.text[i], '.'):\n                return k(i + 1)\n            return None\n        if kind == 'cat':\n            return self.m(node.a, i, lambda j: self.m(node.b, j, k))\n        if kind == 'alt':\n            r = self.m(node.a, i, k)\n            return r if r is not None else self.m(node.b, i, k)\n        if kind == 'opt':\n            r = self.m(node.a, i, k)\n            return r if r is not None else k(i)\n        return self.star(node, i, k)\n\n    def star(self, node, i, k):\n        def more():\n            return self.m(node.a, i, lambda j: self.m(node, j, k) if j > i else None)\n\n        def stop():\n            return k(i)\n\n        ways = (more, stop) if node.kind == 'star' else (stop, more)\n        for w in ways:\n            r = w()\n            if r is not None:\n                return r\n        return None\n\n\ndef search(pattern, text):\n    tree = parse(pattern)\n    mt = Matcher(text)\n    for start in range(len(text) + 1):\n        end = mt.m(tree, start, lambda j: j)\n        if end is not None:\n            return (start, end), mt.steps\n    return None, mt.steps\n\nTwo slides are missing their numbers. The first three values: `search(p, t)` steps (second item of the result) for\n  p1 = \"(a|ab)*c\"   on t1 = \"ababaacab\"\n  p2 = \"(a*)*b\"     on t2 = \"aaaa\"\n  p3 = \"x(ab?|b)*?b\" on t3 = \"xabbab\"\nFourth value: for the third search, the length of the matched text (first item of the result is the pair (start, end)).\nFifth value: steps for p1 on t1 if in `star` the two ways are tried in the opposite order for a greedy loop (that is, as if every * were *?).\n\nJSON array of five integers please.",
+  "kind": "json",
+  "expect": [
+   37,
+   181,
+   12,
+   4,
+   37
+  ]
+ },
+ {
+  "id": "forge-c16",
+  "prompt": "Regex review for the log shipper (Python `re`). Text, one string with real newline characters at the line breaks shown (none after the last line):\n\napi  - 200 \"ok\"\napi-7 - 500 \"bad \\\"id\\\" 4\"\ndb - 200 \"a\" \"b\\\\\"\ndb-db- x\ncron -- \"\" end-End\n\nWhat do these give?\n a) len(re.findall(r'^\\w+(?=\\s+-)', text, re.M))\n b) re.sub(r'(\\d)(?=(?:\\d{3})+\\b)', r'\\1.', 'n=1234567 x12345y 9876')\n c) [m.end() - m.start() for m in re.finditer(r'\"(?:[^\"\\\\]|\\\\.)*\"', text)]\n d) re.split(r'\\s*([,;])\\s*', 'k1 , k2;;k3 ,')\n e) re.search(r'(?P<q>[a-z]+)-(?:(?!(?P=q)).)+$', text, re.M | re.I).start()\n\nAnswer as one JSON array [a, b, sum of c, number of empty strings in d, length of d, e].",
+  "kind": "json",
+  "expect": [
+   3,
+   "n=1.234.567 x12345y 9.876",
+   28,
+   2,
+   9,
+   16
+  ]
+ },
+ {
+  "id": "forge-c17",
+  "prompt": "I have a C routine and no compiler at hand. `uint32_t`, `int32_t`, `uint8_t` have their usual widths, int is 32 bits, signed numbers are two's complement, >> on a negative signed value is arithmetic, and converting an out-of-range value to a signed type keeps the low bits.\n\nint32_t mix(uint32_t seed, int n) {\n    uint32_t h = seed ^ 0x9E3779B9u;\n    int32_t acc = 0;\n    uint8_t roll = 200;\n    for (int i = 0; i < n; i++) {\n        uint32_t r = h & 31;\n        h = (h << r) | (h >> ((32 - r) & 31));\n        h = h * 5u + 0xE6546B64u;\n        int32_t s = (int32_t)h >> 3;\n        roll += (uint8_t)(s ^ i);\n        if (roll & 0x80)\n            acc = (int32_t)((uint32_t)acc + (uint32_t)(s & ~0xFF));\n        else\n            acc ^= (int32_t)roll << 23;\n        if ((h & (h - 1)) == 0 || (acc & 7) == 5)\n            acc = ~acc;\n    }\n    return acc - (acc < 0 ? -roll : roll) % 100;\n}\n\nWhat are the return values of mix(1, 40), mix(0x80000000, 7) and mix(0xDEADBEEF, 33)? JSON array of three integers (decimal, they can be negative).",
+  "kind": "json",
+  "expect": [
+   -629956837,
+   546959609,
+   792387284
+  ]
+ },
+ {
+  "id": "forge-c18",
+  "prompt": "Task from our planning backlog, no code yet, so you would have to write it.\n\nWe cut a log of length 47 into pieces. Allowed piece lengths and what we get per piece: 3 -> 5, 4 -> 8, 5 -> 10, 7 -> 15, 8 -> 17, 11 -> 24, 13 -> 29. Each cut (one less than the number of pieces) costs 2. Leftover wood is allowed but must be a single end piece: it earns nothing, costs 1 per unit of length, and needs one more cut. No piece length may be used more than 3 times, and at least 3 different lengths must be used.\n\nGive me the best net profit, the number of different multisets of pieces that reach it, and, among those, the multiset that is first when each is written as an ascending list and the lists are compared element by element. Reply as JSON: [profit, number, [pieces ascending]].",
+  "kind": "json",
+  "expect": [
+   94,
+   7,
+   [
+    3,
+    5,
+    13,
+    13,
+    13
+   ]
+  ]
+ },
+ {
+  "id": "forge-c19",
+  "prompt": "Delivery robots move on the network that `build()` returns. A robot starts at node S with a charge of 7 units at time 0. Rules:\n\n- Driving along an edge takes `t` minutes and `t` units of charge. Edges work in both directions. Charge may reach 0 but not go below.\n- Nodes in CHARGERS can fill the battery: each minute there adds 3 units, up to the maximum of 10 (a last partial minute counts as a full minute). The robot may stop charging after any whole number of minutes.\n- Edges in TOLL may be used at most once in total on the whole trip (one toll ticket per robot).\n- Doors: a node in DOORS can only be entered at a time that is a multiple of its number. A robot may wait at a node for any number of whole minutes, without using charge, but not at S.\n\nimport heapq\n\nCHARGERS = {'C', 'G', 'K'}\nTOLL = {('B', 'E'), ('F', 'J'), ('H', 'T')}\nDOORS = {'E': 4, 'H': 5, 'J': 3, 'T': 2}\n\nROWS = \"\"\"\nS A 3\nS B 2\nS C 6\nA C 2\nA D 5\nB D 4\nB E 3\nC D 3\nC F 7\nD E 2\nD G 4\nE H 6\nF G 2\nF J 3\nG H 5\nG K 3\nH T 2\nJ K 4\nJ T 6\nK H 4\nK T 9\n\"\"\"\n\n\nclass Net:\n    def __init__(self):\n        self.links = {}\n\n    def add(self, a, b, t):\n        self.links.setdefault(a, []).append((b, t))\n        self.links.setdefault(b, []).append((a, t))\n\n    def around(self, node):\n        return sorted(self.links.get(node, []))\n\n\ndef build():\n    net = Net()\n    for row in ROWS.split('\\n'):\n        if row:\n            a, b, t = row.split()\n            net.add(a, b, int(t))\n    return net\n\n\ndef naive(net, src, dst):\n    dist = {src: 0}\n    heap = [(0, src)]\n    done = set()\n    while heap:\n        d, u = heapq.heappop(heap)\n        if u in done:\n            continue\n        done.add(u)\n        if u == dst:\n            return d\n        for v, t in net.around(u):\n            nd = d + t\n            if nd < dist.get(v, 10 ** 9):\n                dist[v] = nd\n                heapq.heappush(heap, (nd, v))\n    return None\n\nThe helper `naive` ignores charge, tolls and doors. What is the earliest arrival time at node T under the full rules, and what does `naive(build(), 'S', 'T')` return? JSON array: [earliest, naive].",
+  "kind": "json",
+  "expect": [
+   28,
+   13
+  ]
+ },
+ {
+  "id": "forge-c20",
+  "prompt": "Onboarding quiz, last and hardest item. Python 3, no tricks beyond the data model itself. Do not copy the whole printed line. Reply with a JSON array [n, p, a, b, c, d]: n = len(log) at the end, p = the entries log[12:17] as an array, a to c = the first three values of r, d = the last value of r.\n\nlog = []\n\n\nclass Meta(type):\n    def __new__(mcs, name, bases, ns, **kw):\n        cls = super().__new__(mcs, name, bases, ns)\n        cls.order = [n for n in ns if isinstance(ns[n], Field)]\n        log.append(name + ':' + ','.join(cls.order))\n        return cls\n\n    def __init__(cls, name, bases, ns, tag=None):\n        super().__init__(name, bases, ns)\n        if tag:\n            cls.tag = tag\n\n    def __call__(cls, *args, **kw):\n        log.append('(' + cls.tag)\n        obj = super().__call__(*args, **kw)\n        log.append(')')\n        return obj\n\n    def __getattr__(cls, name):\n        return 'meta.' + name\n\n\nclass Field:\n    def __init__(self, default, data=True):\n        self.default = default\n\n    def __set_name__(self, owner, name):\n        self.name = name\n        log.append(owner.__qualname__[0].lower() + name)\n\n    def __get__(self, obj, owner):\n        if obj is None:\n            return self\n        log.append('g' + self.name)\n        return obj.__dict__.get(self.name, self.default)\n\n\nclass Checked(Field):\n    def __set__(self, obj, value):\n        log.append('s' + self.name)\n        if value is not None:\n            obj.__dict__[self.name] = value * 2\n\n\nclass Base(metaclass=Meta, tag='B'):\n    x = Field(1)\n    y = Checked(2)\n\n    def __init__(self, **kw):\n        for k in kw:\n            setattr(self, k, kw[k])\n        super().__init__()\n\n    def total(self):\n        return self.x + self.y\n\n    def __getattr__(self, name):\n        log.append('?' + name)\n        if name.startswith('no'):\n            raise AttributeError(name)\n        return 10\n\n\nclass Left(Base, tag='L'):\n    y = Field(5)\n\n    def total(self):\n        return super().total() * 10\n\n\nclass Right(Base):\n    x = Checked(7)\n    z = Checked(0)\n\n    def total(self):\n        return super().total() + self.w\n\n\nclass Both(Left, Right, tag='X'):\n    def total(self):\n        return -super().total()\n\n\nb = Both(x=3, y=4)\nr = [b.total(), Right(z=1).total()]\nb.__dict__.update(x=50, y=60, z=70)\nr += [b.total(), getattr(b, 'none', 'dflt'), Both.nothing, Right.tag]\ndel Right.x\nr.append(b.x + b.z)\nprint(' '.join(log), r)",
+  "kind": "json",
+  "expect": [
+   24,
+   [
+    "gx",
+    "?w",
+    "(B",
+    "sz",
+    ")"
+   ],
+   -200,
+   19,
+   -1200,
+   120
+  ]
+ },
+ {
+  "id": "forge-c21",
+  "prompt": "Audit question. The ledger below is rebuilt from events. Our regulator wants the numbers under a corrected rule set.\n\nclass Rejected(Exception):\n    pass\n\n\nclass Ledger:\n    LIMIT = {'ann': -50, 'cy': -200}\n\n    def __init__(self):\n        self.balance = {}\n        self.frozen = set()\n        self.history = []\n\n    def bal(self, who):\n        return self.balance.get(who, 0)\n\n    def move(self, who, amount):\n        self.balance[who] = self.bal(who) + amount\n\n    def need(self, who, amount):\n        if who in self.frozen:\n            raise Rejected('frozen ' + who)\n        if self.bal(who) - amount < self.LIMIT.get(who, 0):\n            raise Rejected('funds ' + who)\n\n    def fee(self, amount):\n        return amount // 100\n\n    def apply(self, ev):\n        num, kind, *rest = ev\n        if kind == 'in':\n            who, amount = rest\n            self.move(who, amount)\n        elif kind == 'out':\n            who, amount = rest\n            self.need(who, amount)\n            self.move(who, -amount)\n        elif kind == 'send':\n            a, b, amount = rest\n            cost = amount + self.fee(amount)\n            self.need(a, cost)\n            if b in self.frozen:\n                raise Rejected('frozen ' + b)\n            self.move(a, -cost)\n            self.move(b, amount)\n            self.move('fees', self.fee(amount))\n        elif kind == 'freeze':\n            self.frozen.add(rest[0])\n        elif kind == 'thaw':\n            self.frozen.discard(rest[0])\n        elif kind == 'split':\n            a, others, amount = rest\n            self.need(a, amount)\n            share, extra = divmod(amount, len(others))\n            self.move(a, -amount)\n            for i, o in enumerate(others):\n                self.move(o, share + (i < extra))\n        elif kind == 'void':\n            self.undo(rest[0])\n        self.history.append(ev)\n\n    def undo(self, num):\n        for ev in self.history:\n            if ev[0] == num and ev[1] == 'in':\n                self.move(ev[2], -ev[3])\n\n\nEVENTS = [\n    (1, 'in', 'ann', 900), (2, 'in', 'bob', 250), (3, 'send', 'ann', 'cy', 330),\n    (4, 'freeze', 'bob'), (5, 'send', 'cy', 'bob', 101), (6, 'split', 'cy', ('ann', 'bob', 'eve'), 500),\n    (7, 'thaw', 'bob'), (8, 'send', 'bob', 'ann', 405), (9, 'void', 3),\n    (10, 'out', 'ann', 610), (11, 'void', 4), (12, 'send', 'ann', 'bob', 45),\n    (13, 'in', 'cy', 75), (14, 'void', 9), (15, 'send', 'cy', 'ann', 150),\n    (16, 'void', 3), (17, 'split', 'bob', ('cy', 'ann'), 77), (18, 'void', 40),\n    (19, 'send', 'ann', 'cy', 199), (20, 'out', 'cy', 260), (21, 'void', 2),\n    (22, 'send', 'bob', 'cy', 1), (23, 'out', 'cy', 31),\n]\n\nCorrections to apply:\n (1) a \"void\" must also void every transfer that was only possible thanks to the voided event. In practice: replay the whole log from the start without the voided events. Any event that then fails its own check is dropped as well, and the replay goes on with the next event.\n (2) a void is honored only if the event it names exists before it in the log, is not itself a void and has not been voided already. Its own place in the log has no other effect.\n (3) fees for a transfer are 1 percent of the amount rounded up, not down. They are still paid by the sender on top of the amount and booked to \"fees\".\n\nThe checks inside `apply` stay as they are (the fee is part of the money needed). What are the final balances of ann, bob, cy and fees, and how many events are dropped by rule (1) as failing? JSON array of five integers.",
+  "kind": "json",
+  "expect": [
+   231,
+   67,
+   28,
+   8,
+   3
+  ]
+ },
+ {
+  "id": "forge-c22",
+  "prompt": "Database class, lab 4. The lock table gives shared (S) and exclusive (X) locks, queues requests first come first served, and on a cycle in the waits-for graph aborts a victim, which then restarts later from its first step.\n\nclass Tx:\n    def __init__(self, name, steps):\n        self.name = name\n        self.steps = steps.split()\n        self.reset(0)\n        self.aborts = 0\n\n    def reset(self, sleep):\n        self.pc = 0\n        self.sleep = sleep\n        self.blocked = None\n\n\nclass Locks:\n    def __init__(self):\n        self.held = {}      # item -> {tx: mode}\n        self.queue = {}     # item -> [(tx, mode)]\n\n    def compatible(self, item, tx, mode):\n        others = [m for t, m in self.held.get(item, {}).items() if t != tx]\n        return not others or (mode == 'S' and 'X' not in others)\n\n    def ask(self, item, tx, mode):\n        mine = self.held.setdefault(item, {}).get(tx)\n        if mine == 'X' or mine == mode:\n            return True\n        line = self.queue.setdefault(item, [])\n        upgrade = mine == 'S' and mode == 'X'\n        if self.compatible(item, tx, mode) and (upgrade or not line):\n            self.held[item][tx] = mode\n            return True\n        if upgrade:\n            line.insert(0, (tx, mode))\n        else:\n            line.append((tx, mode))\n        return False\n\n    def release(self, tx):\n        for item in self.held:\n            self.held[item].pop(tx, None)\n        for item, line in self.queue.items():\n            line[:] = [r for r in line if r[0] != tx]\n        granted = []\n        for item, line in sorted(self.queue.items()):\n            while line and self.compatible(item, *line[0]):\n                t, mode = line.pop(0)\n                self.held[item][t] = mode\n                granted.append(t)\n        return granted\n\n    def waits(self):\n        graph = {}\n        for item, line in self.queue.items():\n            for i, (t, mode) in enumerate(line):\n                ahead = {u for u, m in line[:i] if 'X' in (m, mode)}\n                hold = {u for u, m in self.held[item].items() if u != t and 'X' in (m, mode)}\n                graph.setdefault(t, set()).update(ahead | hold)\n        return graph\n\n\ndef cycle(graph, start):\n    stack = [(start, [start])]\n    while stack:\n        node, path = stack.pop()\n        for n in sorted(graph.get(node, ())):\n            if n == start:\n                return path\n            if n not in path:\n                stack.append((n, path + [n]))\n    return None\n\n\ndef simulate(txs, limit=200):\n    locks, log, done, turn = Locks(), [], [], 0\n    by = {t.name: t for t in txs}\n    while len(done) < len(txs) and turn < limit:\n        t = txs[turn % len(txs)]\n        turn += 1\n        if t.name in done or t.blocked:\n            continue\n        if t.sleep:\n            t.sleep -= 1\n            continue\n        if t.pc == len(t.steps):\n            done.append(t.name)\n            woken = locks.release(t.name)\n        else:\n            mode, item = t.steps[t.pc]\n            if locks.ask(item, t.name, mode):\n                t.pc += 1\n                continue\n            t.blocked = item\n            path = cycle(locks.waits(), t.name)\n            if not path:\n                continue\n            v = min((by[p] for p in path), key=lambda x: (x.aborts, x.pc, x.name))\n            v.aborts += 1\n            v.reset(v.aborts)\n            log.append(v.name + str(len(path)))\n            woken = locks.release(v.name)\n        for name in woken:\n            by[name].blocked = None\n            by[name].pc += 1\n    return log, done, turn\n\n\ntxs = [Tx('P', 'Sa Xb Sc Xa'), Tx('Q', 'Sb Xc Xb'), Tx('R', 'Sc Sa Xd Xc'), Tx('T', 'Xd Sb Xa')]\nlog, done, turn = simulate(txs)\nprint(' '.join(log), ''.join(done), turn)\n\nWith the four transactions and round robin schedule given at the bottom, what does the program print?",
+  "kind": "text",
+  "expect": "P4 R2 P2 TQRP 57"
+ },
+ {
+  "id": "forge-c23",
+  "prompt": "We are writing acceptance tests before the firmware exists, so I need the expected numbers from the spec alone.\n\nLift controller, floors 0 to 9, one cabin, time in ticks. At tick 0 the cabin is at floor 0, idle, doors closed, empty.\n\nEvery tick runs these steps in this order:\n1. Requests with press tick equal to the current tick start waiting on their floor.\n2. If the cabin is at a floor where someone aboard wants to get off, or where someone is waiting whose travel direction matches the cabin direction (any direction matches when the cabin is idle), it is a stop tick: everybody for this floor leaves now, then matching people board in the order of the request list while fewer than 3 are aboard. If the cabin was idle, the first person who boards sets the cabin direction, and later people in the same tick must match that direction. The cabin does not move in a stop tick.\n3. If it was not a stop tick, the cabin picks its direction again: it keeps its direction if there is any target strictly ahead in that direction (a target is the destination of someone aboard or the floor of anyone waiting); else, if there is a target strictly behind, it reverses and stays put this tick; else, if somebody is waiting on the current floor, it takes the travel direction of the first such person in list order and stays put this tick (step 2 of the next tick will then board them); else it becomes idle. An idle cabin takes the direction of the nearest target, the lower floor on a tie, or stays idle if there is no target. If it has a target strictly ahead in the chosen direction, it moves one floor that way in this tick.\nNobody can board a full cabin, such people keep waiting. A floor where people wait who match the direction but cannot board because the cabin is full, with nobody leaving there, does not cause a stop tick.\n\nRequests (press tick, from, to): (0, 3, 7), (0, 5, 1), (1, 4, 9), (2, 6, 8), (2, 5, 6), (9, 8, 0), (9, 2, 5), (14, 7, 3), (15, 0, 4), (15, 9, 2)\n\nWanted: JSON array with the tick at which each person leaves the cabin, in the order of the list above, followed by the total number of floors the cabin travelled until the last person left.",
+  "kind": "json",
+  "expect": [
+   11,
+   48,
+   15,
+   13,
+   9,
+   31,
+   41,
+   26,
+   39,
+   28,
+   27
+  ]
+ },
+ {
+  "id": "forge-c24",
+  "prompt": "Mutation testing report, by hand this time because the tool is broken. Function and test table:\n\ndef near_pal(s):\n    \"\"\"True if s, ignoring case and non-alphanumerics, is a palindrome\n    after deleting at most one character.\"\"\"\n    s = ''.join(ch for ch in s if ch.isalnum())\n    def check(s, skips):\n        if skips > 1:\n            return False\n        lo, hi = 0, len(s) - 1\n        while lo < hi:\n            if s[lo].lower() != s[hi].lower():\n                return (check(s[lo + 1:hi + 1], skips + 1)\n                        or check(s[lo:hi], skips + 1))\n            lo += 1\n            hi -= 1\n        return True\n    return check(s, 0)\n\nassert near_pal('') is True                 # T1\nassert near_pal('A man, a plan') is False   # T2\nassert near_pal('Abcab') is False           # T3\nassert near_pal('race a car') is True       # T4\nassert near_pal('deeeed') is True           # T5\nassert near_pal('1a2') is False             # T6\nassert near_pal('Xabba') is True            # T7\n\nMutants (each one is a single edit to the original function):\n M1: `lo < hi` becomes `lo <= hi`\n M2: `ch.isalnum()` becomes `ch.isalpha()`\n M3: the first `lo += 1` in the loop becomes `lo += 2`\n M4: `.lower()` is dropped on both sides of the comparison\n M5: `skips > 1` becomes `skips >= 1`\n M6: `hi -= 1` in the last line of the loop becomes `hi -= 0`\n M7: `s[lo + 1:hi + 1]` becomes `s[lo + 1:hi]`\n M8: `return True` at the end becomes `return skips < 2`\n\nA mutant is killed if any assertion fails, raises, or loops forever. Which mutants survive this test table? And how many of the 8 would survive if only the assertions in lines T1, T3 and T5 were kept? Reply as JSON: [[numbers of survivors, ascending], count].",
+  "kind": "json",
+  "expect": [
+   [
+    1,
+    4,
+    8
+   ],
+   7
+  ]
+ },
+ {
+  "id": "forge-c25",
+  "prompt": "Our nightly suite is too slow, we want the smallest set of inputs that still tells all wrong versions of `week_of` apart from the right one.\n\nRight version R and the wrong ones W1 to W7:\n\nR  = lambda day, start: (day + start - 1) // 7 + 1\nW1 = lambda day, start: (day + start) // 7 + 1\nW2 = lambda day, start: (day - 1) // 7 + 1\nW3 = lambda day, start: -(-(day + start - 1) // 7)\nW4 = lambda day, start: (day + start - 1) // 7 + (1 if day > 1 else 0)\nW5 = lambda day, start: min((day + start - 1) // 7 + 1, 5)\nW6 = lambda day, start: (day + (start or 7) - 1) // 7 + 1 - (start == 0 and day > 1)\nW7 = lambda day, start: (day + start % 6 - 1) // 7 + 1\n\nCandidate inputs are the pairs (day, start) with 1 <= day <= 31 and 0 <= start <= 6. An input catches Wi if R and Wi return different values on it. (All eight are pure functions of integers, none raises on these inputs.)\n\nGive (1) the smallest number of candidate inputs that together catch all seven, (2) how many different sets of that size do it, (3) the largest number of wrong versions that one single candidate input catches. JSON array of three integers.",
+  "kind": "json",
+  "expect": [
+   3,
+   62,
+   4
+  ]
+ },
+ {
+  "id": "forge-c26",
+  "prompt": "why does this print what it prints?? I expected the copies to be independent. (python 3) Please tell me five of the printed things so I can compare with my notes, as a JSON array: the sum of the first printed list, then a.tags, d.tags, c.shared['n'] and t[1] as printed.\n\n\nimport copy\n\nclass Grid:\n    made = 0\n    shared = {'n': []}\n\n    def __init__(self, rows, tags=[]):\n        Grid.made += 1\n        self.rows = rows\n        self.tags = tags\n        self.tags.append(Grid.made)\n\n    def __copy__(self):\n        g = Grid.__new__(type(self))\n        g.__dict__.update(self.__dict__)\n        g.rows = self.rows[:]\n        return g\n\n    def __iadd__(self, n):\n        self.rows[0] += [n]\n        self.rows[-1] = self.rows[-1] + [n]\n        self.shared['n'].append(n)\n        return self\n\nrow = [0]\na = Grid([row] * 3)\nb = copy.copy(a)\nc = copy.deepcopy(a)\nd = Grid(b.rows)\na += 1\nb += 2\nc += 3\nc.shared = {'n': [9]}\nc += 4\nd.rows, d.tags = d.rows[1:], d.tags + [5]\nd += 6\nc.tags += [7]\nt = (a.rows[1], [8])\ntry:\n    t[0].append(5)\n    t[1] += [6]\nexcept TypeError:\n    t[1].insert(0, len(row))\nprint([len(r) for g in (a, b, c, d) for r in g.rows], a.tags, c.tags, d.tags,\n      Grid.shared['n'], c.shared['n'], t[1], a.rows[0] is d.rows[0])",
+  "kind": "json",
+  "expect": [
+   47,
+   [
+    1,
+    2
+   ],
+   [
+    1,
+    2,
+    5
+   ],
+   [
+    9,
+    4
+   ],
+   [
+    5,
+    8,
+    6
+   ]
+  ]
+ },
+ {
+  "id": "forge-c27",
+  "prompt": "from collections import deque\n\n\nclass Chan:\n    def __init__(self, cap=0):\n        self.cap = cap\n        self.buf = deque()\n        self.senders = deque()\n        self.receivers = deque()\n        self.closed = False\n\n\nclass Runtime:\n    def __init__(self):\n        self.ready = deque()\n        self.log = []\n        self.steps = 0\n\n    def spawn(self, gen):\n        self.ready.append((gen, None))\n\n    def try_recv(self, ch):\n        \"\"\"(True, value) if a receive can finish at once.\"\"\"\n        if ch.buf:\n            v = ch.buf.popleft()\n            if ch.senders:\n                task, w = ch.senders.popleft()\n                ch.buf.append(w)\n                self.ready.append((task, True))\n            return True, v\n        if ch.senders:\n            task, w = ch.senders.popleft()\n            self.ready.append((task, True))\n            return True, w\n        if ch.closed:\n            return True, None\n        return False, None\n\n    def try_send(self, ch, v):\n        while ch.receivers:\n            task, tag, live = ch.receivers.popleft()\n            if live[0]:\n                live[0] = False\n                self.ready.append((task, v if tag is None else (tag, v)))\n                return True\n        if len(ch.buf) < ch.cap:\n            ch.buf.append(v)\n            return True\n        return False\n\n    def close(self, ch):\n        ch.closed = True\n        while ch.receivers:\n            task, tag, live = ch.receivers.popleft()\n            if live[0]:\n                live[0] = False\n                self.ready.append((task, None if tag is None else (tag, None)))\n\n    def run(self):\n        while self.ready:\n            task, value = self.ready.popleft()\n            self.steps += 1\n            try:\n                op, *args = task.send(value)\n            except StopIteration:\n                continue\n            if op == 'send':\n                if self.try_send(*args):\n                    self.ready.append((task, True))\n                else:\n                    args[0].senders.append((task, args[1]))\n            elif op == 'recv':\n                ok, v = self.try_recv(args[0])\n                if ok:\n                    self.ready.append((task, v))\n                else:\n                    args[0].receivers.append((task, None, [True]))\n            elif op == 'select':\n                for i, ch in enumerate(args):\n                    ok, v = self.try_recv(ch)\n                    if ok:\n                        self.ready.append((task, (i, v)))\n                        break\n                else:\n                    live = [True]\n                    for i, ch in enumerate(args):\n                        ch.receivers.append((task, i, live))\n            else:\n                self.ready.append((task, None))\n\n\nrt = Runtime()\njobs, results, quit_ = Chan(2), Chan(1), Chan()\n\n\ndef producer(n):\n    for i in range(1, n + 1):\n        yield 'send', jobs, i\n        rt.log.append('p%d' % i)\n    rt.close(jobs)\n\n\ndef worker(name, work):\n    while True:\n        j = yield 'recv', jobs\n        if j is None:\n            break\n        for _ in range(work * (j % 3)):\n            yield ('pause',)\n        yield 'send', results, name + str(j)\n    yield 'send', quit_, name\n\n\ndef collector(workers):\n    while workers:\n        which, v = yield 'select', results, quit_\n        rt.log.append(v if which == 0 else 'q' + v)\n        workers -= which\n\n\nrt.spawn(collector(2))\nrt.spawn(worker('A', 1))\nrt.spawn(worker('B', 3))\nrt.spawn(producer(6))\nrt.run()\nprint(' '.join(rt.log), rt.steps, len(results.buf))\n\nThis is a tiny CSP-style runtime: tasks are generators, channels can be buffered, `select` takes the first channel that can proceed right now. If I (a) make channel `jobs` unbuffered, that is `Chan(0)`, and (b) start the second worker before the first one (swap those two `spawn` lines), what does the program print?\n\nOne line of output, exactly as printed.",
+  "kind": "text",
+  "expect": "p1 p2 B1 A2 p3 p4 B3 p5 A4 p6 A6 qA B5 qB 46 0"
+ },
+ {
+  "id": "forge-c28",
+  "prompt": "Build engineers, please help. Our config preprocessor is this script:\n\nimport re\n\n\nclass Expander:\n    NAME = re.compile(r'[A-Za-z_]\\w*')\n\n    def __init__(self):\n        self.macros = {}\n        self.stack = []\n\n    def define(self, body):\n        m = re.match(r'(\\w+)(?:\\(([^)]*)\\))?\\s*(.*)', body)\n        name, params, text = m.groups()\n        plist = None if params is None else [p.strip() for p in params.split(',')]\n        self.macros[name] = (plist, text)\n\n    def split_args(self, s, i):\n        \"\"\"s[i] is '('. Returns (args, index after the matching ')').\"\"\"\n        depth, cur, args = 0, '', []\n        while True:\n            c = s[i]\n            if c == '(':\n                depth += 1\n                if depth > 1:\n                    cur += c\n            elif c == ')':\n                depth -= 1\n                if depth == 0:\n                    args.append(cur.strip())\n                    return args, i + 1\n                cur += c\n            elif c == ',' and depth == 1:\n                args.append(cur.strip())\n                cur = ''\n            else:\n                cur += c\n            i += 1\n\n    def subst(self, params, args, text):\n        table = dict(zip(params, args))\n\n        def one(m):\n            op, name = m.group(1), m.group(2)\n            if name not in table:\n                return m.group(0)\n            if op == '#':\n                return \"'\" + table[name] + \"'\"\n            return self.expand(table[name])\n\n        text = re.sub(r'(#?)([A-Za-z_]\\w*)', one, text)\n        return re.sub(r'\\s*##\\s*', '', text)\n\n    def expand(self, s, busy=()):\n        out, i = '', 0\n        while i < len(s):\n            if s[i] == \"'\":\n                j = s.index(\"'\", i + 1) + 1\n                out += s[i:j]\n                i = j\n                continue\n            m = self.NAME.match(s, i)\n            if not m:\n                out += s[i]\n                i += 1\n                continue\n            name, i = m.group(0), m.end()\n            if name not in self.macros or name in busy:\n                out += name\n                continue\n            params, text = self.macros[name]\n            if params is None:\n                out += self.expand(text, busy + (name,))\n                continue\n            if i >= len(s) or s[i] != '(':\n                out += name\n                continue\n            args, i = self.split_args(s, i)\n            out += self.expand(self.subst(params, args, text), busy + (name,))\n        return out\n\n    def run(self, text):\n        out = []\n        for line in text.split('\\n'):\n            word, _, rest = line.partition(' ')\n            if word == '@if':\n                self.stack.append(self.expand(rest).strip() not in ('', '0'))\n            elif word == '@else':\n                self.stack[-1] = not self.stack[-1]\n            elif word == '@end':\n                self.stack.pop()\n            elif not all(self.stack):\n                continue\n            elif word == '@def':\n                self.define(rest)\n            elif word == '@undef':\n                del self.macros[rest]\n            else:\n                out.append(self.expand(line))\n        return '\\n'.join(out)\n\nSomeone will feed it the text below (six lines) with `Expander().run(text)`:\n\n@def N 2\n@def TWICE(f, x) f(f(x)) #x\n@def INC(v) (v+N)\n@def CAT(a, b) a ## b N ## b\n@def N3 [N, CAT(N, 3)]\n@def SELF(k) k*SELF(k-1) !\n@if CAT(N, )\nTWICE(INC, N) TWICE(INC, INC(q))\n@def N 5\n@else\nCAT(TW, ICE)(INC, 1)\n@end\nCAT(N, 3) SELF(SELF(N)) INC (N) 'N' N3\n\nWhat comes back is one string with a newline in it. Tell me its length (the newline counts as one character) and its last 22 characters, written as: length | last 22 characters. No quotes around it.",
+  "kind": "text",
+  "expect": "115 | INC (5) 'N' [5, 53 N3]"
+ },
+ {
+  "id": "forge-c29",
+  "prompt": "QA says undo in our line editor is \"weird after paste\". Model:\n\nclass Ed:\n    \"\"\"Commands (one char, some take a count or a quoted text in front):\n    r/l  move right/left n       w  jump to the start of the next word, n times\n    d    delete n chars right    b  delete n chars left\n    i    insert the quoted text  y  copy n chars right\n    p    paste n times           u  undo n groups      R  redo n groups\n    {  } open/close a group (nested groups count as part of the outer one)\n    \"\"\"\n\n    def __init__(self, text):\n        self.text = text\n        self.cur = 0\n        self.clip = ''\n        self.undo_log = []\n        self.redo_log = []\n        self.depth = 0\n        self.group = []\n\n    def edit(self, pos, cut, add):\n        old = self.text[pos:pos + cut]\n        if not old and not add:\n            return\n        self.text = self.text[:pos] + add + self.text[pos + cut:]\n        self.group.append((pos, old, add, self.cur))\n        self.cur = pos + len(add)\n        self.redo_log = []\n        if self.depth == 0:\n            self.flush()\n\n    def flush(self):\n        if not self.group:\n            return\n        last = self.undo_log[-1] if self.undo_log else None\n        if last and len(last) == 1 and len(self.group) == 1:\n            p, old, add, cur = last[0]\n            q, old2, add2, _ = self.group[0]\n            if add and add2 and not old and not old2 and q == p + len(add) and add2[0] != ' ':\n                self.undo_log[-1] = [(p, '', add + add2, cur)]\n                self.group = []\n                return\n        self.undo_log.append(self.group)\n        self.group = []\n\n    def undo(self):\n        if self.undo_log and not self.depth:\n            g = self.undo_log.pop()\n            for pos, old, add, cur in reversed(g):\n                self.text = self.text[:pos] + old + self.text[pos + len(add):]\n                self.cur = cur\n            self.redo_log.append(g)\n\n    def redo(self):\n        if self.redo_log and not self.depth:\n            g = self.redo_log.pop()\n            for pos, old, add, _ in g:\n                self.text = self.text[:pos] + add + self.text[pos + len(old):]\n                self.cur = pos + len(add)\n            self.undo_log.append(g)\n\n    def word(self):\n        i = self.text.find(' ', self.cur)\n        self.cur = len(self.text) if i < 0 else i + 1\n\n    def play(self, macro):\n        n, i = '', 0\n        while i < len(macro):\n            c = macro[i]\n            i += 1\n            if c == '\"':\n                j = macro.index('\"', i)\n                quoted, i = macro[i:j], j + 1\n                continue\n            if c.isdigit():\n                n += c\n                continue\n            k = int(n or 1)\n            n = ''\n            if c == 'r':\n                self.cur = min(len(self.text), self.cur + k)\n            elif c == 'l':\n                self.cur = max(0, self.cur - k)\n            elif c == 'w':\n                for _ in range(k):\n                    self.word()\n            elif c == 'd':\n                self.clip = self.text[self.cur:self.cur + k]\n                self.edit(self.cur, k, '')\n            elif c == 'b':\n                k = min(k, self.cur)\n                self.edit(self.cur - k, k, '')\n            elif c == 'i':\n                self.edit(self.cur, 0, quoted)\n            elif c == 'y':\n                self.clip = self.text[self.cur:self.cur + k]\n            elif c == 'p':\n                for _ in range(k):\n                    self.edit(self.cur, 0, self.clip)\n            elif c == 'u':\n                for _ in range(k):\n                    self.undo()\n            elif c == 'R':\n                for _ in range(k):\n                    self.redo()\n            elif c == '{':\n                self.depth += 1\n            elif c == '}':\n                self.depth -= 1\n                if self.depth == 0:\n                    self.flush()\n        return self.text, self.cur, self.clip\n\nThe macro w3y\"x\"i2p{2l4d\"--\"i{w2b}u}ul\"q\"i\" z\"i\"k\"i2u3R4lp2u5rRw3b{pp}3u2R is run on an editor that starts with the text \"alpha beta gamma\" and the cursor at 0:\n\n  Ed(\"alpha beta gamma\").play(MACRO)\n\nWhat are the final text (with the cursor shown as ^ at its position) and the clip? Write them as text^with^cursor, one space, bar, one space, clip. Example of the form: ab^c d | xyz",
+  "kind": "text",
+  "expect": "alpha xbetq zkbetbe^gamma | etbe"
+ },
+ {
+  "id": "forge-c30",
+  "prompt": "CI printed only the diff and the old file. Old `tally.py`:\n\nimport collections\n\ndef windows(xs, n):\n    buf = collections.deque(maxlen=n)\n    for x in xs:\n        buf.append(x)\n        if len(buf) == n:\n            yield tuple(buf)\n\ndef score(w):\n    lo, hi = min(w), max(w)\n    return hi - lo\n\ndef tally(xs, n):\n    best = {}\n    for i, w in enumerate(windows(xs, n)):\n        s = score(w)\n        if s not in best:\n            best[s] = i\n    return sorted(best.items())\n\nDATA = [7, 3, 8, 8, 1, 9, 4, 4, 6, 2, 7, 5]\nfor n in (2, 3):\n    print(n, tally(DATA, n))\n\nDiff in the merge request:\n\n--- a/tally.py\n+++ b/tally.py\n@@ -4,17 +4,19 @@\n     buf = collections.deque(maxlen=n)\n     for x in xs:\n         buf.append(x)\n-        if len(buf) == n:\n+        if len(buf) >= n - 1:\n             yield tuple(buf)\n+            if x % 4 == 0:\n+                buf.popleft()\n \n def score(w):\n     lo, hi = min(w), max(w)\n-    return hi - lo\n+    return (hi - lo) * w.index(lo) - w.count(hi)\n \n def tally(xs, n):\n     best = {}\n     for i, w in enumerate(windows(xs, n)):\n         s = score(w)\n-        if s not in best:\n-            best[s] = i\n+        if s >= max(best, default=0) or not i % 5:\n+            best[s] = best.get(s, -1) + i\n     return sorted(best.items())\n@@ -22,3 +24,3 @@\n DATA = [7, 3, 8, 8, 1, 9, 4, 4, 6, 2, 7, 5]\n-for n in (2, 3):\n-    print(n, tally(DATA, n))\n+for n in (4,):\n+    print(n, *tally(DATA, n))\n\nWhat does the new version print when run?",
+  "kind": "text",
+  "expect": "4 (-1, 4) (4, -1) (12, 1) (15, 2)"
+ },
+ {
+  "id": "forge-c31",
+  "prompt": "I am teaching heaps and want a d-ary one with lazy deletion on the exam sheet. Rules, all 0-based in a flat array:\n\n- Children of slot i are slots d*i+1 ... d*i+d, as far as they exist. Smallest key on top.\n- \"+k\": append k at the end, then sift up: while the parent is strictly greater, swap with it.\n- \"-\": pop. Move the last element to slot 0 (the array gets shorter by one), then sift down: swap with the smallest child while that child is strictly smaller than the element. Among equal children the leftmost counts as the smallest. Moving the last element is not a swap. If only one element is there, the heap just becomes empty.\n- \"~i:k\": the element in slot i gets the new key k and is sifted up or down as needed, by the same rules.\n- \"/d\": change the arity to d and rebuild: sift down slots from the last one that has a child back to slot 0. Keys keep their slots before the rebuild.\n\nOperations on an empty 3-ary heap (d = 3), left to right:\n\n+9 +4 +7 +4 +1 +8 +3 +6 +2 - +5 ~2:0 /2 +1 - ~1:9 +3 +0 - - /4 ~0:6 +2 -\n\nWhich array do we have at the end, and how many swaps were made in total? Reply as JSON: [[array], swaps].",
+  "kind": "json",
+  "expect": [
+   [
+    3,
+    6,
+    4,
+    6,
+    4,
+    8,
+    9,
+    7,
+    9
+   ],
+   28
+  ]
+ },
+ {
+  "id": "forge-c32",
+  "prompt": "Compiler course, homework hint wanted. The type checker for our mini lambda language is\n\nclass TVar:\n    count = 0\n\n    def __init__(self):\n        TVar.count += 1\n        self.ref = None\n\n\ndef prune(t):\n    while isinstance(t, TVar) and t.ref is not None:\n        t = t.ref\n    return t\n\n\ndef occurs(v, t):\n    t = prune(t)\n    if t is v:\n        return True\n    return isinstance(t, tuple) and any(occurs(v, x) for x in t[1:])\n\n\ndef unify(a, b):\n    a, b = prune(a), prune(b)\n    if a is b:\n        return\n    if isinstance(a, TVar):\n        if occurs(a, b):\n            raise TypeError('infinite')\n        a.ref = b\n    elif isinstance(b, TVar):\n        unify(b, a)\n    elif a[0] != b[0] or len(a) != len(b):\n        raise TypeError('mismatch')\n    else:\n        for x, y in zip(a[1:], b[1:]):\n            unify(x, y)\n\n\ndef free(t):\n    t = prune(t)\n    if isinstance(t, TVar):\n        return {t}\n    return set().union(*map(free, t[1:]))\n\n\ndef fresh(scheme):\n    bound, t = scheme\n    new = {v: TVar() for v in bound}\n\n    def go(t):\n        t = prune(t)\n        if isinstance(t, TVar):\n            return new.get(t, t)\n        return (t[0], *map(go, t[1:]))\n    return go(t)\n\n\nINT = ('int',)\n\n\ndef arrow(*ts):\n    return ts[0] if len(ts) == 1 else ('->', ts[0], arrow(*ts[1:]))\n\n\ndef check(term, env):\n    if isinstance(term, int):\n        return INT\n    if isinstance(term, str):\n        return fresh(env[term])\n    if term[0] == 'fn':\n        v = TVar()\n        return arrow(v, check(term[2], {**env, term[1]: (set(), v)}))\n    if term[0] == 'app':\n        f, a, r = check(term[1], env), check(term[2], env), TVar()\n        unify(f, arrow(a, r))\n        return r\n    t = check(term[2], env)\n    held = set().union(*(free(s[1]) - s[0] for s in env.values()))\n    return check(term[3], {**env, term[1]: (free(t) - held, t)})\n\n\ndef show(t, names, left=False):\n    t = prune(t)\n    if isinstance(t, TVar):\n        return names.setdefault(t, 'abcdefgh'[len(names) % 8])\n    if t[0] == '->':\n        s = show(t[1], names, True) + '->' + show(t[2], names)\n        return '(' + s + ')' if left else s\n    return t[0] if len(t) == 1 else t[0] + '<' + ','.join(show(x, names) for x in t[1:]) + '>'\n\n\ndef infer(term):\n    x, y, z = TVar(), TVar(), TVar()\n    env = {\n        'pair': ({x, y}, arrow(x, y, ('P', x, y))),\n        'fst': ({x, y}, arrow(('P', x, y), x)),\n        'fold': ({x, y}, arrow(arrow(y, x, y), y, ('L', x), y)),\n        'map': ({x, y}, arrow(arrow(x, y), ('L', x), ('L', y))),\n        'add': (set(), arrow(INT, INT, INT)),\n    }\n    return show(check(term, env), {})\n\nTerms: a string is a variable, ('fn', x, body), ('app', f, a), ('let', x, value, body), an int is an int literal. I need the string that `infer(TERM)` returns for this term:\n\nTERM = ('let', 'comp', ('fn', 'f', ('fn', 'g', ('fn', 'x', ('app', 'f', ('app', 'g', 'x'))))),\n        ('fn', 'h', ('fn', 'k',\n            ('let', 'both', ('fn', 'u', ('app', ('app', 'pair', ('app', 'h', 'u')), ('app', 'k', 'u'))),\n                ('app', ('app', 'pair',\n                    ('app', 'map', ('app', ('app', 'comp', 'fst'), 'both'))),\n                    ('app', ('app', 'fold', ('fn', 'acc', ('fn', 'e', ('fn', 'w',\n                        ('app', ('app', 'add', ('app', 'k', 'e')), ('app', 'acc', 'w')))))),\n                        ('app', ('app', 'comp', ('fn', 'n', ('app', ('app', 'add', 'n'), 1))), 'k')))))))\n\nOnly the string, no quotes.",
+  "kind": "text",
+  "expect": "(a->b)->(a->int)->P<L<a>->L<b>,L<a>->a->int>"
+ },
+ {
+  "id": "forge-c33",
+  "prompt": "def fold(w):\n    (a, x), (b, y), (c, _) = w\n    if a == b == 'push' and c in ('add', 'mul', 'sub'):\n        return [('push', {'add': x + y, 'mul': x * y, 'sub': x - y}[c])]\n\n\ndef strength(w):\n    (a, x), (b, _) = w\n    if a == 'push' and b == 'mul':\n        if x == 0:\n            return [('pop', None), ('push', 0)]\n        if x == 1:\n            return []\n        if x == 2:\n            return [('dup', None), ('add', None)]\n\n\ndef neutral(w):\n    if w[0] == ('push', 0) and w[1][0] in ('add', 'sub'):\n        return []\n\n\ndef dead(w):\n    if w[0][0] in ('push', 'dup', 'load') and w[1][0] == 'pop':\n        return []\n\n\ndef swaps(w):\n    if w[0][0] == 'swap' and w[1][0] in ('add', 'mul'):\n        return [w[1]]\n    if w[0][0] == w[1][0] == 'swap':\n        return []\n\n\ndef commute(w):\n    (a, x), (b, _), (c, y), (d, _) = w\n    if a == c == 'push' and b == d and b in ('add', 'mul'):\n        return [(a, x + y if b == 'add' else x * y), (b, None)]\n\n\ndef reload(w):\n    if w[0][0] == 'store' and w[1] == ('load', w[0][1]):\n        return [('dup', None), w[0]]\n    if w[0][0] == 'load' and w[0] == w[1]:\n        return [w[0], ('dup', None)]\n\n\nRULES = [(3, fold), (2, strength), (2, neutral), (2, dead), (2, swaps),\n         (4, commute), (2, reload)]\n\n\ndef optimize(code):\n    code, applied = list(code), 0\n    i = 0\n    while i < len(code):\n        for size, rule in RULES:\n            window = code[i:i + size]\n            if len(window) < size:\n                continue\n            new = rule(window)\n            if new is not None:\n                code[i:i + size] = new\n                applied += 1\n                i = max(0, i - 3)\n                break\n        else:\n            i += 1\n    return code, applied\n\n\ndef execute(code, arg):\n    st, mem = [arg], {}\n    for op, v in code:\n        if op == 'push':\n            st.append(v)\n        elif op == 'load':\n            st.append(mem.get(v, 0))\n        elif op == 'store':\n            mem[v] = st.pop()\n        elif op == 'pop':\n            st.pop()\n        elif op == 'dup':\n            st.append(st[-1])\n        elif op == 'swap':\n            st[-1], st[-2] = st[-2], st[-1]\n        else:\n            b, a = st.pop(), st.pop()\n            st.append({'add': a + b, 'mul': a * b, 'sub': a - b}[op])\n    return st[-1]\n\n\ndef assemble(text):\n    out = []\n    for item in text.split(';'):\n        op, _, v = item.strip().partition(' ')\n        out.append((op, v if op in ('load', 'store') else int(v) if v else None))\n    return out\n\n\nPROGRAM = assemble(\n    'push 3;push 4;mul;push 12;sub;add;store x;load x;push 2;mul;store y;'\n    'load y;load y;push 1;mul;swap;add;push 5;add;push 6;add;push 2;push 3;'\n    'swap;sub;mul;load x;load x;push 0;mul;add;swap;swap;add;dup;pop;'\n    'push 2;mul;push 7;mul;push 2;mul;store x;load x;load y;sub')\n\nHere is what bothers me about this peephole pass: the result depends on the order of the rules. Take PROGRAM as given.\n\n1. How long is the program after `optimize(PROGRAM)`, and how many times was any rule applied?\n2. The same two numbers if the RULES list is reversed.\n3. Run the optimized code of case 1 with `execute(code, 5)`. What comes back?\n\nReply: JSON array [len1, applied1, len2, applied2, value].",
+  "kind": "json",
+  "expect": [
+   25,
+   19,
+   23,
+   19,
+   998
+  ]
+ },
+ {
+  "id": "forge-c34",
+  "prompt": "Flaky test triage. This Node script is fully deterministic, but nobody on the team predicted its output correctly. It prints one line of blank-separated items. How many items are there, and what are items 11 to 20 (counting from 1)? Reply with the count and then those ten items, all separated by single blanks.\n\nconst log = [];\nconst tick = (n, v) => {\n  let p = Promise.resolve(v);\n  for (let i = 0; i < n; i++) p = p.then(x => x);\n  return p;\n};\n\nclass Batch {\n  constructor(size) {\n    this.size = size;\n    this.items = [];\n    this.timer = null;\n  }\n  add(x) {\n    this.items.push(x);\n    if (this.items.length >= this.size) return this.flush('full');\n    if (!this.timer) this.timer = setTimeout(() => this.flush('late'), 5);\n    return tick(1, 'kept' + x);\n  }\n  async flush(why) {\n    clearTimeout(this.timer);\n    this.timer = null;\n    const out = this.items.splice(0);\n    log.push(why[0] + out.join(''));\n    if (out.includes(4)) throw new RangeError('four');\n    await null;\n    log.push('w' + out.length);\n    return out.length;\n  }\n}\n\nconst thenable = {\n  then(ok) {\n    log.push('T');\n    queueMicrotask(() => { log.push('t'); ok('th'); });\n  },\n};\n\nasync function first(b) {\n  log.push('a');\n  const r = await b.add(1);\n  log.push(r);\n  try {\n    log.push(await b.add(2));\n    return tick(2, 'A');\n  } finally {\n    log.push('fa');\n  }\n}\n\nasync function second(b) {\n  log.push('b');\n  await tick(1);\n  try {\n    log.push('s' + await b.add(3));\n    await b.add(4);\n    log.push('never');\n  } catch (e) {\n    log.push(e.message);\n    return thenable;\n  }\n}\n\nasync function third() {\n  for await (const x of [tick(3, 'x'), 'y', tick(1, 'z')]) log.push(x);\n  return 'C';\n}\n\nconst b = new Batch(2);\nsetTimeout(() => log.push('T0'), 0);\nconst all = [first(b), second(b), third()];\nall.forEach((p, i) => p.then(v => log.push(i + '=' + v)));\nPromise.race([all[1], all[2], tick(9, 'R')]).then(v => log.push('race' + v));\nPromise.resolve().then(() => log.push('m1')).then(() => {\n  log.push('m2');\n  process.nextTick(() => log.push('nt'));\n  Promise.reject(new Error('z')).catch(() => log.push('c')).finally(() => log.push('d'));\n});\nprocess.nextTick(() => log.push('n0'));\nlog.push('sync');\nsetTimeout(() => {\n  b.add(8);\n  setTimeout(() => console.log(log.join(' ')), 30);\n}, 20);",
+  "kind": "text",
+  "expect": "29 2 fa skept3 f34 d four x T t y"
+ },
+ {
+  "id": "forge-c35",
+  "prompt": "Legacy code from 2014, half ES5 and half classes. Before I touch it I want to know what it does right now. The output is one line of blank-separated items. Reply with the number of items followed by the items 3, 4, 6, 8, 10, 13 and 18 (counting from 1), separated by single blanks.\n\n'use strict';\nconst out = [];\n\nfunction Shape(name) {\n  if (!(this instanceof Shape)) return new Shape(name + '!');\n  this.name = name;\n}\nShape.prototype = {\n  sides: 0,\n  tags: [],\n  describe() { return this.name + ':' + this.sides + ':' + this.area; },\n  get area() { return this._area === undefined ? 'n' : this._area; },\n  set area(v) { this._area = v * 10; },\n};\n\nfunction Poly(name, sides) {\n  Shape.call(this, name);\n  if (sides) this.sides = sides;\n  this.tags.push(sides);\n}\nPoly.prototype = Object.create(Shape.prototype, {\n  constructor: { value: Poly },\n  area: { get() { return 'p' + this._area; }, configurable: true },\n});\nObject.setPrototypeOf(Poly, Shape);\nShape.make = function (...args) { return new this(...args); };\n\nclass Square extends Poly {\n  static count = 0;\n  tags = ['own'];\n  constructor(n) {\n    super('sq', 4);\n    Square.count += n;\n    this.size = n;\n  }\n  get size() { return this._area; }\n  set size(v) { this._area = v ** 2; }\n  describe() { return '<' + super.describe() + '>'; }\n}\n\nclass Cube extends Square {\n  sides = 6;\n  static make(n) { return super.make(n + 1); }\n  toString() { return 'cube'; }\n  [Symbol.toPrimitive](hint) { return hint === 'number' ? this.size : hint[0]; }\n}\n\nconst attempt = (f) => {\n  try { out.push(String(f())); } catch (e) { out.push(e.constructor.name.slice(0, 5)); }\n};\n\nconst s = Shape('blob');\nconst p = Poly.make('tri', 3);\nconst q = Square.make(3);\nconst c = Cube.make(1);\n\ns.area = 2;\nattempt(() => s.describe());\nattempt(() => { p.area = 5; return p.describe(); });\nattempt(() => q.describe());\nattempt(() => c.describe());\nattempt(() => [p.constructor === Poly, s.constructor === Object, c.constructor.name].join());\nattempt(() => Shape.prototype.tags.concat(c.tags).join('.'));\nattempt(() => Cube.count + ':' + Object.hasOwn(Cube, 'count'));\nCube.count += 5;\nattempt(() => Cube.count + ':' + Square.count + ':' + Poly.count);\ndelete Poly.prototype.area;\nattempt(() => { p.area = 5; return p.describe(); });\nattempt(() => c + 1);\nattempt(() => c * 2 + `${c}`);\nattempt(() => { Poly.prototype.sides = 9; return [p.sides, new Poly('z').sides, q.sides]; });\nattempt(() => Object.keys(c).join());\nattempt(() => { let n = 0; for (const k in p) n++; return n; });\nattempt(() => Object.freeze(q).size = 1);\nattempt(() => Square('x'));\nattempt(() => Shape.call(q, 'again'));\nattempt(() => Reflect.construct(Shape, ['r'], Cube).describe());\nconsole.log(out.join(' '));",
+  "kind": "text",
+  "expect": "18 <sq:4:p9> <sq:6:p4> 3.4.4.own 10:5:undefined d1 name,sides,tags,_area <r:9:n>"
+ },
+ {
+  "id": "forge-c36",
+  "prompt": "Interviewer here. I ask candidates when a JavaScript iterator's `return` method runs. My answer key got lost, so I need these: the number of blank-separated items in the printed line, and the items 7 to 11, 23, 24, 32 and 38 (counting from 1), in that order, separated by single blanks.\n\nconst log = [];\n\nfunction source(name, n, badReturn) {\n  let i = 0;\n  return {\n    [Symbol.iterator]() { log.push(name); return this; },\n    next() {\n      i++;\n      if (i === 5) throw new Error(name + '5');\n      return { value: i, done: i > n };\n    },\n    return(v) {\n      log.push(name.toUpperCase() + i);\n      if (badReturn) throw new Error('ret' + name);\n      return {};\n    },\n  };\n}\n\nfunction* zip(a, b) {\n  const ib = b[Symbol.iterator]();\n  try {\n    for (const x of a) {\n      const y = ib.next();\n      if (y.done) return 'short';\n      const got = yield x * 10 + y.value;\n      if (got) log.push('got' + got);\n    }\n    return 'full';\n  } finally {\n    log.push('z');\n    if (ib.return) ib.return();\n  }\n}\n\nconst go = (label, f) => {\n  try { log.push(label + '=' + f()); } catch (e) { log.push(label + '!' + e.message); }\n};\n\ngo('p', () => { const [x, , y] = source('a', 9); return x + y; });\ngo('q', () => { const [x, ...r] = source('b', 3); return r.length + x; });\ngo('r', () => { const [x, y, z] = source('c', 2); return [x, y, z].join('-'); });\ngo('s', () => { for (const x of source('d', 9, true)) if (x === 2) break; });\ngo('t', () => { for (const x of source('e', 9, true)) if (x === 2) throw new Error('body'); });\ngo('u', () => Math.max(...source('f', 9)));\ngo('v', () => { let s = 0; for (const x of zip(source('g', 3), source('h', 2))) s += x; return s; });\ngo('w', () => {\n  const it = zip(source('i', 4), [7, 8, 9]);\n  it.next('lost');\n  const a = it.next('G').value;\n  const r = it.return('R');\n  return a + r.value + r.done + it.next().done;\n});\ngo('x', () => {\n  outer: for (const x of source('j', 4)) {\n    for (const y of source('k', 4)) {\n      if (y > x) continue outer;\n      if (x === 3) return 'out' + y;\n    }\n  }\n});\ngo('y', () => new Map(source('l', 2)).size);\nconsole.log(log.join(' '));",
+  "kind": "text",
+  "expect": "45 r=1-2- d D2 s!retd e gotG I2 k y!Iterator"
+ },
+ {
+  "id": "forge-c37",
+  "prompt": "`counter lab`, sloppy mode, run as a CommonJS file with node. From the array `res` at the end I need `res.slice(4, 16)`, as JSON:\n\nvar total = 100;\nglobalThis.total = 7;\n\nfunction makeCounters(step) {\n  var list = [], total = 0;\n  for (var i = 0, base = 10; i < 3; i++) {\n    let own = i * step;\n    list.push({\n      total: i,\n      bump: function () { return (this.total += own += i); },\n      arrow: () => (total += own + base),\n      late() { return (() => this === undefined ? -1 : this.total + total)(); },\n      get peek() { base += own; return base; },\n    });\n    base++;\n  }\n  step = 1000;\n  list.reset = function (own = () => step, i) { var step = 5; i = arguments.length; return own() + i + step; };\n  return list;\n}\n\nconst [a, b, c] = makeCounters(2);\nconst res = [];\nconst { bump, arrow, late } = b;\nres.push(a.bump(), b.bump(), bump(), b.bump());\nres.push(arrow(), c.arrow(), b.peek, arrow.call({ total: 1 }));\nres.push(late(), late.call(c), (0, c.late)(), c.late.bind(a).call(b));\nconst list = makeCounters(3);\nres.push(list.reset(), list.reset(undefined, 9), list.reset(() => 1, 2, 3));\nres.push([1, 2].map(list[2].bump, list[0]).join('/'), list[0].total);\nres.push([list[1]].map(o => o.arrow())[0], typeof this.total, globalThis.total + total);\nconsole.log(JSON.stringify(res));\n\n(It is an array of numbers and strings.)",
+  "kind": "json",
+  "expect": [
+   24,
+   41,
+   24,
+   76,
+   91,
+   78,
+   91,
+   79,
+   1005,
+   1007,
+   9,
+   "9/21"
+  ]
+ },
+ {
+  "id": "forge-c38",
+  "prompt": "Lint rule debate: we want to ban implicit conversions and I need a horror list for the slide. Evaluate each expression in JavaScript (ES2022, sloppy mode, each one on its own):\n\n1.  [] + {} + [1, [2, 3]] - 1\n2.  '5' * '2' + '3' - -'1'\n3.  [10, 9, 1, NaN, , 100].sort().join('|')\n4.  2 ** 3 ** 0 + -(2) ** 2\n5.  typeof typeof void 0 + 1\n6.  +[[['0x1F']]] + +' \\n' + (+[] || '7')\n7.  ['1', '08', '3', '4'].map(parseInt) + ''\n8.  `${[null, undefined, [[]], { toString: () => 4 }]}`.length + -'2' + '1'\n\nFor each expression I want `String(value)`, or the name of the error class if evaluating throws. Reply with the eight results in order on one line, separated by single blanks (none of them contains a blank).",
+  "kind": "text",
+  "expect": "NaN 104 1|10|100|9|NaN| SyntaxError string1 317 1,NaN,NaN,NaN 21"
+ },
+ {
+  "id": "forge-c39",
+  "prompt": "const pack = ([a, b, c, d]) =>\n  (a & 0xff) << 24 | (b & 0x3ff) << 14 | (c << 7 & 0x3f80) ^ d;\n\nconst unpack = (w) => [w >> 24, w << 8 >> 22, w >>> 7 & 0x7f, w << 25 >> 25];\n\nfunction xorshift(x, n) {\n  while (n--) {\n    x ^= x << 13;\n    x ^= x >> 17;\n    x ^= x << 5;\n    if (x & 1) x = Math.imul(x, 0x01000193) + n;\n  }\n  return x;\n}\n\nfunction isqrt(v) {\n  let r = 0;\n  for (let b = 1 << 15; b; b >>= 1) {\n    const t = r | b;\n    if (Math.imul(t, t) <= (v | 0)) r = t;\n  }\n  return r;\n}\n\nfunction spread(x) {\n  x = (x | x << 8) & 0x00ff00ff;\n  x = (x | x << 4) & 0x0f0f0f0f;\n  x = (x | x << 2) & 0x33333333;\n  return (x | x << 1) & 0x55555555;\n}\nconst morton = (x, y) => spread(x) | spread(y) << 1;\n\nPort check for a WASM rewrite. Please evaluate in JavaScript and send me the five numbers as a JSON array:\n\n r1 = pack([5, -3, 200, 77])\n r2 = unpack(pack([5, -3, 200, 77])).reduce((s, x) => s * 3 + x, 0)\n r3 = xorshift(-1, 6)\n r4 = isqrt(2 ** 31 + 12345)\n r5 = the smallest non-negative integer x for which morton(x, x + 1) is negative",
+  "kind": "json",
+  "expect": [
+   100623437,
+   273,
+   -1296959113,
+   0,
+   32767
+  ]
+ },
+ {
+  "id": "forge-c40",
+  "prompt": "We wrap config objects in a logging Proxy and the log is much longer than people expect. For the script below, reply with a JSON array [n, k, p, q]: n = number of entries in `log` at the end, k = how many of them start with \"cd\", p = `log.slice(17, 20)`, q = the entry of `r` at index 7.\n\nconst log = [];\nconst wrap = (target, tag) => new Proxy(target, {\n  get(t, k, r) {\n    log.push(tag + '.' + String(k).slice(0, 6));\n    const v = Reflect.get(t, k, r);\n    return typeof v === 'object' && v ? wrap(v, tag + tag) : v;\n  },\n  has(t, k) { log.push(tag + '?' + String(k)); return k in t && k[0] !== '_'; },\n  set(t, k, v, r) { log.push(tag + '=' + String(k)); return Reflect.set(t, k, v, r); },\n  defineProperty(t, k, d) { log.push(tag + '#' + k); return Reflect.defineProperty(t, k, d); },\n  getOwnPropertyDescriptor(t, k) { log.push(tag + 'd' + k); return Reflect.getOwnPropertyDescriptor(t, k); },\n  ownKeys(t) { log.push(tag + '*'); return Reflect.ownKeys(t); },\n  deleteProperty(t, k) { log.push(tag + '-' + k); return delete t[k]; },\n});\n\nconst base = {\n  port: 80,\n  _key: 's',\n  get url() { return 'h:' + this.port; },\n  set both(v) { this.port = v; this.last = v; },\n  list: [3, 1],\n};\nconst c = wrap(base, 'c');\nconst kid = Object.create(c, { own: { value: 1, enumerable: true } });\n\nconst r = [];\nr.push(c.url);\nc.both = 81;\nr.push('_key' in c, 'port' in kid);\nr.push(Object.keys(c).length);\nkid.port = 9;\nr.push(kid.url, base.port);\nr.push(c.list.push(7));\nconst { port, ...rest } = c;\nr.push(Object.keys(rest).join('+'));\ndelete c.last;\nr.push(JSON.stringify(c.list));\nr.push(kid?.nope?.deep, Object.hasOwn(kid, 'list'));\nconsole.log(log.join(' ') + ' => ' + r.join(' '));",
+  "kind": "json",
+  "expect": [
+   50,
+   13,
+   [
+    "cdlast",
+    "c=port",
+    "c.url"
+   ],
+   "_key+url+both+list+last"
+  ]
+ },
+ {
+  "id": "forge-c41",
+  "prompt": "Subject: which throttle do we merge?\n\nSpec for `throttle(fn, wait, clock)`. `clock.now()` gives the current time, `clock.after(ms, cb)` schedules cb and returns an id, `clock.cancel(id)` cancels. The returned function `f`:\n- A call when no window is open runs fn at once with its arguments and opens a window of `wait` ms.\n- Calls while the window is open do not run fn. Only the arguments of the latest one are remembered.\n- When the window ends: if arguments are remembered, fn runs with them, they are forgotten, and a new window of `wait` ms opens at that moment. Otherwise the window just closes.\n- `f.cancel()` forgets remembered arguments and closes the window at once, so that the next call runs immediately.\n- fn may call f again itself (re-entrancy). Such a call counts as made after the window was opened by the run that is in progress.\n- fn never throws.\n\nFour candidates, one of them satisfies the spec in every sequence of calls. Letter only, please.\n\n// A\nfunction throttle(fn, wait, clock) {\n  let id = null, saved = null;\n  const run = (args) => {\n    id = clock.after(wait, () => {\n      id = null;\n      if (saved) { const a = saved; saved = null; run(a); }\n    });\n    fn(...args);\n  };\n  const f = (...args) => { if (id === null) run(args); else saved = args; };\n  f.cancel = () => { clock.cancel(id); id = saved = null; };\n  return f;\n}\n\n// B\nfunction throttle(fn, wait, clock) {\n  let end = -Infinity, saved = null, id = null;\n  const f = (...args) => {\n    if (clock.now() >= end) {\n      end = clock.now() + wait;\n      fn(...args);\n    } else {\n      saved = args;\n      id ??= clock.after(end - clock.now(), () => {\n        id = null;\n        const a = saved;\n        saved = null;\n        f(...a);\n      });\n    }\n  };\n  f.cancel = () => { end = -Infinity; saved = null; };\n  return f;\n}\n\n// C\nfunction throttle(fn, wait, clock) {\n  let id = null, saved = null;\n  const close = () => {\n    id = null;\n    if (saved) { fn(...saved); saved = null; id = clock.after(wait, close); }\n  };\n  const f = (...args) => {\n    if (id !== null) { saved = args; return; }\n    id = clock.after(wait, close);\n    fn(...args);\n  };\n  f.cancel = () => { clock.cancel(id); id = null; saved = null; };\n  return f;\n}\n\n// D\nfunction throttle(fn, wait, clock) {\n  let open = false, saved = null;\n  const run = (args) => {\n    open = true;\n    clock.after(wait, () => {\n      open = false;\n      if (saved) { const a = saved; saved = null; run(a); }\n    });\n    fn(...args);\n  };\n  const f = (...args) => { if (open) saved = args; else run(args); };\n  f.cancel = () => { open = false; saved = null; };\n  return f;\n}",
+  "kind": "text",
+  "expect": "A"
+ },
+ {
+  "id": "forge-c42",
+  "prompt": "Our upload pool works, but I want to (1) lower the limit from 3 to 2, and (2) make a failed task retry immediately in its slot (as now) only when its `tries` counter is below 2 after the failure, not below 3. Time is virtual, so the result is exact.\n\n// ---- virtual time ----\nconst heap = [];\nlet now = 0, seq = 0;\nconst sleep = (ms) => new Promise((ok) => {\n  heap.push({ at: now + ms, seq: seq++, ok });\n  heap.sort((a, b) => a.at - b.at || a.seq - b.seq);\n});\nconst settle = async () => { for (let i = 0; i < 50; i++) await null; };\nasync function drive() {\n  await settle();\n  while (heap.length) {\n    const e = heap.shift();\n    now = e.at;\n    e.ok();\n    await settle();\n  }\n}\n\n// ---- pool ----\nconst LIMIT = 3;\nconst MAX_TRIES = 3;\nconst log = [];\n\nclass Pool {\n  constructor(limit) {\n    this.free = limit;\n    this.queue = [];\n    this.done = new Map();\n    this.idle = [];\n  }\n\n  submit(task) {\n    task.tries = 0;\n    this.queue.push(task);\n    this.queue.sort((a, b) => b.weight - a.weight);\n    this.pump();\n    return this;\n  }\n\n  pump() {\n    while (this.free > 0) {\n      const i = this.queue.findIndex((t) => t.after.every((n) => this.done.has(n)));\n      if (i < 0) break;\n      const [task] = this.queue.splice(i, 1);\n      this.free--;\n      this.work(task);\n    }\n    if (this.free === LIMIT) this.idle.splice(0).forEach((f) => f());\n  }\n\n  async work(task) {\n    log.push(`${task.name}@${now}`);\n    try {\n      for (;;) {\n        try {\n          const v = await task.run(task.tries);\n          this.done.set(task.name, v);\n          break;\n        } catch (err) {\n          task.tries++;\n          if (task.tries < MAX_TRIES) continue;\n          this.done.set(task.name, err.message);\n          log.push(`!${task.name}@${now}`);\n          break;\n        }\n      }\n    } finally {\n      this.free++;\n      this.pump();\n    }\n  }\n\n  drained() {\n    return new Promise((ok) => this.idle.push(ok));\n  }\n}\n\nconst job = (name, weight, ms, after = [], fails = 0) => ({\n  name, weight, after,\n  async run(tries) {\n    await sleep(ms + tries);\n    if (tries < fails) throw new Error('E' + name);\n    return ms;\n  },\n});\n\nconst pool = new Pool(LIMIT);\n[job('a', 1, 5), job('b', 3, 4, [], 1), job('c', 2, 7, ['a']), job('d', 5, 3, ['b']),\n job('e', 1, 2, [], 2), job('f', 4, 6, ['e', 'a']), job('g', 2, 1, ['d'], 9)]\n  .forEach((t) => pool.submit(t));\n\n(async () => {\n  const waiting = pool.drained().then(() => log.push('idle@' + now));\n  sleep(8).then(() => pool.submit(job('h', 9, 2, ['b'])));\n  await drive();\n  await waiting;\n  console.log(log.join(' ') + ' | ' + [...pool.done].map(([k, v]) => k + v).join(' '));\n})();\n\nWhat is printed after both edits, from the item \"idle@...\" to the end of the line? (Copy that part exactly.)",
+  "kind": "text",
+  "expect": "idle@23 | a5 b4 h2 c7 d3 eEe gEg f6"
+ },
+ {
+  "id": "forge-c43",
+  "prompt": "Design review of a mini signals library (think spreadsheet cells):\n\nlet current = null;\nconst counts = {};\n\nclass Signal {\n  constructor(value) {\n    this.value = value;\n    this.version = 0;\n    this.subs = new Set();\n  }\n  get() {\n    if (current) current.track(this);\n    return this.value;\n  }\n  set(v) {\n    if (Object.is(v, this.value)) return;\n    this.value = v;\n    this.version++;\n    for (const s of [...this.subs]) s.mark();\n    flush();\n  }\n}\n\nclass Computed {\n  constructor(name, fn) {\n    this.name = name;\n    this.fn = fn;\n    this.deps = new Map();\n    this.subs = new Set();\n    this.dirty = true;\n    this.version = 0;\n    counts[name] = 0;\n  }\n  track(dep) {\n    if (!this.deps.has(dep)) {\n      dep.subs.add(this);\n      this.deps.set(dep, dep.version);\n    }\n  }\n  mark() {\n    if (this.dirty) return;\n    this.dirty = true;\n    for (const s of [...this.subs]) s.mark();\n  }\n  changed() {\n    for (const [dep, seen] of this.deps) {\n      if (dep instanceof Computed) dep.refresh();\n      if (dep.version !== seen) return true;\n    }\n    return this.version === 0;\n  }\n  refresh() {\n    if (!this.dirty) return;\n    if (this.changed()) {\n      for (const dep of this.deps.keys()) dep.subs.delete(this);\n      this.deps.clear();\n      const prev = current;\n      current = this;\n      try {\n        counts[this.name]++;\n        this.value = this.fn();\n      } finally {\n        current = prev;\n      }\n      this.version++;\n    }\n    this.dirty = false;\n  }\n  get() {\n    this.refresh();\n    if (current) current.track(this);\n    return this.value;\n  }\n}\n\nconst queue = new Set();\nlet batching = 0;\nclass Effect extends Computed {\n  mark() { this.dirty = true; queue.add(this); }\n}\nfunction flush() {\n  if (batching) return;\n  for (const e of queue) { queue.delete(e); e.refresh(); }\n}\nfunction batch(fn) {\n  batching++;\n  try { fn(); } finally { batching--; }\n  flush();\n}\n\nconst qty = new Signal(3), price = new Signal(10), code = new Signal('none'), log = [];\nconst sub = new Computed('sub', () => qty.get() * price.get());\nconst bulk = new Computed('bulk', () => sub.get() >= 50);\nconst cut = new Computed('cut', () => (bulk.get() ? (code.get() === 'vip' ? 20 : 10) : 0));\nconst total = new Computed('total', () => sub.get() * (100 - cut.get()) / 100);\nconst label = new Computed('label', () => (bulk.get() ? 'B' : 'S') + cut.get());\nconst show = new Effect('show', () => { log.push(label.get()); });\nconst sum = new Effect('sum', () => { if (cut.get() < 15) total.get(); });\nshow.refresh();\nsum.refresh();\n\nqty.set(4);\ncode.set('vip');\nbatch(() => { qty.set(6); price.set(9); code.set('x'); });\nprice.set(10);\ncode.set('vip');\nqty.set(8);\nbatch(() => { qty.set(1); qty.set(8); });\ncode.set('none');\nconst report = [counts.sub, counts.bulk, counts.cut, counts.total, counts.label, counts.show, counts.sum, log.join('')];\n\nThe reviewer suggests one optimization in `Computed.get`: after recomputing, if the new value is identical (Object.is) to the old one, the `version` must not go up. Everything else stays, that is, the existing check \"did any dependency version change\" then becomes useful.\n\nCompare the final `report` in both states: as is, and with the suggestion applied. Reply as a JSON array of six: sum of the seven counters as is, the same sum optimized, counts.cut as is, counts.cut optimized, counts.show as is, and the log string (last entry of `report`) optimized.",
+  "kind": "json",
+  "expect": [
+   49,
+   34,
+   8,
+   4,
+   8,
+   "S0B10B20B10"
+  ]
+ },
+ {
+  "id": "forge-c44",
+  "prompt": "Bug hunt in a tokenizer, the culprit is regex state. JavaScript:\n\nconst out = [];\nconst src = 'x1=22+ab*3.5;;  y = \"a\\\\\"b\" // z=9';\n\nconst word = /[a-z]\\w*/g;\nout.push(word.test('ab cd'), word.test('ab cd'), word.test('ab cd'), word.lastIndex);\n\nconst tok = /\\s*(?:(?<num>\\d+(?:\\.\\d+)?)|(?<id>[a-z]\\w*)|(?<str>\"(?:\\\\.|[^\"])*\")|(?<op>\\/\\/.*|[-+*\\/=]))/y;\nlet m, kinds = '';\nwhile (true) {\n  const at = tok.lastIndex;\n  m = tok.exec(src);\n  if (!m) {\n    if (at >= src.length) break;\n    tok.lastIndex = at + 1;\n    kinds += '?';\n    continue;\n  }\n  const [k] = Object.entries(m.groups).find(([, v]) => v !== undefined);\n  kinds += k[0] + m[0].trim().length;\n}\nout.push(kinds);\n\nout.push('2024-05-06 and 1999-12-31'.replace(/(\\d+)-(\\d+)-(\\d+)/g, (s, y, mo, d, off) => [d, mo, y % 100, off].join('.')));\nout.push('aaa'.replace(/a*?/g, '-'), 'aaa'.replace(/a*/g, '[$&]'), 'cost'.replace('o', \"$$1$'$`\"));\nout.push('a1b22c333'.split(/(\\d)+/).length, 'a,b,,c'.split(/,/, 3).join('|'));\nout.push([...'abcabcab'.matchAll(/(?=(a?bc?a))/g)].map((x) => x.index + x[1]).join(' '));\nout.push('one two'.replace(/(?<f>\\w+) (?<s>\\w+)/, '$<s>-$2-$3-$<f>'));\nout.push(/^(?:(a)|b)*$/.exec('ab')[1] ?? null, /(?<!\\d)\\d{2}(?!\\d)/.exec('123 45 6')?.index);\n\nFrom `out` at the end I need the entries with index 4, 8, 9, 13 and 14, as a JSON array of five.",
+  "kind": "json",
+  "expect": [
+   "i2o1n2o1i2o1n3??i1o1s6o6",
+   "c$1stcst",
+   7,
+   null,
+   4
+  ]
+ },
+ {
+  "id": "forge-c45",
+  "prompt": "const ok = (value, i) => ({ good: true, value, i });\n\nclass Ctx {\n  constructor(src) {\n    this.src = src;\n    this.far = 0;\n    this.want = new Set();\n  }\n  fail(i, what) {\n    if (i > this.far) { this.far = i; this.want.clear(); }\n    if (i === this.far) this.want.add(what);\n    return { good: false };\n  }\n}\n\nconst re = (rx, what) => (c, i) => {\n  rx.lastIndex = i;\n  const m = rx.exec(c.src);\n  return m ? ok(m[0], rx.lastIndex) : c.fail(i, what);\n};\nconst lit = (s) => (c, i) => (c.src.startsWith(s, i) ? ok(s, i + s.length) : c.fail(i, s));\nconst seq = (...ps) => (c, i) => {\n  const vs = [];\n  for (const p of ps) {\n    const r = p(c, i);\n    if (!r.good) return r;\n    vs.push(r.value);\n    i = r.i;\n  }\n  return ok(vs, i);\n};\nconst alt = (...ps) => (c, i) => {\n  for (const p of ps) {\n    const r = p(c, i);\n    if (r.good) return r;\n  }\n  return { good: false };\n};\nconst map = (p, f) => (c, i) => {\n  const r = p(c, i);\n  return r.good ? ok(f(r.value), r.i) : r;\n};\nconst many = (p) => (c, i) => {\n  const vs = [];\n  for (;;) {\n    const r = p(c, i);\n    if (!r.good || r.i === i) return ok(vs, i);\n    vs.push(r.value);\n    i = r.i;\n  }\n};\nconst opt = (p, d) => (c, i) => { const r = p(c, i); return r.good ? r : ok(d, i); };\nconst sep = (p, s) => map(opt(seq(p, many(map(seq(s, p), (v) => v[1]))), [null, []]),\n  ([h, t]) => (h === null ? [] : [h, ...t]));\nconst lazy = (f) => (c, i) => f()(c, i);\n\nconst ws = re(/[ ]*/y, 'space');\nconst tight = (p) => map(seq(p, ws), (v) => v[0]);\nconst num = tight(map(re(/\\d+/y, 'number'), Number));\nconst name = tight(re(/[a-z]+/y, 'name'));\nconst T = (s) => tight(lit(s));\n\nconst expr = lazy(() => alt(lambda, sum));\nconst lambda = map(seq(T('('), sep(name, T(',')), T(')'), T('=>'), expr),\n  ([, ps, , , body]) => `(${ps.join(' ')}. ${body})`);\nconst atom = alt(\n  num,\n  map(seq(name, many(map(seq(T('('), sep(expr, T(',')), opt(T(','), ''), T(')')), (v) => v[1]))),\n    ([f, calls]) => calls.reduce((a, args) => `${a}[${args.join(' ')}]`, f)),\n  map(seq(T('('), expr, T(')')), (v) => v[1]),\n  map(seq(T('-'), lazy(() => atom)), (v) => `~${v[1]}`),\n);\nconst chain = (p, ops) => map(seq(p, many(seq(alt(...ops.map(T)), p))),\n  ([h, t]) => t.reduce((a, [o, b]) => `{${a}${o}${b}}`, h));\nconst prod = chain(atom, ['*', '/']);\nconst sum = chain(prod, ['+', '-']);\n\nfunction run(src) {\n  const c = new Ctx(src);\n  const r = seq(ws, expr)(c, 0);\n  if (r.good && r.i === src.length) return r.value[1];\n  if (r.good) c.fail(r.i, 'end');\n  return `${c.far}:${[...c.want].sort().join(' ')}`;\n}\n\nI maintain the parser above. It reports the furthest position at which something was expected. For each of these five inputs, what does `run` return?\n\n\"a - b*(c, d) - -(e) / 2\"\n\"(x, y) => f(x)(y, 1,) + (z)\"\n\"(x, 2) => x\"\n\" g((a) => a - 1, h( )) ) \"\n\"k(1 + , 2)\"\n\nWrite the answer as a JSON array of five entries: for an input that parses, the returned string. For an input that fails, just the number in front of the colon.",
+  "kind": "json",
+  "expect": [
+   8,
+   "(x y. {f[x][y 1]+z})",
+   4,
+   23,
+   6
+  ]
+ },
+ {
+  "id": "forge-c46",
+  "prompt": "Someone \"modernized\" a helper, reviewers waved it through, and a customer noticed.\n\nOld:\nfunction topN(rows, n, opts) {\n  opts = opts || {};\n  var min = opts.min || 1;\n  var out = [];\n  for (var i = 0; i < rows.length; i++) {\n    var r = rows[i];\n    if (r == null) continue;\n    if (r.score < min) continue;\n    out.push({ id: r.id, score: r.score });\n  }\n  out.sort(function (a, b) { return b.score - a.score; });\n  return out.slice(0, n);\n}\n\nNew:\nconst topN = (rows, n = 3, { min = 1 } = {}) =>\n  rows\n    .filter((r) => r && r.score >= min)\n    .map(({ id, score }) => ({ id, score }))\n    .sort((a, b) => (a.score < b.score ? 1 : -1))\n    .slice(0, n);\n\nFor which of these arguments does `JSON.stringify(topN(...))` differ between the two (or one throws and the other does not)? The argument lists are fresh for each call.\n\n1) topN([{id: 'a', score: 2}, {id: 'b', score: 3}, {id: 'c', score: 1}], 2)\n2) topN([{id: 'a', score: 2}, {id: 'b', score: 2}], 2)\n3) topN([{id: 'a', score: 5}, {id: 'b'}], 5)\n4) topN([{id: 'a', score: 4}, null, 0, {id: 'c', score: 9}], 9)\n5) topN([{id: 'a', score: 0.5}, {id: 'b', score: 1}], 9, {min: 0})\n6) topN([{id: 'a', score: 3}], 1, null)\n7) topN([{id: 'a', score: 4}, {id: 'b', score: 3}, {id: 'c', score: 2}, {id: 'd', score: 1}])\n8) topN([{id: 'a', score: '10'}, {id: 'b', score: '9'}], 2)\n9) topN([{id: 'a', score: 7}, , {id: 'b', score: 8}], -1)\n10) topN([{id: 'a', score: 7}, {score: 6}], undefined)\n11) topN([{id: 'a', score: null}, {id: 'b', score: 1}], 3, {min: -1})\n12) topN({length: 1, 0: {id: 'a', score: 2}}, 1)\n13) topN([{id: 'a', score: 2}, {id: 'b', score: 5}], null, {})\n14) topN([{id: 'a', score: 3}, {id: 'b', score: NaN}], 4, {min: undefined})\n\nJSON array of the numbers, ascending.",
+  "kind": "json",
+  "expect": [
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14
+  ]
+ },
+ {
+  "id": "forge-c47",
+  "prompt": "Incident note, 02:14: the message bus delivered things in a surprising order after a listener was added during delivery. Reproduction (Node, no async involved):\n\nclass Bus {\n  constructor() {\n    this.map = new Map();\n    this.queue = null;\n    this.trace = [];\n  }\n\n  on(type, fn, prio = 0) {\n    const list = this.map.get(type) ?? [];\n    const entry = { fn, prio, once: false };\n    let i = list.length;\n    while (i > 0 && list[i - 1].prio < prio) i--;\n    list.splice(i, 0, entry);\n    this.map.set(type, list);\n    return () => {\n      const k = list.indexOf(entry);\n      if (k >= 0) list.splice(k, 1);\n    };\n  }\n\n  once(type, fn, prio) {\n    this.on(type, fn, prio);\n    this.map.get(type).find((e) => e.fn === fn).once = true;\n    return this;\n  }\n\n  emit(type, x) {\n    const list = this.map.get(type);\n    if (!list) return this.trace.push('0' + type), 0;\n    let n = 0;\n    for (let i = 0; i < list.length; i++) {\n      const e = list[i];\n      if (e.once) list.splice(i--, 1);\n      n++;\n      if (e.fn(x, this) === false) break;\n    }\n    return n;\n  }\n\n  post(type, x) {\n    if (this.queue) {\n      this.queue.push([type, x]);\n      return;\n    }\n    this.queue = [[type, x]];\n    try {\n      while (this.queue.length) {\n        const [t, v] = this.queue.shift();\n        this.trace.push('>' + t + v);\n        this.emit(t, v);\n      }\n    } finally {\n      this.queue = null;\n    }\n  }\n}\n\nconst bus = new Bus();\nconst say = (s) => (x) => { bus.trace.push(s + x); };\n\nconst offA = bus.on('t', say('a'));\nbus.on('t', (x, b) => {\n  b.trace.push('b' + x);\n  if (x < 3) b.post('t', x + 1);\n  if (x === 1 && !b.seen) {\n    b.seen = true;\n    b.on('t', say('n'), 5);\n  }\n  if (x === 2) offA();\n});\nbus.once('t', (x, b) => {\n  b.trace.push('o' + x);\n  b.emit('u', x * 10);\n  b.once('t', say('q'), 2);\n}, 1);\nbus.on('t', say('c'), 1);\nbus.once('u', (x, b) => { b.trace.push('u' + x); b.emit('u', x + 1); });\nbus.on('u', (x, b) => { b.trace.push('v' + x); return x % 2 === 0; });\nbus.on('u', say('w'));\nconst stop = bus.on('t', (x, b) => {\n  b.trace.push('s' + x);\n  stop();\n  if (x === 3) throw new Error('boom');\n}, -1);\nbus.on('t', say('z'), -2);\n\nbus.post('t', 1);\nbus.on('t', (x) => { if (x === 7) { bus.post('u', 7); bus.post('x', 8); throw new Error('stop'); } }, 9);\ntry { bus.post('t', 7); } catch (e) { bus.trace.push(e.message); }\nbus.post('t', 5);\nconsole.log(bus.trace.join(' '), bus.emit('t', 0), bus.map.get('t').length);\n\nThe output line is a list of items with single blanks between them. Reply with the number of items, then the last ten items, same separators.",
+  "kind": "text",
+  "expect": "41 z3 >t7 stop >t5 n5 c5 b5 z5 5 5"
+ },
+ {
+  "id": "forge-c48",
+  "prompt": "Frontend perf ticket FE-3307. Keyed list diffing, trimmed from our renderer:\n\nconst h = (tag, props = {}, ...kids) => ({ tag, props, kids, key: props.key });\nconst text = (s) => ({ tag: '#', props: { s }, kids: [], key: undefined });\n\nconst parse = (src) => {\n  // \"a1 b2(c d) 'x\" -> nodes; digits are keys, 'x is a text node\n  let i = 0;\n  const list = () => {\n    const out = [];\n    while (i < src.length && src[i] !== ')') {\n      if (src[i] === ' ') { i++; continue; }\n      if (src[i] === \"'\") { out.push(text(src[i + 1])); i += 2; continue; }\n      const tag = src[i++];\n      let key = '';\n      while (/\\d/.test(src[i] ?? '')) key += src[i++];\n      let kids = [];\n      if (src[i] === '(') { i++; kids = list(); i++; }\n      out.push(h(tag, key ? { key } : {}, ...kids));\n    }\n    return out;\n  };\n  return list();\n};\n\nconst same = (a, b) => a.tag === b.tag && a.key === b.key;\n\nfunction lis(a) {\n  const best = a.map(() => 1), prev = a.map(() => -1);\n  let end = -1;\n  a.forEach((x, i) => {\n    if (x < 0) return;\n    for (let j = 0; j < i; j++) {\n      if (a[j] >= 0 && a[j] < x && best[j] + 1 > best[i]) { best[i] = best[j] + 1; prev[i] = j; }\n    }\n    if (end < 0 || best[i] > best[end]) end = i;\n  });\n  const keep = new Set();\n  for (; end >= 0; end = prev[end]) keep.add(end);\n  return keep;\n}\n\nfunction diffNode(a, b, ops) {\n  if (a.tag === '#' && a.props.s !== b.props.s) ops.push(['patch', b.props.s]);\n  diffKids(a.kids, b.kids, ops);\n}\n\nfunction diffKids(old, next, ops) {\n  let s = 0, e1 = old.length - 1, e2 = next.length - 1;\n  while (s <= e1 && s <= e2 && same(old[s], next[s])) diffNode(old[s], next[s++], ops);\n  while (s <= e1 && s <= e2 && same(old[e1], next[e2])) diffNode(old[e1--], next[e2--], ops);\n  const used = new Set();\n  const from = [];\n  for (let j = s; j <= e2; j++) {\n    let hit = -1;\n    for (let i = s; i <= e1; i++) {\n      if (!used.has(i) && same(old[i], next[j])) { hit = i; break; }\n    }\n    from.push(hit);\n    if (hit >= 0) {\n      used.add(hit);\n      diffNode(old[hit], next[j], ops);\n    }\n  }\n  for (let i = s; i <= e1; i++) if (!used.has(i)) ops.push(['remove', old[i].tag]);\n  const keep = lis(from);\n  for (let j = from.length - 1; j >= 0; j--) {\n    if (from[j] < 0) ops.push(['insert', next[s + j].tag]);\n    else if (!keep.has(j)) ops.push(['move', next[s + j].tag]);\n  }\n}\n\nconst diff = (a, b) => {\n  const ops = [];\n  diffKids(parse(a), parse(b), ops);\n  return ops;\n};\n\nFor each pair below, how many insert, remove, move and patch operations does `diff` log?\n\n1) \"u1 u2 u3 u4 u5 u6 u7\"  ->  \"u1 u6 u3 u8 u5 u2 u4 u7\"\n2) \"d('a p('b) p('c) q)\"  ->  \"d(p('c) 'z q p('b) q)\"\n3) \"t(r1(x y) r2(x 'k) r3(y) r4)\"  ->  \"t(r3(x y) r2('m x) r4 r1(y x) r5(x))\"\n\nReply with a JSON array holding three arrays [insert, remove, move, patch].",
+  "kind": "json",
+  "expect": [
+   [
+    1,
+    0,
+    3,
+    0
+   ],
+   [
+    1,
+    0,
+    1,
+    3
+   ],
+   [
+    2,
+    0,
+    4,
+    1
+   ]
+  ]
+ },
+ {
+  "id": "forge-c49",
+  "prompt": "SQLite, table and query below. Our BI tool shows only the first column correctly, so I need the real result to compare against.\n\nCREATE TABLE m(day INTEGER, shop TEXT, amt INTEGER);\nINSERT INTO m VALUES (1,'n',4),(2,'n',NULL),(2,'s',7),(3,'n',5),(5,'s',1),(5,'n',6),(8,'s',7);\n\nSELECT day * 10 + (shop = 's') AS k,\n       SUM(amt)   OVER (ORDER BY day RANGE BETWEEN 2 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) AS a,\n       COUNT(amt) OVER (ORDER BY day GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING EXCLUDE GROUP) AS b,\n       DENSE_RANK() OVER (ORDER BY amt DESC) - RANK() OVER (PARTITION BY shop ORDER BY amt DESC) AS d\nFROM m\nORDER BY k;\n\nI only need the rows with k = 20, 30 and 81, all columns. Return a JSON array of those three rows, each row an array, NULL as null.",
+  "kind": "json",
+  "expect": [
+   [
+    20,
+    11,
+    2,
+    2
+   ],
+   [
+    30,
+    11,
+    3,
+    1
+   ],
+   [
+    81,
+    null,
+    2,
+    0
+   ]
+  ]
+ },
+ {
+  "id": "forge-c50",
+  "prompt": "Fraud team request. `t` holds money transfers (src, dst, amt, day). A \"loop\" is a chain of transfers that starts at an account and comes back to it, with strictly increasing days, no account visited twice (except that the start is also the end), at least 2 and at most 5 transfers, and every transfer at least half of the one before it (amt * 2 >= previous amt).\n\nCREATE TABLE t(src TEXT, dst TEXT, amt INT, day INT);\nINSERT INTO t VALUES\n ('a','b',100,1),('b','c',60,2),('c','a',30,3),('c','d',45,3),('d','a',90,4),\n ('b','a',50,4),('a','c',80,2),('c','b',41,5),('b','d',20,6),('d','b',70,5),\n ('a','d',25,3),('d','c',13,4),('c','a',7,6),('b','a',35,7),('d','a',10,7),\n ('c','e',22,4),('e','a',11,5),('e','d',20,6),('a','b',18,8),('b','e',9,9),\n ('e','a',5,10),('d','e',44,5);\n\nThere is no query yet. Please work out: the number of loops for start account 'a', the number of loops over all start accounts, and the longest loop overall as a string of account letters from start to end (longest = most transfers. Among those take the alphabetically first string). JSON: [loops_a, loops_all, \"string\"].",
+  "kind": "json",
+  "expect": [
+   11,
+   18,
+   "abcda"
+  ]
+ },
+ {
+  "id": "forge-c51",
+  "prompt": "Trainee question from today's SQL session. We have\n\nCREATE TABLE p(id INT, x INT, y INT, s TEXT);\nINSERT INTO p VALUES (1,3,NULL,'a'),(2,NULL,NULL,NULL),(3,0,5,''),(4,5,5,'B'),(5,NULL,0,'b'),(6,7,3,NULL),(7,3,8,'ab');\n\nand seven conditions c1 to c7. For each one: how many rows does SELECT COUNT(*) FROM p WHERE (condition) return in SQLite?\n\nc1: NOT (x > 2 AND y > 2)\nc2: (x IN (3, NULL)) IS NOT (y IN (5, 8))\nc3: CASE x WHEN NULL THEN 1 WHEN y THEN 1 ELSE x END\nc4: (SELECT MAX(q.y) FROM p q WHERE q.x = p.x) IS y\nc5: x NOT IN (SELECT q.y FROM p q WHERE q.y > p.x)\nc6: s || x > 'a' OR s COLLATE NOCASE = 'b'\nc7: EXISTS (SELECT 1 FROM p q WHERE q.x <> p.x AND q.y = p.y) IS (y IS NOT NULL)\n\nSeven integers as a JSON array.",
+  "kind": "json",
+  "expect": [
+   2,
+   5,
+   4,
+   5,
+   7,
+   4,
+   4
+  ]
+ },
+ {
+  "id": "forge-c52",
+  "prompt": "The nightly importer runs the statements below on one SQLite connection in autocommit mode (each line is one statement, sent in order). When a statement fails, the importer writes its line number down and carries on with the next statement.\n\n 1| CREATE TABLE a(k INTEGER PRIMARY KEY, v INTEGER NOT NULL CHECK (v < 100));\n 2| INSERT INTO a VALUES (1, 10), (2, 20);\n 3| SAVEPOINT s1;\n 4| UPDATE a SET v = v + 1;\n 5| SAVEPOINT s2;\n 6| INSERT INTO a VALUES (3, 30), (4, 400), (5, 50);\n 7| INSERT INTO a VALUES (3, 33);\n 8| ROLLBACK TO s2;\n 9| INSERT INTO a VALUES (6, 60);\n10| RELEASE s1;\n11| ROLLBACK TO s2;\n12| BEGIN;\n13| INSERT INTO a SELECT k + 1, v * 2 FROM a WHERE k <> 1;\n14| SAVEPOINT x;\n15| DELETE FROM a WHERE v > 50;\n16| SAVEPOINT x;\n17| INSERT OR REPLACE INTO a VALUES (2, 5), (8, 80);\n18| BEGIN;\n19| ROLLBACK TO x;\n20| INSERT OR IGNORE INTO a VALUES (2, 7), (9, NULL), (10, 12);\n21| RELEASE x;\n22| ROLLBACK TO x;\n23| INSERT INTO a VALUES (11, 13);\n24| UPDATE OR ROLLBACK a SET v = v * 9 WHERE k IN (1, 11);\n25| INSERT INTO a VALUES (12, 14);\n26| COMMIT;\n27| SAVEPOINT y;\n28| UPDATE a SET k = k + 1 WHERE k >= 11;\n29| INSERT INTO a VALUES (11, 1);\n30| RELEASE y;\n\nHow many rows does table `a` have at the end, what are SUM(k) and SUM(v), and which line numbers were written down? JSON: [rows, sum_k, sum_v, [line numbers]].",
+  "kind": "json",
+  "expect": [
+   5,
+   33,
+   107,
+   [
+    6,
+    11,
+    13,
+    18,
+    24,
+    26
+   ]
+  ]
+ },
+ {
+  "id": "forge-c53",
+  "prompt": "Warehouse schema with triggers, SQLite defaults except for the two pragmas:\n\nPRAGMA foreign_keys = ON;\nPRAGMA recursive_triggers = OFF;\nCREATE TABLE bin(id INTEGER PRIMARY KEY, up INTEGER REFERENCES bin(id), load INT DEFAULT 0);\nCREATE TABLE item(id INTEGER PRIMARY KEY, bin INTEGER REFERENCES bin(id) ON DELETE SET NULL ON UPDATE CASCADE, w INT);\nCREATE TABLE log(n INTEGER PRIMARY KEY, msg TEXT);\nCREATE TRIGGER i1 AFTER INSERT ON item BEGIN\n  UPDATE bin SET load = load + NEW.w WHERE id = NEW.bin;\n  INSERT INTO log(msg) VALUES ('i' || NEW.id || ':' || (SELECT load FROM bin WHERE id = NEW.bin));\nEND;\nCREATE TRIGGER u1 AFTER UPDATE OF load ON bin WHEN NEW.load > 10 AND NEW.up IS NOT NULL BEGIN\n  INSERT INTO log(msg) VALUES ('full' || NEW.id);\n  UPDATE item SET bin = NEW.up WHERE id = (SELECT id FROM item WHERE bin = NEW.id ORDER BY w DESC, id LIMIT 1);\nEND;\nCREATE TRIGGER u2 AFTER UPDATE OF bin ON item WHEN NEW.bin IS NOT OLD.bin BEGIN\n  INSERT INTO log(msg) VALUES ('m' || NEW.id || '>' || COALESCE(NEW.bin, '-'));\n  UPDATE bin SET load = load - OLD.w WHERE id = OLD.bin;\n  UPDATE bin SET load = load + NEW.w WHERE id = NEW.bin;\nEND;\nCREATE TRIGGER d1 BEFORE DELETE ON bin BEGIN\n  INSERT INTO log(msg) VALUES ('d' || OLD.id || '=' || OLD.load);\nEND;\nINSERT INTO bin(id, up) VALUES (1, NULL), (2, 1), (3, 2), (4, 2);\nINSERT INTO item VALUES (1, 3, 6), (2, 3, 3);\nINSERT INTO item VALUES (3, 4, 9);\nINSERT INTO item VALUES (4, 3, 5);\nINSERT INTO item VALUES (5, 4, 2);\nUPDATE item SET w = w + 1, bin = 3 WHERE id = 1;\nUPDATE bin SET id = 9 WHERE id = 4;\nDELETE FROM bin WHERE id = 3;\nINSERT INTO log(msg) SELECT 'end' || group_concat(COALESCE(bin, '-'), '') FROM (SELECT bin FROM item ORDER BY id);\nINSERT INTO log(msg) SELECT 'L' || load FROM bin ORDER BY id;\n\nAfter this script, what does `SELECT group_concat(msg, ' ') FROM (SELECT msg FROM log ORDER BY n);` return? It is long, so send me the number of messages and then the last eight of them, everything separated by single blanks.",
+  "kind": "text",
+  "expect": "19 m5>9 d3=15 m2>- m4>- end2-2-9 L0 L9 L4"
+ },
+ {
+  "id": "forge-c54",
+  "prompt": "Pull request with four alternative queries, we can merge just one. Requirement, for SQLite:\n\n\"For every customer in cust return (cust.id, price) of the customer's latest paid order. Latest = greatest ts, and for equal ts the greatest order id. An order is paid if status = 'paid'. Customers without a paid order appear with NULL price. One row per customer, any order.\"\n\nCREATE TABLE cust(id INTEGER PRIMARY KEY);\nCREATE TABLE ord(id INTEGER PRIMARY KEY, cust INTEGER NOT NULL, ts INTEGER NOT NULL, status TEXT, price INTEGER);\n\n`price` of a paid order may itself be NULL and then NULL is the right output. Status may be NULL. Which query is right for all data?\n\n-- A\nSELECT c.id, o.price FROM cust c LEFT JOIN ord o ON o.cust = c.id AND o.status = 'paid'\n AND NOT EXISTS (SELECT 1 FROM ord x WHERE x.cust = c.id AND x.status = 'paid'\n                 AND (x.ts > o.ts OR x.id > o.id));\n\n-- B\nSELECT id, price FROM (\n  SELECT c.id, o.price, ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY o.ts DESC, o.id DESC) AS rn\n  FROM cust c LEFT JOIN ord o ON o.cust = c.id\n  WHERE o.status = 'paid' OR o.id IS NULL)\nWHERE rn = 1;\n\n-- C\nSELECT c.id, (SELECT o.price FROM ord o WHERE o.cust = c.id\n              ORDER BY o.status IS 'paid' DESC, o.ts DESC, o.id DESC LIMIT 1) AS price\nFROM cust c;\n\n-- D\nSELECT c.id, o.price FROM cust c LEFT JOIN ord o ON o.id =\n (SELECT x.id FROM ord x WHERE x.cust = c.id AND x.status = 'paid'\n  AND NOT EXISTS (SELECT 1 FROM ord y WHERE y.cust = x.cust AND y.status = x.status\n                  AND (y.ts, y.id) > (x.ts, x.id)));\n\nOne letter.",
+  "kind": "text",
+  "expect": "D"
+ },
+ {
+  "id": "forge-c55",
+  "prompt": "CREATE TABLE stock(\n  sku TEXT PRIMARY KEY,\n  slot INT UNIQUE,\n  qty INT NOT NULL DEFAULT 1 CHECK (qty >= 0),\n  rev INT DEFAULT 0,\n  note TEXT GENERATED ALWAYS AS (sku || slot || CASE WHEN qty > 9 THEN '+' ELSE '' END) VIRTUAL\n) WITHOUT ROWID;\nINSERT INTO stock(sku, slot, qty) VALUES ('a', 1, 5), ('b', 2, 0), ('c', NULL, 12), ('d', 4, 3);\n\nINSERT INTO stock(sku, slot, qty) VALUES ('a', 9, 4), ('e', 2, 7), ('a', 3, 1), ('f', NULL, 2), ('g', 4, 1)\n  ON CONFLICT(sku) DO UPDATE SET qty = qty + excluded.qty, rev = rev + 1, slot = excluded.slot WHERE excluded.qty > rev\n  ON CONFLICT(slot) DO UPDATE SET qty = excluded.qty * 2, slot = slot + 10\n  RETURNING sku;\n\nINSERT INTO stock(sku, slot, qty) SELECT sku, slot + 1, qty - 4 FROM stock WHERE slot IS NOT NULL ORDER BY sku DESC\n  ON CONFLICT DO UPDATE SET qty = excluded.qty, rev = 50\n  RETURNING qty;\n\nINSERT INTO stock(sku, slot) SELECT 'g' || value, value FROM json_each('[4, 12, 7, 4]') WHERE true\n  ON CONFLICT(slot) DO UPDATE SET rev = rev + 7, qty = max(qty, excluded.qty + length(excluded.sku))\n  ON CONFLICT DO NOTHING\n  RETURNING sku;\n\nStock sync, SQLite 3.35 or newer. The three INSERTs at the bottom run one after the other; each RETURNING clause is read to the end. About the final table I need [number of rows, sum of qty, sum of rev, [all notes that are not NULL, ordered by sku]]. If one of the INSERTs fails, its effect is gone but the following ones still run. JSON only.",
+  "kind": "json",
+  "expect": [
+   7,
+   43,
+   15,
+   [
+    "a9",
+    "b12+",
+    "d14",
+    "g44",
+    "g77"
+   ]
+  ]
+ },
+ {
+  "id": "forge-c56",
+  "prompt": "Sensor uptime report. Rows arrive as (dev, t, up) where up is 0 or 1, t in minutes. A device keeps its last reported state until its next row. Two rows of one device never share a t.\n\nINSERT INTO ping(dev, t, up) VALUES\n('p', 3, 1), ('p', 10, 0), ('p', 12, 0), ('p', 15, 1), ('p', 17, 0), ('p', 18, 1), ('p', 21, 0), ('p', 24, 1),\n('p', 55, 0), ('p', 58, 1), ('p', 59, 0),\n('q', 0, 0), ('q', 2, 1), ('q', 4, 1), ('q', 5, 0), ('q', 6, 1), ('q', 30, 0), ('q', 33, 1), ('q', 35, 1), ('q', 36, 0), ('q', 37, 1),\n('q', 40, 0), ('q', 41, 1), ('q', 43, 0), ('q', 44, 1),\n('r', 7, 0), ('r', 9, 1), ('r', 11, 0), ('r', 12, 1), ('r', 14, 0), ('r', 15, 1), ('r', 56, 0);\n\nDefine an \"outage\" as a maximal period [t1, t2) during which the device is down (up = 0), where a recovery shorter than 3 minutes does not end the outage (the short recovery counts as part of the outage). An outage still open at the end of the data is closed at t = 60. Outages with total length under 4 minutes are dropped (after the joining).\n\nI need all outages ordered by dev, then t1, each written as dev:t1-t2 (like x:3-9), separated by single blanks.",
+  "kind": "text",
+  "expect": "p:10-18 p:55-60 q:40-44 r:7-15 r:56-60"
+ },
+ {
+  "id": "forge-c57",
+  "prompt": "Data type surprise in SQLite, reported by three teams. Schema and data:\n\nCREATE TABLE z(i INTEGER, r REAL, t TEXT COLLATE NOCASE, n NUMERIC, b BLOB);\nINSERT INTO z VALUES ('12', '3', 07, '1e2', '5'), ('0x1A', 2, 'Abc', '7.50', 5), (3.0, '4x', 'aBC', ' 8 ', x'35'), (2.5, 1, 1.0, 'nan', 5.0);\n\nValues wanted, in this order, as one JSON array:\n\n1. SELECT group_concat(typeof(n), ',') FROM z;\n2. SELECT COUNT(*) FROM z WHERE b = 5;\n3. SELECT COUNT(DISTINCT t) + 10 * COUNT(DISTINCT b) + 100 * COUNT(DISTINCT t || '') FROM z;\n4. SELECT group_concat(t, '/') FROM (SELECT t FROM z ORDER BY i DESC);\n5. SELECT SUM(t < 5) FROM z;\n6. SELECT SUM(i > '3') + 10 * SUM(+i > '3') FROM z;\n7. SELECT MAX(r) || MIN(n) FROM z;\n8. SELECT 7 / 2 || '' || 7 / 2.0 || '7' + 1;\n9. SELECT CAST('12abc' AS INT) + '3.5xyz' + ('a' < 1) + (NULL IS NOT 1);",
+  "kind": "json",
+  "expect": [
+   "integer,real,integer,text",
+   2,
+   433,
+   "Abc/7/aBC/1.0",
+   1,
+   2,
+   "4x7.5",
+   1.0,
+   16.5
+  ]
+ },
+ {
+  "id": "forge-c58",
+  "prompt": "Reviewer comment: \"These two queries are the same, take the shorter one.\"\n\nCREATE TABLE s(g INT, x INT);\n\nQ1:\nSELECT DISTINCT g FROM s AS o\nWHERE x > 0 AND x >= (SELECT MAX(x) FROM s WHERE g = o.g);\n\nQ2:\nSELECT g FROM s GROUP BY g\nHAVING COUNT(*) FILTER (WHERE x = 0) < COUNT(x) AND SUM(x) > COUNT(*) - 1;\n\nI say they are not. Consider only tables whose rows are distinct (g, x) pairs with g in {1, 2} and x in {NULL, 0, 1, 2}. \"Differ\" means that the sorted lists of returned g values are not equal.\n\n(a) What is the smallest number of rows in a table on which Q1 and Q2 differ? (b) How many such tables with that number of rows are there (a table is a set of rows)? (c) How many of all 256 tables make them differ? JSON array [a, b, c].",
+  "kind": "json",
+  "expect": [
+   2,
+   4,
+   135
+  ]
+ },
+ {
+  "id": "forge-c59",
+  "prompt": "A migration rehearsal: every numbered statement is sent on its own to SQLite (autocommit, foreign keys switched on by statement 1). Failures are noted and skipped.\n\n 1| PRAGMA foreign_keys = ON;\n 2| CREATE TABLE u(id INTEGER PRIMARY KEY, mail TEXT, gone INT, CHECK (length(mail) > 2));\n 3| CREATE UNIQUE INDEX um ON u(lower(mail)) WHERE gone IS NULL;\n 4| CREATE TABLE r(a INT, b INT, u INT REFERENCES u, PRIMARY KEY (a, b), UNIQUE (b, u));\n 5| INSERT INTO u VALUES (1, 'ann', NULL), (2, 'Ann', 0), (3, NULL, NULL);\n 6| INSERT INTO u VALUES (NULL, 'ANN', 1), (NULL, NULL, NULL);\n 7| UPDATE u SET gone = NULL WHERE id = 2;\n 8| INSERT INTO u(mail) VALUES ('bo');\n 9| INSERT INTO r VALUES (1, 1, 1), (1, NULL, 1), (1, NULL, 1);\n10| INSERT INTO r VALUES (2, 1, NULL), (3, 1, NULL);\n11| INSERT INTO r VALUES (4, 1, 1);\n12| DELETE FROM u WHERE id = 1;\n13| UPDATE r SET u = 5 WHERE u = 1 AND b IS NULL;\n14| UPDATE r SET u = 2 WHERE u = 1;\n15| UPDATE u SET id = id + 10 WHERE id >= 3;\n16| DELETE FROM u WHERE id = 1;\n17| UPDATE u SET gone = NULL, mail = 'cat' WHERE id = 2;\n18| INSERT INTO u VALUES (9, 'CAT', NULL) ON CONFLICT(id) DO NOTHING;\n19| INSERT OR REPLACE INTO u VALUES (2, 'dog', 5);\n20| INSERT INTO r(a, b, u) VALUES (7, 7, '2');\n21| INSERT INTO r(a, b, u) SELECT a + 6, b + 6, u FROM r WHERE b = 1;\n22| CREATE UNIQUE INDEX ru ON r(u) WHERE b > 1;\n23| ALTER TABLE u DROP COLUMN gone;\n24| DROP TABLE u;\n\nWhich statement numbers fail? JSON array, ascending.",
+  "kind": "json",
+  "expect": [
+   7,
+   8,
+   11,
+   12,
+   15,
+   18,
+   21,
+   23,
+   24
+  ]
+ },
+ {
+  "id": "forge-c60",
+  "prompt": "Hello, I'm the new one in manufacturing IT. This recursive query gives the number of base parts for one 'robot':\n\nCREATE TABLE bom(parent TEXT, part TEXT, qty INT);\nINSERT INTO bom VALUES\n ('robot','arm',2),('robot','base',1),('robot','screw',9),\n ('arm','joint',3),('arm','motor',1),('arm','plate',6),\n ('joint','motor',1),('joint','screw',4),('joint','ring',5),\n ('base','motor',2),('base','plate',11),('base','joint',1),\n ('motor','coil',10),('motor','screw',2),('motor','ring',1),\n ('plate','sheet',1),('ring','sheet',1),('ring','screw',0);\n\nWITH RECURSIVE need(part, n) AS (\n  SELECT 'robot', 1\n  UNION ALL\n  SELECT bom.part, need.n * bom.qty FROM need JOIN bom ON bom.parent = need.part\n)\nSELECT part, SUM(n) FROM need\nWHERE part NOT IN (SELECT parent FROM bom)\nGROUP BY part ORDER BY part;\n\nTwo things will change. First, waste: every edge of the tree with qty > 4 needs one extra piece per started 5 pieces of that edge's own qty (qty 5 becomes 6, qty 6 becomes 8, qty 10 becomes 12). Second, 'motor' is bought ready-made from now on, so it counts as a base part and its own components are no longer expanded, wherever it is used.\n\nWhat rows do I get for the same report after both changes? Rows as JSON arrays [part, need], ordered by part, all inside one array.",
+  "kind": "json",
+  "expect": [
+   [
+    "motor",
+    11
+   ],
+   [
+    "screw",
+    39
+   ],
+   [
+    "sheet",
+    72
+   ]
+  ]
+ }
+]

@@ -1,0 +1,526 @@
+[
+ {
+  "id": "forge-p01",
+  "prompt": "Release 8.2 turns customers into accounts. We have twelve database migrations, they run strictly one after another, and I would like to know how much freedom we really have before I write the runbook.\n\nA  create table accounts\nB  add nullable column orders.account_ref\nC  install the dual-write trigger\nD  backfill accounts\nE  backfill orders.account_ref\nF  unique index on accounts.email\nG  set orders.account_ref to NOT NULL\nH  add the foreign key orders.account_ref -> accounts\nI  drop the dual-write trigger\nJ  drop table customers\nK  add column orders.audit_note\nL  analyze the freshly backfilled table\n\nWhat the DBA told us:\n- C needs both A and B to be done. D comes after C. E comes after D.\n- F comes after D. G comes after E. H comes after F and after G.\n- I comes after H, J comes after I.\n- K rewrites the table orders and cannot run while the trigger is installed, so it is either before C or after I.\n- L has to be the very next migration after D or the very next one after E. Either is fine.\n- D, E, F, G and H are \"heavy\". Never run more than three heavy ones in a row without a light one in between.\n- K and J must not be next to each other (both take the same exclusive lock and the lock queue needs time to empty).\n\nHow many different complete orders of all twelve satisfy every rule, and which one is the last when all valid orders are sorted alphabetically as 12-letter words? Reply with only a JSON object like {\"count\": 7, \"last\": \"ABCDEFGHIJKL\"}.",
+  "kind": "json",
+  "expect": {
+   "count": 18,
+   "last": "KBACDFELGHIJ"
+  }
+ },
+ {
+  "id": "forge-p02",
+  "prompt": "Planning question for the payments cut-over. Times are in days counted from 0, fractions do not occur, any number of tasks may run in parallel, and every task starts as early as its links allow.\n\nLinks are written like in our planning tool:\nFS+n: this task may start n days after the named task has finished (n may be negative, then it may start that many days before the other one finishes).\nSS+n: this task may start n days after the named task has started.\nFF+n: this task may finish no earlier than n days after the named task has finished.\nNo task starts before day 0.\n\nid | task | days | links\nA | freeze ledger schema | 3 | -\nB | provision new cluster | 7 | -\nC | replicate history | 9 | A FS+1, B SS+4\nD | rewrite posting service | 12 | A FS+0\nE | contract tests | 5 | D SS+6\nF | shadow traffic | 8 | C FS-2, D FS+0\nG | fraud rules port | 10 | A SS+2\nH | fraud rules sign-off | 2 | G FS+3, E FF+4\nI | reconcile reports | 6 | F SS+3, H FS+0\nJ | load test | 4 | F FS-3, B FS+5\nK | fix load findings | 5 | J SS+2\nL | train support | 3 | I SS+1\nM | go / no-go | 1 | I FS+1, K FS+0, L FF+2\nN | cut over | 2 | M FS+2, H FS+6\n\nThe project ends when the last task finishes. The float of a task is the largest number of days its start alone can be pushed back (everything after it moves along as the links require) without the project ending later.\n\nGive me the end day, the float of G, the float of K, and how many of the fourteen tasks have float 0. Reply with only a JSON object with the keys \"end\", \"G\", \"K\" and \"zero\".",
+  "kind": "json",
+  "expect": {
+   "end": 32,
+   "G": 3,
+   "K": 0,
+   "zero": 7
+  }
+ },
+ {
+  "id": "forge-p03",
+  "prompt": "Can someone simulate this sprint for me? Four people, hours counted from 0 without any breaks unless stated.\n\nAna and Bo are backend, Cy is frontend, Di is QA. A task is done by one person with the right skill, without interruption. Bo is new here, so a task takes him one hour longer than the table says.\n\ntask | skill | hours | after | rank\nT1 | backend | 4 | - | 5\nT2 | backend | 3 | - | 2\nT3 | frontend | 5 | - | 1\nT4 | backend | 6 | T2 | 9\nT5 | backend | 2 | T1 | 3\nT6 | frontend | 3 | T2 | 4\nT7 | backend | 5 | T1, T2 | 7\nT8 | QA | 2 | T3 | 6\nT9 | QA | 4 | T5, T6 | 8\nT10 | backend | 3 | T4, T5 | 1\nT11 | frontend | 4 | T7, T3 | 2\nT12 | QA | 3 | T10, T11 | 5\nT13 | backend | 2 | T9 | 4\nT14 | frontend | 2 | T9, T10 | 3\nT15 | QA | 1 | T13, T14 | 9\nT16 | backend | 4 | T8 | 6\n\nRules of our board:\n1. A task is ready once everything in its \"after\" column is finished. A task that finishes at hour x makes its successors ready at hour x.\n2. At every moment, anyone who is free and has a ready task of their skill takes the one with the highest rank number right away. Nobody waits for a better task. If two ready tasks of one skill have the same rank, the lower task number goes first.\n3. If Ana and Bo are both free at the same moment, Ana chooses first.\n4. Ana is at a conference from hour 11 to hour 15. She does not take a task that would not be finished by hour 11. In that case she skips it and looks at the next ranked ready task that would fit; if none fits she stays idle. From hour 15 on she works normally.\n\nWhen is the last task finished, and which tasks did Bo do, in the order he did them? Reply with only a JSON object such as {\"end\": 40, \"bo\": [\"T1\", \"T5\"]}.",
+  "kind": "json",
+  "expect": {
+   "end": 25,
+   "bo": [
+    "T2",
+    "T7",
+    "T16"
+   ]
+  }
+ },
+ {
+  "id": "forge-p04",
+  "prompt": "Our release train again. I have to tell the leads who may take two extra days without anybody noticing.\n\nCalendar: working days are Monday to Friday, day 1 of the plan is a Monday, and Thursday of the second week is a public holiday, so nobody works then. A task fills whole consecutive working days (weekends and the holiday are simply skipped over) and starts on the first working day after its last prerequisite is finished, or on day 1 if it has none. There is no limit on people.\n\nThe three tasks marked \"window\" are deployments. They take one day, and that day must be a Tuesday or a Thursday (and a working day), so they wait for the first allowed one.\n\nid | what | length | needs\nA | auth token change | 4 | -\nB | billing export | 2 | -\nC | schema review | 1 | -\nD | migration script | 3 | C\nE | deploy migration to staging | window | D\nF | auth integration test | 2 | A, E\nG | billing test data | 3 | B\nH | billing test run | 3 | G, E\nI | release notes | 2 | B, C\nJ | deploy to staging | window | F, H\nK | regression | 4 | J\nL | docs translation | 5 | I\nM | sign-off | 1 | K, L\nN | deploy to production | window | M\n\nFor every task except the three windows, imagine that this one task alone needs exactly two working days more than planned. For which tasks does the production deployment N still happen on the same date? Reply with only a JSON array of the ids in alphabetical order.",
+  "kind": "json",
+  "expect": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "G",
+   "I",
+   "L"
+  ]
+ },
+ {
+  "id": "forge-p05",
+  "prompt": "We are bumping seven internal packages at once and pip keeps backtracking for minutes. Please work out what it should end up with.\n\nExactly one version of each package must be installed. A requirement such as orm>=2.1,<3.0 must hold for the installed version; compare versions number by number, so 1.10 is newer than 1.9. Versions that do not exist in the list are not available. Every existing version has a line below; \"-\" means that it requires nothing.\n\nweb 5.1: core>=3.0, auth>=2.2,<3.0\nweb 5.0: core>=2.8, auth>=2.1, log>=1.9\nweb 4.9: core>=2.6,<3.0, auth>=1.8\nweb 4.7: core>=2.4,<2.9\ncore 3.1: log>=1.10, codec>=4.0\ncore 3.0: log>=1.9, codec>=3.5,<4.0\ncore 2.9: log>=1.8, codec>=3.4\ncore 2.8: codec>=3.2,<3.6\ncore 2.6: -\norm 7.4: core>=3.0, codec<4.0, log>=1.10\norm 7.3: core>=2.8, codec>=3.4\norm 7.1: core<2.9\norm 6.9: -\nauth 3.0: codec>=4.0, log>=1.9\nauth 2.4: codec>=3.6, core<3.0\nauth 2.2: codec>=3.4, queue<1.5\nauth 2.1: codec<3.6\nauth 1.8: -\nqueue 1.6: core>=2.9, log<1.10\nqueue 1.5: log>=1.8, orm>=7.2\nqueue 1.4: log<1.10\nqueue 1.2: -\nlog 1.11: codec>=4.0\nlog 1.10: codec>=3.5\nlog 1.9: codec<4.0\nlog 1.8: -\ncodec 4.1: -\ncodec 4.0: -\ncodec 3.6: -\ncodec 3.5: -\ncodec 3.4: -\ncodec 3.2: -\n\nAdditional policy from security: queue must not be 1.2, and web 5.1 may only be used together with log 1.10 or newer.\n\nAmong all consistent sets we want the newest orm; among those the newest web; then the newest queue; then the newest auth; then core; then log; then codec, always comparing in that order. Which set is it? Reply with only a JSON object with the keys \"web\", \"core\", \"auth\", \"log\" and \"codec\" and the version strings as values.",
+  "kind": "json",
+  "expect": {
+   "web": "5.0",
+   "core": "3.0",
+   "auth": "2.1",
+   "log": "1.10",
+   "codec": "3.5"
+  }
+ },
+ {
+  "id": "forge-p06",
+  "prompt": "Build cache question from the platform channel.\n\nOur build tool knows two kinds of targets, libraries and binaries. Each library has an interface and an implementation.\n\nA library is recompiled if one of these is true:\n (a) one of its own source files changed,\n (b) the visible interface of a library in its deps changed.\nThe visible interface of a library X is its own interface plus the visible interfaces of the libraries X lists under exports (exports are always also deps). So a changed interface travels on through exports, but not through plain deps.\nEditing a library's .h file changes its interface, editing its .cc file does not. Editing a .proto file reruns code generation for that library: it counts as a changed source file, and as a changed interface unless the edit touched only comments, in which case the generated code comes out identical, and then nothing at all counts as changed for that library.\nBeing recompiled does not by itself change a library's interface.\n\nA binary is relinked if any library it depends on, directly or through any chain of deps, was recompiled, or if its own main file changed.\n\nlib base | deps - | exports -\nlib strings | deps base | exports base\nlib proto_user | deps base | exports -\nlib proto_order | deps proto_user | exports proto_user\nlib config | deps strings | exports -\nlib net | deps strings, config | exports strings\nlib auth | deps net, proto_user | exports -\nlib cart | deps proto_order, config | exports proto_order\nlib pricing | deps cart, base | exports cart\nlib search | deps net | exports net\nlib render | deps search, strings | exports -\nlib report | deps pricing, proto_user | exports pricing\nlib mailer | deps report, auth | exports -\nbin api | deps auth, cart\nbin worker | deps mailer\nbin crawler | deps search\nbin admin | deps render, report\nbin migrate | deps config, proto_user\nbin fetch | deps net\nbin tokens | deps auth\n\nThe commit under review edits: proto_user.proto (comments only), proto_order.proto (a new field), cart.cc, search.h, and the main file of fetch.\n\nWhich libraries are recompiled, and how many binaries are relinked? Reply with only a JSON object {\"lib\": [...], \"bins\": n}, library names without the word lib, in alphabetical order.",
+  "kind": "json",
+  "expect": {
+   "lib": [
+    "cart",
+    "mailer",
+    "pricing",
+    "proto_order",
+    "render",
+    "report",
+    "search"
+   ],
+   "bins": 5
+  }
+ },
+ {
+  "id": "forge-p07",
+  "prompt": "Startup crashed with \"partially initialized module\" again, so I dumped our top-level imports. I want the shortest cycle for the ticket and the one line we should remove.\n\nHow to read it: \"a: b, c\" means the module a imports b and c at load time. Names marked with (t) are only imported for type checking and names marked with (l) are imported lazily inside functions; both do not happen at load time, ignore them. Importing a dotted module also loads its package first, so a module that imports x.y at load time imports both x and x.y, unless the importing module is x itself or another module inside x (then only x.y is imported).\n\napp: api, settings, jobs\napi: api.routes, auth\napi.routes: catalog, orders.views, auth(l)\nauth: settings, users\nusers: db, events(t), mail\ndb: settings, metrics\nmetrics: settings, app(t)\nsettings: env\nenv: app(l)\ncatalog: db, search\nsearch: db, catalog(t), pricing\npricing: settings, orders.rules\norders: orders.model, mail\norders.model: db, users\norders.views: orders, pricing, auth\norders.rules: orders.model, promo\npromo: catalog, stock\nstock: db, search.index\nsearch.index: metrics, stock(t), orders.rules\nmail: settings, mail.templates\nmail.templates: env, users(l)\njobs: stock, mail, orders, api(l)\n\nTwo things: (1) the shortest cycle of load-time imports, written as an array of module names beginning with the alphabetically smallest name in it and following the import direction, without repeating the first one at the end; exactly one cycle has that length. (2) There is exactly one import (importing module, loaded module) whose removal leaves no cycle at all. The implicit loading of a package counts as an import of its own here, because we can restructure so that it no longer happens. Give it as \"importer>imported\".\n\nReply with only a JSON object {\"cycle\": [...], \"cut\": \"x>y\"}.",
+  "kind": "json",
+  "expect": {
+   "cycle": [
+    "orders.rules",
+    "promo",
+    "stock",
+    "search.index"
+   ],
+   "cut": "orders.rules>promo"
+  }
+ },
+ {
+  "id": "forge-p08",
+  "prompt": "CI is slow, so for hotfixes we want to run the cheapest set of integration tests that still covers the change.\n\nCall graph (caller: direct callees):\nlogin: session_new, audit\nsession_new: token_sign, cache_put\nrefund: ledger_post, notify\nledger_post: db_tx, audit\ncheckout: price_cart, ledger_post, stock_hold\nprice_cart: tax_rate, coupon_apply\nstock_hold: db_tx, cache_put\nnotify: template, queue_push\nexport_csv: ledger_read, template\nledger_read: db_tx\nnightly: export_csv, stock_sweep\nstock_sweep: stock_hold, queue_push\npassword_reset: token_sign, notify\ninvoice: tax_rate, ledger_read, template\n\nEach test calls the entry points listed, and with them everything reachable through the call graph:\nt01 | 41 s | login\nt02 | 67 s | refund\nt03 | 128 s | checkout\nt04 | 59 s | password_reset\nt05 | 93 s | nightly\nt06 | 38 s | invoice\nt07 | 52 s | export_csv, login\nt08 | 71 s | price_cart, notify\nt09 | 45 s | stock_sweep\nt10 | 34 s | ledger_post\nt11 | 47 s | coupon_apply, session_new\nt12 | 29 s | template, tax_rate\n\nThe hotfix touches: token_sign, coupon_apply, queue_push, ledger_read, cache_put, audit, tax_rate, template.\nRule: each touched function must be reached by at least one chosen test. The functions template and cache_put are flagged as fragile and must be reached by at least two different chosen tests each. In addition t07 and t09 use the same sandbox account and cannot both be chosen.\n\nWhich choice has the smallest total running time? Reply with only a JSON object {\"tests\": [\"t01\", ...], \"seconds\": n}, tests in ascending order.",
+  "kind": "json",
+  "expect": {
+   "tests": [
+    "t01",
+    "t07",
+    "t08"
+   ],
+   "seconds": 164
+  }
+ },
+ {
+  "id": "forge-p09",
+  "prompt": "Kernel patching, eleven regions. A region is drained while it is patched, and all of its traffic then goes to its fallback region. Regions are patched in waves. All regions of a wave are drained together, the wave lasts as long as its slowest region, and the next wave starts when the wave is over (drained regions are back by then).\n\nregion | load | capacity | fallback | patch minutes\nams | 40 | 95 | fra | 70\nfra | 50 | 120 | ams | 20\nlon | 35 | 80 | ams | 20\nmad | 20 | 60 | lon | 60\nnyc | 55 | 130 | ord | 60\nord | 40 | 110 | nyc | 70\nsjc | 55 | 100 | ord | 15\ngru | 25 | 60 | nyc | 70\nsin | 30 | 85 | syd | 30\nsyd | 20 | 75 | sin | 20\nbom | 35 | 65 | sin | 30\n\nIn every wave:\n- the fallback of a drained region must not be drained in the same wave,\n- a region that is up must be able to carry its own load plus everything redirected to it, within its capacity,\n- no more than 130 units of load may be redirected in total,\n- no more than four regions are drained.\nAlso, syd is the canary: the first wave consists of syd alone.\n\nWhat is the smallest possible number of waves, and what is the shortest total time in minutes among the plans with that number of waves? Then forget about the number of waves: what is the shortest total time with any number of waves? Reply with only a JSON array [waves, minutes, minutes_any].",
+  "kind": "json",
+  "expect": [
+   4,
+   220,
+   195
+  ]
+ },
+ {
+  "id": "forge-p10",
+  "prompt": "I am writing a test for our little scheduler and need the expected result. Pods are placed one at a time in the order listed, and nothing moves later except as described at the end.\n\nnode | cpu | mem | zone | labels\nn1 | 8 | 16 | a | ssd\nn2 | 8 | 12 | a | -\nn3 | 6 | 24 | b | ssd\nn4 | 10 | 10 | b | -\nn5 | 4 | 16 | c | ssd\n\npod | app | cpu | mem | needs\np1 | db | 3 | 8 | ssd\np2 | web | 2 | 2 | -\np3 | db | 3 | 8 | ssd\np4 | web | 2 | 2 | -\np5 | cache | 1 | 6 | -\np6 | web | 2 | 2 | -\np7 | batch | 4 | 3 | -\np8 | db | 3 | 8 | ssd\np9 | cache | 1 | 6 | -\np10 | web | 2 | 2 | -\np11 | api | 3 | 4 | -\np12 | batch | 4 | 3 | -\np13 | api | 3 | 4 | -\np14 | search | 2 | 7 | ssd\n\nA node is possible for a pod if the free cpu and free mem suffice, if the node has the needed label, if (for app db) no other db pod is on that node, and if the zone holds fewer than two pods of the same app already. Among the possible nodes the scheduler takes the one with the most free cpu before placing the pod; on a tie the one with the most free mem; on a further tie the lower node number. If no node is possible, the pod goes to the end of the pending list and we go on.\n\nAfter the last pod, node n1 is drained for maintenance and is no longer available. Its pods are removed from it all at once and then placed again by the same rules, in ascending pod number. Pods that find no place join the end of the pending list. After that a new node n6 (cpu 8, mem 20, zone c, label ssd) joins, and the pending list is walked once from front to back, trying to place each pod by the same rules.\n\nWhich pods end up on n4, which on n6, and which are still pending at the end? Reply with only a JSON object {\"n4\": [...], \"n6\": [...], \"pending\": [...]}, each array sorted by pod number.",
+  "kind": "json",
+  "expect": {
+   "n4": [
+    "p2",
+    "p5",
+    "p6"
+   ],
+   "n6": [
+    "p12",
+    "p13"
+   ],
+   "pending": [
+    "p1",
+    "p10",
+    "p14"
+   ]
+  }
+ },
+ {
+  "id": "forge-p11",
+  "prompt": "Post-mortem homework: replay this by hand or by script, but please get it exactly right.\n\nThe thumbnail service has an in-process cache with room for 100 KB. Object sizes in KB: a 30, b 25, c 20, d 15, e 40, f 10, g 35, h 5.\n\nGET x at time t: if x is in the cache and was stored less than 60 seconds ago (t minus store time < 60), it is a hit. A hit makes x the most recently used object but does not renew its store time. Otherwise it is a miss: an old expired copy of x is dropped if there is one, x is loaded from disk and stored with store time t as the most recently used object.\nStoring: while the object does not fit in the free room, first remove expired objects one at a time (smallest store time first); when no expired object is left, remove the least recently used object. Stop as soon as it fits. Each removal in this step counts as an eviction, whichever reason it had. Dropping the old copy of x itself on a miss is not an eviction.\nDEL x at time t removes x if present (not an eviction).\nLoading takes no time. The cache starts empty.\n\nLog (seconds, operation, object):\n0 GET a\n4 GET b\n9 GET c\n13 GET a\n18 GET d\n22 GET f\n27 GET b\n31 GET e\n36 GET c\n40 GET a\n45 GET f\n49 DEL b\n52 GET d\n58 GET g\n61 GET c\n66 GET h\n70 GET e\n75 GET f\n79 GET a\n83 GET h\n88 GET d\n92 GET f\n97 GET c\n101 GET g\n106 DEL a\n108 GET h\n113 GET b\n117 GET e\n122 GET f\n128 GET d\n131 GET c\n137 GET h\n142 GET b\n\nReply with only a JSON object {\"hits\": n, \"evictions\": n, \"cache\": [...]}, where cache lists the objects held at the end from least to most recently used.",
+  "kind": "json",
+  "expect": {
+   "hits": 5,
+   "evictions": 21,
+   "cache": [
+    "f",
+    "d",
+    "c",
+    "h",
+    "b"
+   ]
+  }
+ },
+ {
+  "id": "forge-p12",
+  "prompt": "We argue about the size of a buffer pool. The team lead wants the smallest pool that does the job, and the intern wants to know how far LRU is from ideal.\n\nThis is the page reference string from one nightly job, read left to right, line by line:\nA B C D A E B F A C G B H A D I\nC B A J E K C A F D L B C A M E\nG A B N C D A H E B O F A C I D\nB A P C G E A L B D C A J F B E\n\nThe pool has k frames, starts empty and holds one page per frame. On a reference to a page not in the pool, the page is loaded, and if all frames are full one page has to leave.\n\n1. With least-recently-used replacement, which is the smallest k that gives at least 24 hits over the whole string?\n2. For that k, how many hits does the best possible replacement (one that knows the future and may choose any victim, but always has to load the referenced page) get?\n3. How many hits does first-in-first-out replacement get with that k?\n\nReply with only a JSON array [k, best_hits, fifo_hits].",
+  "kind": "json",
+  "expect": [
+   7,
+   42,
+   20
+  ]
+ },
+ {
+  "id": "forge-p13",
+  "prompt": "Partner X complains that some of their calls \"never went through\". I want to replay the minute in question.\n\nOur limiter is a token bucket: capacity 6 tokens, full at time 0. At 500 ms, 1000 ms, 1500 ms and so on one token is added, unless the bucket is full at that moment (then that token is lost). A request with cost c is accepted if at least c tokens are in the bucket, and takes them. Otherwise it is rejected and takes nothing.\n\nThe partner's client retries a rejected request 400 ms after the first rejection, 800 ms after the second rejection, 1600 ms after the third, and gives up when the fourth try is rejected as well. There is one exception: after any acceptance the limiter puts a \"slow down\" mark on the client if fewer than 1 token is left (that is, 0 tokens), and while the mark is on, every rejected request waits 300 ms longer than normal before its next try. The mark goes off with the next acceptance that leaves at least 1 token.\n\nIf several things happen in the same millisecond, the token is added first, then the tries are handled in order of request number.\n\nFirst tries (request, time in ms, cost):\nr1 100 2\nr2 250 3\nr3 300 2\nr4 420 1\nr5 900 3\nr6 950 1\nr7 1300 2\nr8 1800 4\nr9 2100 1\nr10 2150 2\nr11 2600 3\nr12 2700 1\nr13 3300 2\nr14 3350 5\nr15 4000 1\nr16 4100 2\n\nWhich requests were given up, which request was accepted last, and at what time? Reply with only a JSON object {\"given_up\": [...], \"last\": \"r1\", \"at\": ms}, given_up in order of request number.",
+  "kind": "json",
+  "expect": {
+   "given_up": [
+    "r5",
+    "r8",
+    "r11",
+    "r14"
+   ],
+   "last": "r16",
+   "at": 7800
+  }
+ },
+ {
+  "id": "forge-p14",
+  "prompt": "Need a second pair of eyes on a timeline for the incident review, times in seconds.\n\nOne worker handles jobs 1, 2, 3, ... 12 strictly one after another. Job k arrives at time 5*(k-1). The worker starts a job when it has arrived and the previous job is finished (either way).\n\nA job makes up to 3 attempts. After a failed attempt that was not the last one it waits, 2 s after the first and 4 s after the second, and then tries again. It is finished at its first successful attempt, or fails for good at the end of its third failed attempt.\n\nAttempts go through a circuit breaker:\n- Closed: the call is really sent. If the inventory service is up at the moment of sending, the call succeeds after 1 s. If it is down at that moment, the call fails after 3 s (timeout), no matter whether the service comes back in the meantime.\n- After 3 failed calls in a row (counted over jobs, a success sets the count to 0) the breaker opens at the moment of the third failure and stays open for 8 s.\n- Open: an attempt fails at once, takes 0 s and is not sent. It counts as an attempt of the job but not as a failed call for the breaker.\n- The first attempt at or after the end of the open period is sent as a probe. If it succeeds, the breaker closes and the count is 0. If it fails, the breaker opens again at the moment of the failure, for twice the previous open period but at most 20 s. After a successful probe the next opening lasts 8 s again.\n\nThe service was down from 11 up to but not including 35, and again from 43 up to but not including 60. Otherwise it was up.\n\nReply with only a JSON object {\"failed\": [job numbers that failed for good], \"sent\": number of calls really sent, \"end\": time when job 12 is finished}.",
+  "kind": "json",
+  "expect": {
+   "failed": [
+    4,
+    5,
+    10,
+    11
+   ],
+   "sent": 14,
+   "end": 69
+  }
+ },
+ {
+  "id": "forge-p15",
+  "prompt": "Database internals exercise from our onboarding, version 2 (version 1 had two valid answers, sorry).\n\nSix transactions run in lock step. In every round, T1, T2, ... T6 get one turn each in that order. In its turn a transaction that is not waiting performs its next step; a waiting transaction does nothing. All start in round 1.\n\nT1: S(a) X(b) S(c) X(d) commit\nT2: X(c) S(e) X(a) commit\nT3: S(b) S(d) X(e) commit\nT4: X(f) S(b) X(c) commit\nT5: S(d) S(a) X(f) commit\nT6: S(e) X(g) S(f) S(b) commit\n\nS is a shared lock, X an exclusive one. S goes with S; every other pair on the same object conflicts. A request is granted immediately if it conflicts neither with a lock held by another transaction nor with a request of another transaction already waiting for that object. Otherwise the transaction joins the end of the queue of that object and waits. Its step is done when the lock is granted, and it goes on with the following step in its next turn after that.\n\nCommit (or abort) releases all locks at once. Then the queues of the released objects are examined in alphabetical order: from the front, waiting requests are granted as long as they do not conflict with locks held by others; the first one that cannot be granted stops that queue.\n\nEach time a request has to wait, the system checks for a deadlock: a transaction waits for every other transaction that holds a conflicting lock on the object or has a conflicting request further ahead in its queue. If the new wait closes one or more cycles, abort transactions until no cycle is left: always the one with the fewest locks held among those lying on a cycle, on a tie the one with the higher number. An aborted transaction is gone for good, its waiting request too, and its queue is examined as well.\n\nReply with only a JSON object {\"aborted\": [...], \"committed\": [...]}, both in the order in which it happened, e.g. [\"T3\",\"T1\"].",
+  "kind": "json",
+  "expect": {
+   "aborted": [
+    "T1",
+    "T5"
+   ],
+   "committed": [
+    "T2",
+    "T4",
+    "T6",
+    "T3"
+   ]
+  }
+ },
+ {
+  "id": "forge-p16",
+  "prompt": "Which indexes should we create on the table events? 2,000,000 rows. The optimizer model we agreed on in the design doc:\n\nColumn facts (fraction of rows matched by an equality condition / by our usual range condition):\ntenant 1/50 1/2\ntype 1/20 1/4\nstatus 1/5 1/2\ncreated 1/1000 1/10\nuser 1/4000 1/8\namount 1/500 1/5\n\nAn index is an ordered list of columns. For a query, walk through the index columns from the left: as long as the query has an equality condition on the column, multiply by its equality fraction and go on; at the first column with a range condition multiply by its range fraction and stop; at a column without a condition in the query stop. The matched rows m are 2,000,000 times the product. An index whose first column has no condition in the query is useless for it. If every column named in the query (conditions and selected columns) is in the index, the query costs m; otherwise it costs 4*m. Without an index a query costs 2,000,000. Each query takes the cheapest possibility.\n\nWorkload (runs per hour, equality conditions; range conditions; selected columns):\nQ1 | 300 | tenant,type | created | amount\nQ2 | 120 | tenant,status | - | user\nQ3 | 900 | user | created | -\nQ4 | 40 | type | amount | tenant\nQ5 | 60 | tenant | amount | status\nQ6 | 25 | status,type | created | user\nQ7 | 200 | tenant,user | - | status\n\nCandidate indexes with the upkeep they add per hour:\nI1 | tenant,type,created | 30000000\nI2 | tenant,type,created,amount | 41000000\nI3 | tenant,status,user | 34000000\nI4 | user,created | 22000000\nI5 | type,amount,tenant | 33000000\nI6 | tenant,amount,status | 35000000\nI7 | status,type,created | 28000000\nI8 | user,tenant,status | 30000000\nI9 | type,status,created,user | 45000000\nI10 | tenant,status | 20000000\n\nWe allow at most four indexes. Choose the set with the smallest hourly total (runs times cost over all queries, plus upkeep of the chosen indexes). Reply with only a JSON object {\"indexes\": [\"I1\", ...], \"total\": number}, indexes in ascending number order.",
+  "kind": "json",
+  "expect": {
+   "indexes": [
+    "I1",
+    "I4",
+    "I5"
+   ],
+   "total": 125285000
+  }
+ },
+ {
+  "id": "forge-p17",
+  "prompt": "Hi, support asks why some users see the new checkout and some do not. Here are the flag rules, evaluated on the server.\n\nflag | default | rollout | salt | requires | blocked by\nnew_nav | off | 80 | 11 | - | -\nfast_search | off | 60 | 47 | new_nav | -\npay_v2 | off | 70 | 5 | - | legacy_pay\nlegacy_pay | off | 25 | 63 | - | -\nwallet | off | 50 | 29 | pay_v2 | -\naddress_book | on | 100 | 0 | - | old_forms\nold_forms | off | 30 | 82 | - | new_nav\ncheckout_v3 | off | 90 | 71 | pay_v2, address_book | -\none_click | off | 65 | 38 | checkout_v3, wallet | fast_search\n\nFor a user with the number u and a flag f the bucket is (37*u + salt of f) mod 100. The own value of the flag is on if its default is on, or if the bucket is smaller than the rollout number; otherwise off.\nOverrides replace the own value: users whose number is divisible by 10 are staff and get fast_search off and wallet on; users 21 to 40 (both included) are in a hold-out and get new_nav off.\nA flag is finally on if its own value (after overrides) is on, every flag it requires is finally on, and no flag it is blocked by is finally on.\n\nUsers are numbered 1 to 100. How many of them finally have checkout_v3, how many finally have one_click, and which is the smallest user number that finally has checkout_v3 but neither wallet nor new_nav? Reply with only a JSON array of the three numbers.",
+  "kind": "json",
+  "expect": [
+   33,
+   11,
+   26
+  ]
+ },
+ {
+  "id": "forge-p18",
+  "prompt": "We have eight long-lived branches to bring into main before the freeze, and people keep quarrelling about the order. Merging is done one branch after the other.\n\nMerging a branch costs its own review time plus, for every branch merged before it, the hours to resolve conflicts with that one. The conflict hours depend on who comes second: the row is the branch merged later, the column the branch merged earlier.\n\nlater/earlier | auth | bill | cart | docs | i18n | jobs | perf | ui\nauth | 0 | 3 | 1 | 0 | 2 | 4 | 6 | 2\nbill | 5 | 0 | 2 | 0 | 1 | 3 | 2 | 0\ncart | 2 | 6 | 0 | 1 | 3 | 0 | 5 | 7\ndocs | 1 | 1 | 0 | 0 | 4 | 0 | 2 | 2\ni18n | 0 | 2 | 6 | 5 | 0 | 1 | 0 | 8\njobs | 3 | 1 | 2 | 0 | 0 | 0 | 7 | 1\nperf | 4 | 5 | 3 | 0 | 1 | 2 | 0 | 3\nui | 3 | 2 | 4 | 1 | 6 | 0 | 5 | 0\nReview hours: auth 4, bill 6, cart 5, docs 1, i18n 3, jobs 4, perf 5, ui 6.\n\nFixed facts: cart needs code from auth, so auth is merged before cart. docs is merged after ui. perf may not be the first or the last one. The bill team is on leave at the start, so bill is at the earliest the third merge. And every time a branch other than docs is merged directly after perf, one extra hour goes into re-running benchmarks.\n\nFind the order with the fewest total hours (there is exactly one). Reply with only a JSON object {\"order\": [\"...\", ...], \"hours\": n}.",
+  "kind": "json",
+  "expect": {
+   "order": [
+    "auth",
+    "i18n",
+    "jobs",
+    "cart",
+    "ui",
+    "docs",
+    "perf",
+    "bill"
+   ],
+   "hours": 89
+  }
+ },
+ {
+  "id": "forge-p19",
+  "prompt": "Sprint planning, please find the best selection for me. Capacity of the coming sprint: backend 21, frontend 16, QA 13 person-days.\n\nstory | value | backend | frontend | QA | epic | notes\nS1 | 13 | 5 | 2 | 2 | search | -\nS2 | 8 | 2 | 3 | 1 | search | needs S1\nS3 | 21 | 8 | 3 | 4 | billing | -\nS4 | 5 | 1 | 2 | 1 | billing | needs S3\nS5 | 11 | 3 | 4 | 2 | profile | -\nS6 | 9 | 4 | 0 | 2 | profile | needs S12\nS7 | 14 | 4 | 5 | 3 | mobile | not together with S11\nS8 | 6 | 0 | 4 | 1 | mobile | needs S7\nS9 | 10 | 5 | 1 | 1 | infra | -\nS10 | 4 | 2 | 0 | 0 | infra | needs S9\nS11 | 16 | 6 | 4 | 3 | mobile | not together with S7\nS12 | 3 | 1 | 1 | 1 | profile | -\nS13 | 7 | 2 | 2 | 2 | search | needs S1 or S9\nS14 | 12 | 6 | 2 | 3 | billing | needs S3 and S10\n\nExtra rules: \"needs\" means the named story must be in the same sprint. If all three search stories are in, the epic closes and we add 6 to the value; if all three profile stories are in, we add 5. One frontend person can also do backend work, slowly: up to 4 days of unused frontend capacity may be turned into backend capacity, every 2 full frontend days giving 1 backend day. QA cannot be exchanged.\n\nWhat is the highest total value, and which stories give it? There is exactly one best selection. Reply with only a JSON object {\"value\": n, \"stories\": [\"S1\", ...]} in ascending story number.",
+  "kind": "json",
+  "expect": {
+   "value": 72,
+   "stories": [
+    "S1",
+    "S2",
+    "S5",
+    "S6",
+    "S9",
+    "S12",
+    "S13"
+   ]
+  }
+ },
+ {
+  "id": "forge-p20",
+  "prompt": "Before I start the full mirror of the issue tracker I need the exact number of API calls and bytes, because we pay for both.\n\nThe job goes through the projects in the table. Per project:\n1. It lists the issues with GET /issues?page=p, 100 per page, starting at page 1. It stops after the first page that has fewer than 100 entries (so a full last page is followed by one more, empty page). A page response is 900 bytes plus 340 bytes per issue on it.\n2. After each non-empty page it fetches details for the issues of this page that are \"changed\", in batch calls of at most 25 ids. Batches never mix ids of different pages. A batch response is 250 bytes plus 1,600 bytes per issue.\n3. Each issue whose number is divisible by 40 has an attachment list, fetched with one extra call of 700 bytes, but only if the issue is changed.\nIssues are numbered 1 to n in every project and are listed in ascending order. \"Changed\" is given by the rule in the table.\n\nproject | n | changed issues\ncore | 1300 | numbers divisible by 3\nweb | 847 | numbers greater than 512\nios | 200 | all\ndocs | 99 | none\ninfra | 1001 | numbers divisible by 4 or by 10\nlegacy | 0 | none\ndata | 615 | odd numbers up to 301, and every number from 500 on\n\nThe API allows 60 calls per started minute: after 60 calls the job waits for the next full minute. Calls themselves are instantaneous, the job starts at minute 0, second 0.\n\nReply with only a JSON object {\"calls\": total number of calls, \"bytes\": total response bytes, \"minute\": the minute (0, 1, 2, ...) in which the last call is made}.",
+  "kind": "json",
+  "expect": {
+   "calls": 179,
+   "bytes": 3935130,
+   "minute": 2
+  }
+ },
+ {
+  "id": "forge-p21",
+  "prompt": "Incident review, database failover of last Tuesday. Times in whole seconds. I need three numbers and nobody agrees on them.\n\nSetup. The primary P sends a heartbeat to each of the monitors M1, M2 and M3 at times 0, 3, 6, 9, ... A heartbeat arrives in the same second, or never, if that link is broken at that second. A monitor suspects P at time (last received heartbeat + 7) if no newer heartbeat has arrived up to and including that second. A suspicion ends as soon as a heartbeat arrives. The failover starts in the first second in which at least two monitors suspect P. It cannot be called off, and exactly 4 seconds after its start the standby Q is the new primary.\n\nEach heartbeat that arrives is acknowledged in the same second. P stops taking writes for good at the first second s for which fewer than two monitors have acknowledged any heartbeat sent in the seconds s-8 to s, both included.\n\nThe application sends one write in every second 0, 1, 2, ... 60. A write in second t goes to Q if Q is the new primary at t (from the second of promotion on); otherwise it goes to P, which accepts it if it is still taking writes in second t; if not, the write is refused.\n\nP copies every accepted write to Q. A write accepted at t reaches Q at t+2 if the link P-Q is working at t. If the link is broken at t, the write waits in a buffer and reaches Q 2 seconds after the first second in which the link works again. Q ignores everything that arrives from P after the second in which the failover starts. Accepted writes that Q ignores are lost.\n\nP-M1 broken from 20 to 26, and from 31 to 60\nP-M2 broken from 11 to 16, and from 34 to 60\nP-M3 broken from 14 to 19, and from 25 to 33\nP-Q broken from 8 to 10, and from 29 to 60\n(Both ends of every range are included.)\n\nReply with only a JSON object {\"promoted\": second in which Q becomes primary, \"refused\": number of refused writes, \"lost\": number of lost writes}.",
+  "kind": "json",
+  "expect": {
+   "promoted": 44,
+   "refused": 2,
+   "lost": 13
+  }
+ },
+ {
+  "id": "forge-p22",
+  "prompt": "Our document server got a new permission check and I want to test it against a known result.\n\nFolders: / ; /eng ; /eng/api ; /eng/api/keys ; /eng/web ; /ops ; /ops/runbooks ; /ops/runbooks/db ; /hr ; /hr/pay ; /shared ; /shared/plans\n\nGroups (members may be groups, membership is passed on through nested groups):\nall: staff, contractors\nstaff: eng, ops, mara\neng: api, web\napi: ben, chen\nweb: dora, ben\nops: emil, farah\ncontractors: gus, hana, web-ext\nweb-ext: ivo, dora\nleads: chen, farah, mara\n\nRules (folder, who, effect on \"write\"):\n/ all deny\n/ staff allow\n/eng eng allow\n/eng contractors deny\n/eng/api web deny\n/eng/api leads allow\n/eng/api/keys api deny\n/eng/api/keys ben allow\n/eng/web web-ext allow\n/eng/web dora deny\n/ops staff deny\n/ops ops allow\n/ops/runbooks leads deny\n/ops/runbooks mara allow\n/ops/runbooks/db emil deny\n/ops/runbooks/db ops allow\n/hr all deny\n/hr mara allow\n/hr/pay leads allow\n/shared contractors allow\n/shared/plans contractors deny\n/shared/plans hana allow\n/shared/plans web allow\n\nHow a question \"may u write in folder F\" is decided: look at F first. If F has a rule naming the user u directly, that rule decides. Otherwise take all rules of F that name a group u belongs to (directly or nested): if there are any, u is refused if at least one of them is a deny whose group is not a strict superset, by membership of users, of the group of some applicable allow rule in F; in other words an allow for a smaller group inside the denied group beats that deny. If no deny survives, the allow wins (if there is one; if there are only denies, u is refused). If F has no rule that applies to u, go to the parent folder and repeat. Without any applicable rule the answer is no.\n\nThe users are ben, chen, dora, emil, farah, gus, hana, ivo and mara. (1) How many of the 9 x 12 pairs (user, folder) allow writing? (2) Who may write in /shared/plans, and (3) who may write in /ops/runbooks/db? Reply with only a JSON object {\"pairs\": n, \"plans\": [...], \"db\": [...]}, names in alphabetical order.",
+  "kind": "json",
+  "expect": {
+   "pairs": 50,
+   "plans": [
+    "ben",
+    "chen",
+    "emil",
+    "farah",
+    "hana",
+    "mara"
+   ],
+   "db": [
+    "farah",
+    "mara"
+   ]
+  }
+ },
+ {
+  "id": "forge-p23",
+  "prompt": "Can you predict what our autoscaler does with yesterday's load? I simplified the rules as far as possible.\n\nOne pod handles 50 requests per second (rps). Load per minute, for minutes 0 to 29, in rps:\n180 210 260 340 420 560\n610 590 480 450 300 280\n260 250 520 700 760 730\n640 400 220 180 160 150\n150 140 390 410 200 190\n\nAt minute 0 there are 4 ready pods. In every minute m, the following happens in this order:\n1. Pods that were ordered at minute m-3 become ready.\n2. The load of minute m is served by the ready pods. If the load is larger than 50 times the number of ready pods, the minute is \"overloaded\", and the excess is dropped.\n3. The autoscaler computes wanted = the smallest whole number of pods for which load(m) is at most 70% of their total capacity (35 rps per pod), at least 3 and at most 20.\n4. Let total = ready pods plus ordered pods that are not ready yet.\n   - If wanted > total: it orders the missing pods, but never more than 5 in one minute.\n   - If wanted < total: it may remove pods only if nothing was ordered in minutes m-4 to m, and if the wanted value was below total in each of the minutes m-2, m-1 and m (compared with today's total; at minutes 0 and 1 it never removes). Then it removes pods at once (ready ones; there are no others in this case), down to the largest wanted value of those three minutes, but at most 4 pods in one minute. Removed pods are gone for step 1 of the next minute.\n   - Otherwise nothing happens.\n\nReply with only a JSON object {\"peak\": the highest number of ready pods during step 2 of any minute, \"overloaded\": number of overloaded minutes, \"dropped\": the sum of the excess rps over all minutes, \"pod_minutes\": the sum over all minutes of the ready pods in step 2}.",
+  "kind": "json",
+  "expect": {
+   "peak": 20,
+   "overloaded": 12,
+   "dropped": 1660,
+   "pod_minutes": 329
+  }
+ },
+ {
+  "id": "forge-p24",
+  "prompt": "Storage nodes A, B, C and D are out of balance and network traffic is expensive, so I want to move as few gigabytes as possible.\n\nshard | GB | now on | tenant\ns1 | 41 | A | red\ns2 | 37 | A | blue\ns3 | 29 | A | green\ns4 | 23 | A | red\ns5 | 31 | B | green\ns6 | 19 | B | blue\ns7 | 26 | B | red\ns8 | 44 | C | blue\ns9 | 13 | C | green\ns10 | 17 | D | red\ns11 | 11 | D | blue\n\nAfter the move:\n- every node holds at most A 85, B 85, C 80, D 75 GB,\n- every node holds at least 50 GB,\n- no node holds two shards of the same tenant, with one exception: node A may hold two red ones,\n- node D is not certified for tenant green.\nEach shard is moved at most once and as a whole; what counts is only the final position.\n\nExactly one final layout moves the fewest gigabytes. Reply with only a JSON object {\"moved_gb\": n, \"moves\": {\"shard\": \"new node\", ...}} listing just the shards that move.",
+  "kind": "json",
+  "expect": {
+   "moved_gb": 71,
+   "moves": {
+    "s2": "D",
+    "s4": "C",
+    "s11": "A"
+   }
+  }
+ },
+ {
+  "id": "forge-p25",
+  "prompt": "Trying to find a slot for the storage upgrade in the week of Monday 9 March. All calculations in UTC please, I did the time zones below as fixed offsets, there is no clock change that week.\n\nThe upgrade takes 3 hours and 30 minutes without interruption and may start on any quarter of an hour (:00, :15, :30, :45). It must start at Monday 00:00 UTC or later and be finished by Friday 24:00 UTC.\n\nPeople. During the whole upgrade at least two of these three must be on shift, and during its first 60 minutes Priya must be one of them:\nPriya | UTC+5:30 | Mon-Fri 09:00-18:00 local\nTomas | UTC+1 | Mon-Thu 08:00-16:30 local\nAlicia | UTC-5 | Mon-Fri 07:00-15:00 local\nTomas is off on Wednesday.\n\nBlocked times (UTC). The upgrade must not overlap any of them; touching at an end is fine:\ndaily 02:00-03:15 backup\nMon 06:00-09:30 month-end close\nTue 07:45-08:30 board demo\nTue 13:00-15:00 marketing send\nWed 00:00-24:00 partner freeze\nThu 05:00-07:15 index rebuild\nThu 11:30-12:00 failover drill\nFri 10:00-24:00 weekend freeze\n\nWhat is the earliest and what is the latest possible start in that week, and how many different start times are possible in total? Reply with only a JSON object {\"earliest\": \"Mon 00:00\", \"latest\": \"Mon 00:00\", \"count\": n} with times in UTC.",
+  "kind": "json",
+  "expect": {
+   "earliest": "Mon 09:30",
+   "latest": "Thu 08:00",
+   "count": 18
+  }
+ },
+ {
+  "id": "forge-p26",
+  "prompt": "Release manager duty for our monorepo, and the release tool is broken, so I need the resulting versions worked out from the rules.\n\npackage | version | depends on (* = re-exported)\ntokens | 2.4.1 | -\nicons | 0.9.3 | tokens\ntheme | 1.12.0 | tokens*\nbuttons | 3.0.7 | theme*, icons\nforms | 0.14.2 | buttons, validate\nvalidate | 1.1.9 | -\ntables | 2.2.0 | theme, buttons*\ncharts | 0.3.8 | tables, icons*\nlayout | 1.0.4 | tokens\nadmin | 4.7.2 | forms, tables*, layout\nportal | 0.21.0 | admin, charts\ndocs | 1.8.8 | portal, theme\n\nChanges since the last release: tokens feature; icons breaking; validate fix; tables fix; layout breaking.\n\nEvery package gets one level: none, fix, feature or breaking. It is the highest of\n- its own change,\n- for every dependency with level breaking or feature: the same level, if the dependency is re-exported by this package (*), otherwise fix,\n- for every dependency with level fix: fix if the dependency is re-exported, otherwise nothing.\nLevels are passed on, so the level a dependency got by these rules counts, not just its own change.\n\nNew version, for packages at 1.0.0 or above: breaking raises the first number and sets the others to 0, feature raises the second and sets the third to 0, fix raises the third. For packages below 1.0.0: breaking raises the second number and sets the third to 0, feature and fix raise the third number.\n\nGive the new versions of forms, charts, admin and docs. Reply with only a JSON object with these four keys and version strings (the old version if nothing changes).",
+  "kind": "json",
+  "expect": {
+   "forms": "0.14.3",
+   "charts": "0.4.0",
+   "admin": "4.8.0",
+   "docs": "1.8.9"
+  }
+ },
+ {
+  "id": "forge-p27",
+  "prompt": "Finance wants to know what one run of this pipeline costs, and my team wants to know how long it takes. Could you work out both?\n\nWe have 5 runners. All jobs without prerequisites are queued at time 0; every other job is queued at the moment its last prerequisite has finished. A free runner immediately takes the job at the front of the queue. Jobs queued at the same moment enter the queue in the order of the table (matrix jobs in the order in which their variants are listed). The runners are all alike and can run any system.\n\njob | system | minutes:seconds | needs\nlint | linux | 1:50 | -\nbuild[linux] | linux | 6:20 | -\nbuild[mac] | mac | 9:05 | -\nbuild[win] | windows | 8:40 | -\nunit[linux] | linux | 4:10 | build[linux]\nunit[mac] | mac | 5:30 | build[mac]\nunit[win] | windows | 7:15 | build[win]\ne2e[chrome] | linux | 11:45 | build[linux], lint\ne2e[firefox] | linux | 12:30 | build[linux], lint\ne2e[safari] | mac | 10:20 | build[mac], lint\nbench | linux | 8:00 | unit[linux]\nsign | mac | 2:25 | unit[mac], unit[win]\nimage | linux | 3:35 | unit[linux], e2e[chrome]\nscan | linux | 5:05 | image\npublish | linux | 1:15 | sign, scan, e2e[firefox], e2e[safari], bench\n\nEvery job needs 45 seconds of setup on top of the listed time (checkout, tool cache), and on windows 90 seconds instead of 45. The setup occupies the runner and is billed.\n\nBilling: the time of each job including setup is rounded up to whole minutes, then multiplied by the price per minute: linux 8, windows 16, mac 80 (tenths of a cent).\n\nIn this run one thing went wrong: e2e[firefox] failed at its very end, and was put at the back of the queue again at that moment; its second try succeeded and took the same time. Both tries are billed.\n\nReply with only a JSON object {\"cost\": total in tenths of a cent, \"end\": \"m:ss\" when publish is finished}.",
+  "kind": "json",
+  "expect": {
+   "cost": 3592,
+   "end": "35:35"
+  }
+ },
+ {
+  "id": "forge-p28",
+  "prompt": "We promised the customer day 27, the plan says something else. Money can fix it, but I want to spend as little as possible.\n\ntask | normal days | needs | can be shortened by at most | cost per day saved\nA | 5 | - | 2 | 900\nB | 8 | - | 3 | 400\nC | 6 | A | 2 | 700\nD | 9 | A, B | 3 | 1100\nE | 4 | B | 1 | 300\nF | 7 | C, D | 2 | 1500\nG | 5 | D, E | 2 | 600\nH | 10 | E | 4 | 350\nI | 6 | F, G | 2 | 1300\nJ | 3 | G, H | 1 | 250\nK | 4 | I, J | 1 | 2100\n\nTasks can overlap freely as long as prerequisites are finished. Only whole days can be bought. There are two extra conditions: D and F are done by the same contractor, who refuses to be shortened by more than 4 days in total over both; and if I is shortened at all, a one-time fee of 500 is due for the lab.\n\nThere is exactly one cheapest way to finish the whole project within 27 days. Reply with only a JSON object {\"cost\": total extra cost, \"cut\": {\"task\": days saved, ...}} listing only the tasks that are shortened.",
+  "kind": "json",
+  "expect": {
+   "cost": 6000,
+   "cut": {
+    "B": 3,
+    "D": 3,
+    "F": 1
+   }
+  }
+ },
+ {
+  "id": "forge-p29",
+  "prompt": "We see duplicate mails again and I suspect the visibility timeout. Here is a small model, please run it exactly.\n\nA queue holds messages in order of arrival. Two workers, W1 and W2, are idle at time 0. Whenever a worker is idle and a visible message exists, it takes the first visible one immediately (if both are idle, W1 takes first). A taken message becomes invisible for 30 seconds. If it has not been deleted when these 30 seconds are over, it becomes visible again at that moment and joins the END of the queue.\n\nA worker needs the listed processing time. At the end it sends the mail and deletes the message, no matter whether the message has become visible again or is already being processed by the other worker (then that copy is still processed to its end, sends the mail again, and its delete does nothing). A message deleted while it is waiting in the queue is gone from the queue. After each message a worker rests 2 seconds before it is idle again.\n\nIn one second, things happen in this order: workers finish (W1 before W2), then invisible messages come back (in order of message number), then new messages arrive, then idle workers take messages.\n\nmessage | arrives | processing seconds\n1 | 0 | 47\n2 | 3 | 15\n3 | 31 | 31\n4 | 32 | 31\n5 | 46 | 18\n6 | 84 | 33\n7 | 122 | 9\n8 | 150 | 41\n9 | 157 | 5\n10 | 178 | 47\n11 | 185 | 9\n12 | 192 | 41\n\nA processing time of exactly 30 seconds is still in time, because finishing comes first within the second. The time needed is the same in every try.\n\nHow many mails are sent in total, which messages are mailed more than once, and in which second is the last mail sent? Reply with only a JSON object {\"mails\": n, \"twice\": [...], \"last\": second}.",
+  "kind": "json",
+  "expect": {
+   "mails": 15,
+   "twice": [
+    1,
+    6,
+    12
+   ],
+   "last": 275
+  }
+ },
+ {
+  "id": "forge-p30",
+  "prompt": "Order saga, dry run on paper before we test it for real. Times in milliseconds.\n\nThe steps below run as early as their prerequisites allow, in parallel where possible. A step with failures listed fails that many times before it succeeds; each try, successful or not, takes the listed duration, and between two tries there is a pause of 100 after the first failure, 200 after the second, 400 after the third. A step is given up after its fourth failed try, and that moment is the abort.\n\nstep | needs | duration | failed tries before success | compensation duration\nreserve_stock | - | 120 | 1 | 90\ncheck_fraud | - | 340 | 0 | none\nhold_card | check_fraud | 210 | 2 | 160\ncreate_label | reserve_stock | 180 | 0 | 70\nbook_courier | create_label | 260 | 3 | 240\ngrant_points | hold_card | 90 | 0 | 50\nsend_invoice | hold_card, create_label | 150 | 1 | 130\ncharge_card | hold_card, book_courier | 230 | 4 | 300\nupdate_crm | grant_points | 560 | 3 | 110\nnotify_shop | send_invoice, book_courier | 1760 | 0 | 80\n\nAt the abort:\n- No new step and no new try is started. A step that is in a pause between two tries counts as not done and needs no compensation.\n- Tries that are running at that moment run to their end. If such a try succeeds, the step is done and has to be compensated as well. (A try that ends exactly at the abort is finished; a step that could start exactly at the abort is not started.)\n- When the last running try has ended (or at the abort itself if none is running), compensation begins. Every done step that has a compensation is compensated. The compensation of a step may start only when the compensations of all done steps that needed it, directly or through a chain, are finished. At most two compensations run at the same time; when a place is free and several could start, the step whose last successful try ended latest goes first.\n\nWhen does compensation begin, when is the last one finished, and which step is compensated last (starts last)? Reply with only a JSON object {\"begin\": ms, \"end\": ms, \"last\": \"step\"}.",
+  "kind": "json",
+  "expect": {
+   "begin": 4300,
+   "end": 4780,
+   "last": "reserve_stock"
+  }
+ },
+ {
+  "id": "forge-p31",
+  "prompt": "Capacity planning for the write path of our storage engine. Everything is in MB and exact, there is no rounding to do.\n\nA memtable flush writes one sorted run to level 0. As soon as level 0 holds 4 runs, they are merged into one new run on level 1. As soon as level 1 holds 3 runs, all of them are merged together with the run on level 2 (if there is one) into the single new run of level 2. Merges are immediate and finish before the next flush.\n\nWhat a merge writes:\n- level 0 to level 1: the sum of the four input sizes minus the smallest of the four inputs times 0.5 (overwritten keys).\n- into level 2: the sum of all inputs, including the old level 2 run, minus a quarter of the sum of the level 1 inputs (overwritten keys and tombstones).\n\nInputs are deleted only after the output is written completely, so during a merge both exist on disk. Flushes also count as writes.\n\nFlush sizes in order:\n64 48 80 32\n96 64 64 40\n56 72 88 24\n64 64 120 16\n48 80 72 56\n32 96 104 64\n80 40 64 48\n88 56 72 104\n64 32 96 40\n72 64\n\nAt the end of the list: how many MB have been written in total (flushes plus merges), how large is the level 2 run, and what was the highest disk usage at any time, counting everything that exists at that moment on all levels? Reply with only a JSON array [written, level2, peak].",
+  "kind": "json",
+  "expect": [
+   7854,
+   1626,
+   3432
+  ]
+ },
+ {
+  "id": "forge-p32",
+  "prompt": "Studying for the distributed systems exam. Seven servers S1 to S7 run Raft. These are the terms of their log entries, index 1 first:\nS1: 1 1 2 2 4 4 6 6 6\nS2: 1 1 2 2 4 4 6\nS3: 1 1 2 2 3 3 3 3\nS4: 1 1 2 2 4 4 4 4 4 4\nS5: 1 1 2 2 4 4\nS6: 1 1 2 2 4 5 5\nS7: 1 1 2 2 4 4 6 6\nAssume that this state arose from correct operation, that every server has the current term 7 stored, and that no message is on its way.\n\n(a) A candidate wins if it gets votes from a majority of all seven servers, its own included. A server votes for it only if the candidate's last log entry has a higher term than its own last entry, or the same term and an index at least as high. All servers are up. For which servers is it possible to win the next election (term 8), provided that only this one server becomes a candidate?\n\n(b) Now S3, S4 and S7 are down and S2 becomes a candidate for term 8. How many votes does it get, its own included?\n\n(c) Instead, all seven are up and S7 has become leader of term 8. It appends two new entries, at the end of its own log, and brings all logs of S2, S3, S5 and S6 into full agreement with its own; S1 and S4 receive nothing. How many entries have to be deleted in total from the logs of S2, S3, S5 and S6 because they conflict? (An entry conflicts if its index exists in the leader's log with a different term; it is deleted together with everything after it.) And up to which index can the leader now mark entries as committed, given that a leader only commits by counting replicas for entries of its own term?\n\nReply with only a JSON object {\"a\": [\"S1\", ...], \"b\": n, \"deleted\": n, \"commit\": index}.",
+  "kind": "json",
+  "expect": {
+   "a": [
+    "S1",
+    "S2",
+    "S6",
+    "S7"
+   ],
+   "b": 3,
+   "deleted": 6,
+   "commit": 10
+  }
+ },
+ {
+  "id": "forge-p33",
+  "prompt": "Our nightly feature job gets killed by the memory limit. The stages run one at a time in a single process, but the order is ours to choose.\n\nstage | reads | output GB | scratch GB\nA | - | 6 | 3\nB | - | 9 | 1\nC | A | 2 | 8\nD | A, B | 7 | 4\nE | B | 3 | 10\nF | C, E | 5 | 2\nG | D | 1 | 12\nH | D, F | 4 | 6\nI | C, G | 8 | 1\nJ | E, H | 2 | 9\nK | I, J | 3 | 3\n\nWhile a stage runs, memory holds: the outputs of all finished stages that are still needed (that is, some stage which reads them has not finished yet; the running stage itself counts as not finished), plus the full output and the scratch memory of the running stage. An output is dropped the moment the last of its readers finishes. Nothing else uses memory. A stage can run only after everything it reads is finished.\n\nFind the lowest possible peak over the whole job, and among all orders with this peak the alphabetically first one, written as an 11-letter word. How many orders reach that peak? Reply with only a JSON object {\"peak\": GB, \"first\": \"ABCDEFGHIJK\", \"count\": n}.",
+  "kind": "json",
+  "expect": {
+   "peak": 29,
+   "first": "ABEDCFHGIJK",
+   "count": 21
+  }
+ },
+ {
+  "id": "forge-p34",
+  "prompt": "A performance regression crept in somewhere between two releases. Commit 0 is known to be fast, commit 24 is known to be slow, and exactly one of the commits 1 to 24 introduced the problem: every commit before it is fast, it and every later one is slow.\n\nTesting commit c tells us reliably whether c is fast or slow. The price is not the same everywhere, in minutes:\n- c divisible by 6: 4 (release images exist)\n- otherwise c divisible by 4: 9 (nightly images exist)\n- all other commits: 15 (full build)\nCommits 5, 11, 13, 14, 19 do not compile at all and cannot be tested. If the culprit cannot be narrowed down to one commit for that reason, we stop when no test can bring further information.\n\nWe test one commit after the other and decide on the next one after seeing the result. What is the smallest number of minutes that is enough in the worst case, and which commits can be tested first without giving up this guarantee? Then: if we simply always test the testable commit nearest to the middle (lo + hi)/2 of the open interval, where lo is the last known fast and hi the first known slow commit (on a tie the smaller number), how many minutes does the worst case cost? Reply with only a JSON object {\"best\": minutes, \"first\": [commits in ascending order], \"middle\": minutes}.",
+  "kind": "json",
+  "expect": {
+   "best": 47,
+   "first": [
+    6,
+    12
+   ],
+   "middle": 53
+  }
+ },
+ {
+  "id": "forge-p35",
+  "prompt": "Hey, can you check how long our rollout really takes? Time in seconds.\n\nA deployment has 9 replicas, all on the old version and available at time 0. The settings are maxSurge 2 and maxUnavailable 1, so that at every moment\n- at most 11 pods exist (old and new, starting or available or terminating ones all count),\n- at least 8 pods are available.\nThe controller acts instantly whenever something changes. In each action it first starts as many new pods as the first rule allows (never more than 9 new ones altogether), then it terminates as many old pods as the second rule allows, oldest number first (old pods are o1 to o9). A pod being terminated is no longer available from that moment, but it still exists for its shutdown time; after that it is gone, and the controller acts again.\n\nNew pods are numbered n1, n2, ... in the order they are started. Start-up time until available: n1 40, n2 65, n3 30, n4 55, n5 40, n6 90, n7 35, n8 50, n9 45.\nPod n4 crashes when 55 seconds are over and has to start again: it becomes available only after 55 more seconds (it exists all the time).\nShutdown time of old pods: o1 10, o2 30, o3 10, o4 20, o5 60, o6 10, o7 30, o8 10, o9 25.\n\nWhen several things happen at the same second, they all take effect first, and then the controller acts once.\n\nAt which second is n9 started, at which second are all nine new pods available for the first time, and at which second is the last old pod gone? Reply with only a JSON array of the three numbers.",
+  "kind": "json",
+  "expect": [
+   205,
+   250,
+   245
+  ]
+ },
+ {
+  "id": "forge-p36",
+  "prompt": "Our config loader has five layers. I refactored it and need the expected values for a regression test.\n\n[defaults]\ndb.host = localhost\ndb.port = 5432\ndb.pool.min = 2\ndb.pool.max = db.pool.min * 5\ncache.ttl = 300\ncache.nodes = [c1, c2]\nhttp.timeout = cache.ttl / 10\nhttp.retries = 3\nfeatures = [search, export]\n[region-eu]\ndb.host = eu-db\ndb.pool.min = 4\ncache.nodes += [c3]\nhttp.timeout = 45\nfeatures -= [export]\n[env-staging]\nunset http.timeout\ncache.ttl = http.retries * 40\ndb.pool.max = db.pool.max + 6\nfeatures += [beta, export]\n[team-payments]\ndb = {host: pay-db, port: 6000}\ncache.nodes = cache.nodes minus [c1]\nhttp.retries = 5\nfeatures -= [search]\n[command-line]\ndb.pool.min = 7\ncache.nodes += [c4, c2]\nfeatures += [beta, trace]\n\nThe rules:\n- Layers are applied from top to bottom, statements in a layer from top to bottom.\n- A plain assignment replaces the value for that key. A formula is stored as a formula, not as a number: the names in it are looked up at the very end, in the final configuration. The only exception is a name in a formula that is the key being assigned: it stands for the value or formula which that key had just before the statement.\n- \"unset\" removes the topmost assignment of that key, so the value from before that assignment is valid again.\n- Assigning a map with {...} to db replaces only the keys mentioned in the map, except that every key below db.pool then falls back to its assignment from [defaults].\n- += appends to a list in the given order, but skips entries that are already in it. -= and \"minus\" remove entries. List statements are carried out immediately on the current list.\n- Key names in formulas are always complete paths.\n\nWhat are the final values of db.pool.max, http.timeout, cache.nodes and features? Reply with only a JSON object {\"max\": n, \"timeout\": n, \"nodes\": [...], \"features\": [...]}, lists in their final order.",
+  "kind": "json",
+  "expect": {
+   "max": 35,
+   "timeout": 20,
+   "nodes": [
+    "c2",
+    "c3",
+    "c4"
+   ],
+   "features": [
+    "beta",
+    "export",
+    "trace"
+   ]
+  }
+ },
+ {
+  "id": "forge-p37",
+  "prompt": "Every night around the same time the batch host crawls. I suspect too many cron jobs at once.\n\n*/25 * * * * | 7 | metrics\n5-59/20 0-11 * * * | 13 | feeds\n30 */3 * * * | 52 | dump\n12 1,4,5,16 * * * | 95 | reindex\n0 2-6 * * * | 22 | thumbs\n48 */2 * * * | 29 | mail\n*/40 3-5,20-22 * * * | 18 | cleanup\n17 3 * * * | 200 | backup\n55 23 * * * | 40 | rotate\n\nThe columns are: cron expression (minute, hour, day of month, month, day of week), running time in minutes, name. Usual cron meaning: */n in a field takes the values 0, n, 2n, ... within its range (so */25 in the minutes means 0, 25, 50 in every hour), a-b/n takes a, a+n, a+2n, ... up to b.\n\nA run started at minute t with running time r occupies the minutes t, t+1, ..., t+r-1. Runs of the same job may overlap each other. The table is the same every day, so runs that go past midnight also occupy the first minutes of every day.\n\nLook at one normal day, minutes 00:00 to 23:59, with the jobs having run for days already. What is the largest number of runs at the same time, at which minute is that number reached for the first time in the day, and how many of the 1440 minutes have five or more runs at once? Reply with only a JSON object {\"max\": n, \"first\": \"hh:mm\", \"minutes\": n}.",
+  "kind": "json",
+  "expect": {
+   "max": 7,
+   "first": "05:05",
+   "minutes": 75
+  }
+ },
+ {
+  "id": "forge-p38",
+  "prompt": "Estimating the artifact upload at the end of the pipeline, since the release manager asks me every time.\n\nThe office uplink carries 120 MB/s in total. Files start at the given times. At every moment the uplink is shared fairly between the running transfers, but a transfer can never go faster than the limit of its target; what a limited transfer cannot use is shared equally among the others, again respecting their limits (so called max-min fairness). As soon as a transfer starts or ends, the rates are recalculated.\n\nfile | start (s) | size (MB) | limit (MB/s)\nf1 | 0 | 900 | 60\nf2 | 2 | 1500 | 100\nf3 | 4 | 240 | 15\nf4 | 7 | 640 | 100\nf5 | 10 | 130 | 10\nf6 | 14 | 450 | 45\nf7 | 20 | 700 | 100\n\nIn addition, transfer f2 pauses from second 12 to second 18: it uses nothing in that time and the others share the link.\n\nIn which order do the seven transfers finish, and at what second does the last one finish, rounded down to a whole second? Reply with only a JSON object {\"order\": [\"f1\", ...], \"end\": seconds}.",
+  "kind": "json",
+  "expect": {
+   "order": [
+    "f3",
+    "f1",
+    "f5",
+    "f4",
+    "f6",
+    "f7",
+    "f2"
+   ],
+   "end": 39
+  }
+ },
+ {
+  "id": "forge-p39",
+  "prompt": "Planning the backfill of 231 million rows, I want to tell the team exactly when it is done. The job starts at 09:00.\n\nIt works in batches of 50,000 rows (the last one may be smaller but takes as long as a full one). A batch takes 4 seconds. After each batch there is a pause. How long it is depends on the clock time at which the batch ended:\n08:00-12:00 pause 6 s\n12:00-13:30 pause 2 s\n13:30-18:00 pause 11 s\n18:00-22:00 pause 1 s\n22:00-08:00 pause 0 s\n(the start of each range belongs to it, the end does not.)\n\nIn addition:\n- After every 100th batch the job waits 90 seconds instead of the normal pause, to let the replica catch up.\n- No batch may run, not even partly, between 20:00:00 and 20:15:00 (backup snapshot). A batch that could not end by 20:00:00 is postponed and starts at 20:15:00 exactly.\n- From 14:00:00 on, batches have 80,000 rows and take 7 seconds, if they start at 14:00:00 or later.\n\nHow many batches are needed in total, and at what time does the last batch end? Reply with only a JSON object {\"batches\": n, \"end\": \"hh:mm:ss\"}.",
+  "kind": "json",
+  "expect": {
+   "batches": 3600,
+   "end": "20:32:28"
+  }
+ },
+ {
+  "id": "forge-p40",
+  "prompt": "I am checking our alert rules against an old outage. The service has an SLO of 99.5% successful requests over 28 days.\n\nBelow are the numbers per 5-minute slot, slot 0 begins at 10:00, as \"requests/errors\":\n2000/8 2100/12 2050/9 1900/140 1800/260 1750/310\n1900/45 2000/20 2100/14 2200/11 2150/70 2100/90\n2050/85 2000/95 2100/60 2200/75 2250/12 2300/9\n2250/10 2200/6 2100/64 2000/240 1900/230 1950/30\n2000/11 2050/10 2100/8 2150/9 2100/7 2000/12\n\nAt the end of every slot the rules are evaluated with the slots known so far. The burn rate of a window is (errors in the window / requests in the window) divided by 0.005. A window of n slots covers the last n slots including the one just ended; when fewer exist, it covers those that exist.\n- \"page\" is active if the burn rate of the last 12 slots is at least 6 and the burn rate of the last 2 slots is at least 6 as well.\n- \"ticket\" is active if the burn rate of the last 24 slots is at least 5 and the burn rate of the last 6 slots is at least 3, and page is not active.\nA notification is sent whenever a rule becomes active that was not active at the end of the previous slot, except that no second page is sent within 30 minutes after the previous page notification (a page exactly 30 minutes later is sent, but only if the rule becomes active at that moment).\n\nThe error budget for the 28 days is 0.5% of the expected 16,000,000 requests.\n\nAt which times are page notifications sent (end of the slot, e.g. slot 0 ends at 10:05), how many ticket notifications are sent, and how many errors of the 28-day budget are left after the last slot if the budget was untouched at 10:00? Reply with only a JSON object {\"page\": [\"hh:mm\", ...], \"tickets\": n, \"left\": n}.",
+  "kind": "json",
+  "expect": {
+   "page": [
+    "10:25",
+    "11:00",
+    "11:50"
+   ],
+   "tickets": 3,
+   "left": 78038
+  }
+ }
+]

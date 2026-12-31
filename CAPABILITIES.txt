@@ -70,6 +70,19 @@ its own first line to keep that command local. Inline text, attachments
 and message content arrays can be sent to the upstream service.
 The proxy does not implement the Responses API or the native Ollama API.
 
+A question no tool answers still costs one model call. --assist LIST lets a
+lane rewrite that question and read the reply. form, the default, reminds
+the model of the reply form and unwraps its answer. own shows the model what
+the question's own program gives in the sandbox, and is off by default. all
+or off, alone, switches every lane. Requests with tools, response formats,
+history, stop or stream options are left alone, as they are under --lean,
+--project or a custom skill for the route. Programs a model writes run only
+in the sandbox, and only with such a lane on.
+The header x-lash-answer is tool, model, checked, computed or unsolved. A
+computed answer rests on the model's reading of the question. Check it. The
+reply holds the model's own text under lash.work. A lane never lowers a
+request's token limit. --work-tokens N lets it raise the limit up to N.
+
 03  COMPUTATION AND LOGIC
 
   Arithmetic with checked fractions, decimals, signs, parentheses, percentage
@@ -304,12 +317,13 @@ Blue,pending,4
   the upstream separately. Client credentials are not sent to that server.
   A loopback server can itself use a remote provider. Verify its settings.
 
-  lash stats reports successful direct answers, failures, added text, median
-  and p95 routing time, first response byte and total latency by route.
-  The first byte of a stream may be metadata. Use --show-id or x-lash-id to
-  match a request. lash rate accepts correct, wrong, format and incomplete.
-  The latest label for a retained successful request counts. HTTP status
-  measures delivery. Ratings measure your assessment of the answer.
+  lash stats reports successful direct, checked, computed and unsolved
+  answers, failures, added text, median and p95 routing time, first
+  response byte and total latency by route. The first byte of a stream may
+  be metadata. Use --show-id or x-lash-id to match a request. lash rate
+  accepts correct, wrong, format and incomplete. The latest label for a
+  retained successful request counts. HTTP status measures delivery.
+  Ratings measure your assessment of the answer.
 
   The standalone log defaults to ~/.lash/metrics.jsonl. Two rotating 1 MiB
   files retain metrics, stages and optional line/column numbers without

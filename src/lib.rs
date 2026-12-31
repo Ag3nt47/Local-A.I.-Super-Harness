@@ -5,6 +5,8 @@
 pub mod agent;
 pub mod harness;
 #[cfg(feature = "app")]
+pub mod mcp;
+#[cfg(feature = "app")]
 pub mod retrieval;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

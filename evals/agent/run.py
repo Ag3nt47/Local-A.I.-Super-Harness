@@ -6,11 +6,31 @@ harness  `lash work` with the same model, tools and time
 
 Both get the same goal, time limit and sandbox-free checks. The original tests
 and extra cases that no model sees decide, never the model or the harness.
+
+A long project (`--tasks`) has milestones. Each counts when its test and its
+hidden program both pass. Guards are behavior that worked before; they are
+reported but earn nothing.
+
+A model server that dies ends the script. It is never a failed task.
 """
-import argparse, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.request
+import argparse, json, os, pathlib, re, signal, subprocess, sys, tempfile, time, urllib.request
 
 HERE = pathlib.Path(__file__).parent
-TASKS = json.loads((HERE / "tasks.json").read_text())
+
+
+class ServerLost(Exception):
+    pass
+
+
+def ready(args, wait=600):
+    """A server with one slot may still be busy with a reply nobody waits for."""
+    body = {"model": args.model, "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 1}
+    request = urllib.request.Request(args.base + "/chat/completions", json.dumps(body).encode(), {"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=wait) as response:
+            response.read()
+    except Exception as why:
+        raise ServerLost(f"{type(why).__name__}: {why}") from why
 
 
 def lay(task, to):
@@ -21,12 +41,18 @@ def lay(task, to):
 
 
 def shell(command, cwd, limit=20):
-    try:
-        done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=limit,
-                              shell=isinstance(command, str), env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-        return done.returncode, done.stdout + done.stderr
-    except subprocess.TimeoutExpired:
-        return 1, "timed out"
+    # A session of its own, so that the end of time stops the program and not
+    # only the shell around it: one left behind went on to take 7 GB.
+    with subprocess.Popen(command, cwd=cwd, shell=isinstance(command, str), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, start_new_session=True,
+                          env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}) as run:
+        try:
+            out, err = run.communicate(timeout=limit)
+            return run.returncode, out + err
+        except subprocess.TimeoutExpired:
+            os.killpg(run.pid, signal.SIGKILL)
+            run.communicate()
+            return 1, "timed out"
 
 
 def judge(task, folder):
@@ -35,6 +61,13 @@ def judge(task, folder):
         if path.startswith("test"):
             (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).write_text(text)
+    if "milestones" in task:
+        runner = ["node", "-e"] if task["language"].startswith("java") else [sys.executable, "-c"]
+        met = lambda m: not shell(m["test"], folder)[0] and not shell([*runner, m["held"]], folder)[0]
+        reached = [m["name"] for m in task["milestones"] if not m.get("guard") and met(m)]
+        kept = all(met(m) for m in task["milestones"] if m.get("guard"))
+        return {"solved": kept and len(reached) == sum(not m.get("guard") for m in task["milestones"]),
+                "milestones": len(reached), "reached": reached, "guards": kept}
     if shell(task["check"], folder)[0]:
         return False
     for module, expression, want in task["held"]:
@@ -98,7 +131,7 @@ def plain(task, folder, args):
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"Goal: {task['goal']}\n\nProject files:\n{listing}\n\nTests now:\n{shell(task['check'], folder)[1]}"}]
     calls = 0
-    while calls < 24 and time.time() < deadline:
+    while calls < args.calls and time.time() < deadline:
         try:
             reply = ask(messages)
         except Exception as why:  # Out of context or time ends a plain loop.
@@ -129,6 +162,9 @@ def harness(task, folder, args):
     # A result the harness holds back still counts as its own verdict.
     trace = pathlib.Path(os.environ["LASH_HOME"]) / "runs" / run.group(1) / "trace.jsonl"
     end = [json.loads(line) for line in trace.read_text().splitlines()][-1]
+    if "milestones" in task and end["result"] in ("partial", "unverified"):
+        # Part of a long project is worth having. A person would apply it too.
+        subprocess.run([args.lash, "apply", "--yes", run.group(1)], capture_output=True)
     return end["calls"], end["result"]
 
 
@@ -143,6 +179,8 @@ def main():
     ask.add_argument("--only", nargs="*")
     ask.add_argument("--learn", action="store_true")
     ask.add_argument("--out")
+    ask.add_argument("--tasks", nargs="*", default=[str(HERE / "tasks.json")], help="files with tasks or long projects")
+    ask.add_argument("--calls", type=int, default=24, help="replies a plain loop may use")
     ask.add_argument("--extra", nargs="*", default=[])
     args = ask.parse_args()
     if args.way == "harness":
@@ -152,22 +190,28 @@ def main():
     if args.out and os.path.exists(args.out):
         rows = [json.loads(line) for line in open(args.out)]
         rows = [r for r in rows if (r["way"], r["model"]) == (args.way, args.model)]
-    for task in TASKS:
+    for task in (t for path in args.tasks for t in json.loads(pathlib.Path(path).read_text())):
         if args.only and task["id"] not in args.only or any(r["id"] == task["id"] for r in rows):
             continue
         with tempfile.TemporaryDirectory(prefix="agent-") as folder:
             folder = pathlib.Path(folder)
             lay(task, folder)
+            ready(args)
             start = time.time()
             calls, end = (plain if args.way == "plain" else harness)(task, folder, args)
-            row = {"id": task["id"], "way": args.way, "model": args.model, "solved": judge(task, folder),
-                   "end": end, "calls": calls, "seconds": round(time.time() - start, 1)}
+            seconds = round(time.time() - start, 1)
+            ready(args)
+            score = judge(task, folder)
+            row = {"id": task["id"], "way": args.way, "model": args.model,
+                   **(score if isinstance(score, dict) else {"solved": score}),
+                   "end": end, "calls": calls, "seconds": seconds}
         rows.append(row)
         print(json.dumps(row), flush=True)
         if args.out:
             with open(args.out, "a") as out:
                 out.write(json.dumps(row) + "\n")
-    print(f"{args.model} {args.way}: {sum(r['solved'] for r in rows)}/{len(rows)} in {sum(r['seconds'] for r in rows):.0f} s", file=sys.stderr)
+    steps = f", {sum(r['milestones'] for r in rows)} milestones" if rows and "milestones" in rows[0] else ""
+    print(f"{args.model} {args.way}: {sum(r['solved'] for r in rows)}/{len(rows)}{steps} in {sum(r['seconds'] for r in rows):.0f} s", file=sys.stderr)
 
 
 if __name__ == "__main__":

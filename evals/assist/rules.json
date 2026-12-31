@@ -1,0 +1,24 @@
+{
+ "note": "Bars for the lanes. Change them before the first run, never after it. Shares are fractions, seconds are totals over all exports.",
+ "form": {
+  "on_suite": "fourth",
+  "keep": {"least_time_saved": 0.15, "least_net_right": 0, "least_models": 3},
+  "off": {"time_saved_below": 0.05, "net_right_at_most": -2}
+ },
+ "own": {
+  "keep": {"p_below": 0.05, "most_accepted_on_twins_per_accepted_on_plain": 0.5},
+  "off": {"not_more_right_than": "always accept"}
+ },
+ "gap": {
+  "keep": {"p_below": 0.05},
+  "off": {"not_more_right_than": "guessing"}
+ },
+ "word": {
+  "keep": {"least_gain_per_100": 3, "least_models": 2, "least_precision_of_computed": 0.6},
+  "off": {"gain_per_100_below": 3}
+ },
+ "sheet": {
+  "keep": {"least_precision_of_checked": 0.9, "least_accepted": 30},
+  "off": {"accepted_per_100_below": 5, "least_asked": 100, "precision_of_checked_below": 0.8}
+ }
+}

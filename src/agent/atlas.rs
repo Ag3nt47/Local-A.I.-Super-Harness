@@ -27,7 +27,7 @@ const MAX_FILE: u64 = 512 * 1024;
 const MAX_FILES: usize = 5000;
 
 /// A definition in the usual languages: its keyword and its name.
-static DEFINES: LazyLock<[(&str, Regex); 5]> = LazyLock::new(|| {
+static DEFINES: LazyLock<[(&str, Regex); 6]> = LazyLock::new(|| {
     [
         (
             "fn",
@@ -53,6 +53,13 @@ static DEFINES: LazyLock<[(&str, Regex); 5]> = LazyLock::new(|| {
                 r"^\s*(?:(?:public|private|protected|static|final|virtual|inline|extern|unsigned|const)\s+)*[A-Za-z_][\w:<>,\[\]]*[\s*&]+([A-Za-z_]\w*)\s*\([^;=]*\)\s*(?:const\s*)?(?:throws\s+[\w, ]+)?\{\s*$",
             ),
         ),
+        // A method inside a JavaScript class or object.
+        (
+            "fn",
+            pattern(
+                r"^\s+(?:static\s+)?(?:async\s+)?(?:\*\s*)?([A-Za-z_$#][\w$]*)\s*\([^;>]*\)\s*\{\s*$",
+            ),
+        ),
         (
             "value",
             pattern(
@@ -72,8 +79,9 @@ pub fn symbols(text: &str) -> Vec<Symbol> {
         }
         let Some((kind, name)) = DEFINES.iter().find_map(|(kind, re)| {
             let name = re.captures(line)?.get(1)?.as_str();
-            const WORDS: [&str; 10] = [
+            const WORDS: [&str; 12] = [
                 "if", "for", "while", "switch", "return", "else", "catch", "new", "match", "with",
+                "function", "await",
             ];
             (!WORDS.contains(&name)).then(|| (*kind, name.to_owned()))
         }) else {
@@ -114,6 +122,20 @@ pub fn symbols(text: &str) -> Vec<Symbol> {
     out
 }
 
+/// The index of the first line of a definition that starts at line `from`.
+/// Decorators and attributes belong to the definition below them.
+pub(super) fn top(lines: &[&str], from: usize) -> usize {
+    let mut top = from - 1;
+    while top > 0
+        && ["@", "#["]
+            .iter()
+            .any(|c| lines[top - 1].trim_start().starts_with(c))
+    {
+        top -= 1;
+    }
+    top
+}
+
 /// Fit a text that holds only some of a file's definitions into the file:
 /// those are replaced, new ones added, and all else stays. Returns the whole
 /// file and the names that were kept, or nothing when no definition is missing.
@@ -152,18 +174,6 @@ pub fn splice(old: &str, part: &str) -> Option<(String, Vec<String>)> {
     }
     let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
         (old.lines().collect(), part.lines().collect());
-    // Decorators and attributes belong to the definition below them.
-    let top = |lines: &[&str], from: usize| {
-        let mut top = from - 1;
-        while top > 0
-            && ["@", "#["]
-                .iter()
-                .any(|c| lines[top - 1].trim_start().starts_with(c))
-        {
-            top -= 1;
-        }
-        top
-    };
     let whole = |at: usize| {
         !lost
             .iter()
@@ -300,6 +310,64 @@ impl Atlas {
         self.pages.iter().map(|p| p.path.clone()).collect()
     }
 
+    /// Files of the project that a file imports, itself not among them.
+    pub fn imports(&self, path: &str) -> Vec<&Page> {
+        static ASKS: LazyLock<Regex> = LazyLock::new(|| {
+            pattern(r"^\s*(?:from|import|use|pub use|#include|export .* from)\b|\brequire\(")
+        });
+        let Some(page) = self.page(path) else {
+            return Vec::new();
+        };
+        let mut asked: HashSet<&str> = HashSet::new();
+        for line in page.text.lines().filter(|l| ASKS.is_match(l)) {
+            asked.extend(line.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-'));
+        }
+        let folder = |p: &str| {
+            p.rsplit_once('/')
+                .map_or(String::new(), |(d, _)| d.to_owned())
+        };
+        let home = folder(path);
+        let wanted = |other: &&Page| {
+            let name = other.path.rsplit('/').next().unwrap_or("");
+            let stem = name.split('.').next().unwrap_or("");
+            let theirs = folder(&other.path);
+            // Another folder has to be named too, or any `utils` would do.
+            other.path != path
+                && !stem.is_empty()
+                && asked.contains(stem)
+                && (theirs == home || asked.contains(theirs.rsplit('/').next().unwrap_or("")))
+        };
+        self.pages.iter().filter(wanted).collect()
+    }
+
+    /// Lines outside of tests that use a name, besides its definition.
+    pub fn uses(&self, name: &str, most: usize) -> Vec<String> {
+        let word = pattern(&format!(r"\b{}\b", regex::escape(name)));
+        let mut out = Vec::new();
+        for page in self
+            .pages
+            .iter()
+            .filter(|p| !super::tools::is_test(&p.path) && !p.symbols.is_empty())
+        {
+            for (at, line) in page.text.lines().enumerate() {
+                let own = page
+                    .symbols
+                    .iter()
+                    .any(|s| s.name == name && s.from == at + 1);
+                let import = ["import ", "from ", "use "]
+                    .iter()
+                    .any(|w| line.trim_start().starts_with(w));
+                if !own && !import && word.is_match(line) {
+                    out.push(format!("{}:{}: {}", page.path, at + 1, line.trim()));
+                    if out.len() == most {
+                        return out;
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Files most related to a text, best first.
     pub fn related(&self, text: &str) -> Vec<&Page> {
         let wanted = words(text);
@@ -340,7 +408,8 @@ impl Atlas {
     }
 
     /// Files and their symbols, the most related first, within `room`.
-    pub fn map(&self, focus: &str, room: usize) -> String {
+    /// `with` says which files belong on it.
+    pub fn map(&self, focus: &str, room: usize, with: impl Fn(&Page) -> bool) -> String {
         let related: Vec<&str> = self
             .related(focus)
             .iter()
@@ -352,7 +421,7 @@ impl Atlas {
             .filter(|p| !related.contains(&p.path.as_str()));
         let order = related.iter().filter_map(|p| self.page(p)).chain(rest);
         let (mut out, mut left) = (String::new(), 0);
-        for page in order {
+        for page in order.filter(|p| with(p)) {
             let mut line = format!("- {} ({} lines)", page.path, page.text.lines().count());
             let names: Vec<String> = page
                 .symbols
@@ -624,8 +693,10 @@ mod tests {
     fn related_files_lead_and_long_files_show_the_relevant_part() {
         let mut a = atlas();
         assert_eq!(a.related("the cart total is wrong")[0].path, "app/cart.py");
-        assert!(a.map("open a socket", 200).starts_with("- src/net.rs"));
-        assert!(a.map("", 90).contains("more files"));
+        assert!(a
+            .map("open a socket", 200, |_| true)
+            .starts_with("- src/net.rs"));
+        assert!(a.map("", 90, |_| true).contains("more files"));
         let long: String = (0..400)
             .map(|i| format!("def f{i}():\n    return {i}\n\n"))
             .collect();
@@ -646,5 +717,29 @@ mod tests {
             .view("app/cart.py", "", None, 1500)
             .unwrap()
             .contains("all 11 lines"));
+    }
+
+    #[test]
+    fn a_file_leads_to_what_it_imports() {
+        let mk = |path: &str, text: &str| Page {
+            path: path.into(),
+            text: text.into(),
+            symbols: symbols(text),
+        };
+        let a = Atlas {
+            pages: vec![
+                mk("app/lexer.py", "def tokenize(s):\n    return s\n"),
+                mk("app/parser.py", "from app.lexer import tokenize\n\ndef parse(s):\n    return tokenize(s)  # not table\n"),
+                mk("app/table.py", "from .parser import parse\nimport os\n"),
+                mk("other/lexer.py", "def tokenize(s):\n    return s\n"),
+                mk("web/src/cart.js", "const { price } = require('./price');\n"),
+                mk("web/src/price.js", "function price() {\n}\n"),
+            ],
+        };
+        let of = |p: &str| -> Vec<&str> { a.imports(p).iter().map(|p| p.path.as_str()).collect() };
+        assert_eq!(of("app/parser.py"), ["app/lexer.py"]);
+        assert_eq!(of("app/table.py"), ["app/parser.py"]);
+        assert_eq!(of("web/src/cart.js"), ["web/src/price.js"]);
+        assert!(of("app/lexer.py").is_empty() && of("gone.py").is_empty());
     }
 }

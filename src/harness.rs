@@ -14,6 +14,8 @@ macro_rules! warmable {
     };
 }
 
+#[path = "assist.rs"]
+pub mod assist;
 #[path = "clocks.rs"]
 mod clocks;
 #[path = "constraints.rs"]
@@ -477,9 +479,24 @@ fn skill(t: &str) -> (&'static str, &'static str) {
     }
 }
 
-/// Bound the work even for a pasted transcript. Never truncate a task before solving it.
+/// Bound the work even for a pasted transcript. Never truncate a task before
+/// solving it. A question that needs the sandbox waits for its turn there, for
+/// at most [`patience`]. A thread that must not wait calls [`plan_with_guest`].
 pub fn plan(task: &str) -> Plan {
-    plan_with_guest(task, true)
+    plan_waiting(task, patience())
+}
+
+/// Like [`plan`], for a caller that has already waited elsewhere: `wait` is
+/// what is left. After it, the sandbox counts as unavailable.
+pub fn plan_waiting(task: &str, wait: std::time::Duration) -> Plan {
+    vm::waiting(wait, || plan_with_guest(task, true))
+}
+
+/// How long one question may wait for others in all, twice the time that this
+/// machine allows one program. A long program then delays others, but not
+/// without limit.
+pub fn patience() -> std::time::Duration {
+    vm::patience()
 }
 
 /// Prepare the isolated interpreters on a helper thread, then keep unused
@@ -508,6 +525,36 @@ pub fn pace() -> String {
     vm::paced()
 }
 
+/// What the sandbox runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Language {
+    Python,
+    JavaScript,
+    Sql,
+}
+
+/// Run a program in the sandbox. Returns what it printed or, for SQL, the
+/// rows of its last statement. The guests report no cause, so every failure
+/// is `None`, and so is a sandbox that another thread is using.
+pub fn run_code(language: Language, code: &str) -> Option<String> {
+    match language {
+        Language::Python => vm::evaluate(code, vm::Output::Printed),
+        Language::JavaScript => vm::javascript(code, 1),
+        Language::Sql => vm::sqlite(code),
+    }
+}
+
+/// Run a Python program as [`run_code`] does, or evaluate it to a literal,
+/// but only where real Python is sure to give the same.
+pub fn run_exactly(code: &str, literal: bool) -> Option<String> {
+    let mode = if literal {
+        vm::Output::Literal
+    } else {
+        vm::Output::Printed
+    };
+    vm::exact(code, mode)
+}
+
 /// Explicit commands always stay local, even when execution is unavailable.
 pub fn python_command(task: &str) -> bool {
     matches!(
@@ -525,7 +572,8 @@ pub fn may_run_guest(task: &str) -> bool {
 }
 
 /// Callers with history, tool protocols or output constraints may skip
-/// instantiating the isolated interpreter even for an explicit trace.
+/// instantiating the isolated interpreter even for an explicit trace. Never
+/// waits: a busy sandbox counts as unavailable.
 pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
     let task = task.trim();
     if python_command(task) {

@@ -98,7 +98,9 @@ Exit codes: 0 proven, 3 finished without proof, 1 not solved.
   and macOS only. On Windows only its parts are tested.
 - Files that look like secrets are found by name. A key in the middle of a
   source file is copied like the rest of it.
-- `lash serve` is unchanged. It still makes at most one model call per request.
+- `lash serve` does not use the agent. It makes at most one model call per
+  request, also when `--assist` lets a lane rewrite the question and read the
+  reply.
 
 ## Rules it keeps
 

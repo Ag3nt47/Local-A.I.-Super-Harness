@@ -27,12 +27,29 @@ fn restricted(word: &str) -> bool {
     )
 }
 
+/// Special names of which the interpreter does what Python does, or stops.
+/// It passes over every other one without a word: a class with `__iadd__`
+/// would get `__add__`, one with `__ne__` the opposite of `__eq__`.
+const KNOWN: &str = " init new str repr hash eq lt le gt ge bool len contains call \
+    iter next getitem setitem delitem enter exit get set set_name init_subclass \
+    neg pos invert abs round int float index trunc floor ceil divmod rdivmod \
+    add sub mul truediv floordiv mod pow matmul and or xor lshift rshift \
+    radd rsub rmul rtruediv rfloordiv rmod rpow rmatmul rand ror rxor rlshift rrshift \
+    copy deepcopy post_init match_args all doc version author ";
+
+/// Whether a name is one that Python calls or reads by itself and the
+/// interpreter does not.
+fn passed_over(name: &str) -> bool {
+    let core = name.strip_prefix("__").and_then(|n| n.strip_suffix("__"));
+    core.is_some_and(|n| !n.is_empty() && !KNOWN.contains(&format!(" {n} ")))
+}
+
 pub fn prepare(source: &str) -> Option<String> {
     let codecs = source.contains("encode") || source.contains("decode");
     if !codecs
         && !source
             .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-            .any(|name| restricted(name) || name == "input")
+            .any(|name| restricted(name) || name == "input" || passed_over(name))
     {
         return Some(source.into());
     }
@@ -48,7 +65,7 @@ pub fn prepare(source: &str) -> Option<String> {
     }
     let mut pass = Guard::default();
     pass.visit_body(&module.syntax().body);
-    if pass.read_input {
+    if pass.read_input || pass.passed_over {
         return None;
     }
     if pass.edits.is_empty() {
@@ -72,6 +89,7 @@ pub fn prepare(source: &str) -> Option<String> {
 struct Guard {
     conflict: bool,
     read_input: bool,
+    passed_over: bool,
     edits: Vec<(TextRange, &'static str)>,
 }
 
@@ -84,6 +102,13 @@ impl Guard {
 
 impl SourceOrderVisitor<'_> for Guard {
     fn enter_node(&mut self, node: AnyNodeRef<'_>) -> TraversalSignal {
+        // Defined in a class or put on one later. Reading `__name__` is fine.
+        self.passed_over |= match node {
+            AnyNodeRef::StmtFunctionDef(def) => passed_over(&def.name),
+            AnyNodeRef::ExprName(name) => name.ctx != ExprContext::Load && passed_over(&name.id),
+            AnyNodeRef::ExprAttribute(a) => a.ctx != ExprContext::Load && passed_over(&a.attr),
+            _ => false,
+        };
         match node {
             AnyNodeRef::ExprName(name) if name.ctx != ExprContext::Load => self.binding(&name.id),
             AnyNodeRef::ExprCall(call) if matches!(&*call.func, Expr::Name(name) if name.id == "input") => {
@@ -165,5 +190,27 @@ mod tests {
         ] {
             assert_eq!(evaluate(body, 2).as_deref(), expected, "{body}");
         }
+    }
+
+    #[test]
+    fn a_class_with_a_method_the_interpreter_passes_over_is_refused() {
+        let class = |method: &str| {
+            format!(
+                "class A:\n    def __add__(s, o): return 'add'\n    {method}\na = A()\na += 1\na"
+            )
+        };
+        assert_eq!(evaluate(&class("x = 1"), 2).as_deref(), Some("'add'"));
+        for method in [
+            "def __iadd__(s, o): return 'iadd'",
+            "__iadd__ = __add__",
+            "def __ne__(s, o): return 1",
+            "def __del__(s): print('del')",
+            "def __getattribute__(s, n): return 7",
+            "__slots__ = ('x',)",
+        ] {
+            assert_eq!(evaluate(&class(method), 2), None, "{method}");
+        }
+        assert_eq!(evaluate("class A: pass\nA.__isub__ = 1\n2", 2), None);
+        assert_eq!(evaluate("type(3).__name__", 2).as_deref(), Some("'int'"));
     }
 }

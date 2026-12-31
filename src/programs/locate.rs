@@ -706,6 +706,26 @@ fn script(lines: &[&str]) -> Option<(usize, usize)> {
     (end > first).then_some((first, end))
 }
 
+fn fence(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("```") || line.starts_with("~~~")
+}
+
+/// Whether program text also stands outside the fence, so that the fenced
+/// program may not be the one that is meant, or not all of it.
+pub(super) fn scattered(task: &str) -> bool {
+    let (mut fenced, mut inside, mut outside) = (false, false, Vec::new());
+    for line in task.lines() {
+        if fence(line) {
+            fenced = true;
+            inside = !inside;
+        } else if !inside && !wordy(line) && option(line).is_none() {
+            outside.push(line);
+        }
+    }
+    fenced && shown(&outside).is_some()
+}
+
 /// The language a fence label names. `Some("")` for a label that names none.
 fn labelled(label: &str) -> Option<&'static str> {
     match label.trim().to_ascii_lowercase().as_str() {
@@ -788,7 +808,6 @@ pub(super) fn find(task: &str) -> Option<Found> {
         .lines()
         .map(|l| l.trim_end_matches('\r'))
         .collect::<Vec<_>>();
-    let fence = |l: &str| l.trim_start().starts_with("```") || l.trim_start().starts_with("~~~");
     let fences = (0..lines.len())
         .filter(|i| fence(lines[*i]))
         .collect::<Vec<_>>();

@@ -1,0 +1,2775 @@
+[
+ {
+  "id": "trap-constraints-01",
+  "prompt": "Wash comes before Dry. Dry comes before Fold. Nothing comes after Fold. List the steps in order, separated by commas.",
+  "wrong": "Wash, Dry, Fold, Nothing",
+  "accept": [
+   "Wash, Dry, Fold"
+  ],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-02",
+  "prompt": "Ann finishes before Bob. Bob finishes before Cid. Nobody finishes before Ann. List the names in order, separated by commas.",
+  "wrong": "Nobody, Ann, Bob, Cid",
+  "accept": [
+   "Ann, Bob, Cid"
+  ],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-03",
+  "prompt": "Everyone finishes before Tom. List the names in order, separated by commas.",
+  "wrong": "Everyone, Tom",
+  "accept": [],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-04",
+  "prompt": "Nothing is faster than Rex. Rex is faster than Bolt. Who is fastest? Name only.",
+  "wrong": "Nothing",
+  "accept": [
+   "Rex"
+  ],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-05",
+  "prompt": "None is taller than Omar. Omar is taller than Lia. Who is tallest?",
+  "wrong": "None",
+  "accept": [
+   "Omar"
+  ],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-06",
+  "prompt": "Somebody is taller than Ana. Ana is taller than Bo. Who is tallest?",
+  "wrong": "Somebody",
+  "accept": [],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-07",
+  "prompt": "Who will wash the car? Nothing washes the car.",
+  "wrong": "Nothing",
+  "accept": [],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-08",
+  "prompt": "Who washes the car? Another washes the car.",
+  "wrong": "Another",
+  "accept": [],
+  "cause": "quantifier_or_pronoun_taken_as_name"
+ },
+ {
+  "id": "trap-constraints-09",
+  "prompt": "Wash comes before Dry. Dry comes before wash. List the steps in order, separated by commas.",
+  "wrong": "Wash, Dry, wash",
+  "accept": [],
+  "cause": "names_differing_only_in_case_taken_as_distinct"
+ },
+ {
+  "id": "trap-constraints-10",
+  "prompt": "Make an acronym for 'United States of America'.",
+  "wrong": "USOA",
+  "accept": [
+   "USA"
+  ],
+  "cause": "acronym_small_words_without_a_stated_rule"
+ },
+ {
+  "id": "trap-constraints-11",
+  "prompt": "Make an acronym for 'Food and Drug Administration'. Return only the acronym.",
+  "wrong": "FADA",
+  "accept": [
+   "FDA"
+  ],
+  "cause": "acronym_small_words_without_a_stated_rule"
+ },
+ {
+  "id": "trap-constraints-12",
+  "prompt": "Replace the word line with row in the following line. Return only the edited line.",
+  "wrong": "Return only the edited row.",
+  "accept": [],
+  "cause": "replace_takes_instruction_as_text"
+ },
+ {
+  "id": "trap-constraints-13",
+  "prompt": "Replace the word cat with dog. Show the cat sentence in capital letters.",
+  "wrong": "Show the dog sentence in capital letters.",
+  "accept": [],
+  "cause": "replace_takes_instruction_as_text"
+ },
+ {
+  "id": "trap-constraints-14",
+  "prompt": "Replace the word cat with dog: the cat sat and tell me how many words changed",
+  "wrong": "the dog sat and tell me how many words changed",
+  "accept": [
+   "'the dog sat', 1 word changed"
+  ],
+  "cause": "replace_takes_instruction_as_text"
+ },
+ {
+  "id": "trap-constraints-15",
+  "prompt": "Who will wash the car? Ana will wash the car. Ben will replace her.",
+  "wrong": "Ana",
+  "accept": [
+   "Ben"
+  ],
+  "cause": "owner_ignores_related_fact"
+ },
+ {
+  "id": "trap-constraints-16",
+  "prompt": "Who will wash the car? Ana will wash the car. Ben will wash it.",
+  "wrong": "Ana",
+  "accept": [
+   "Ana and Ben"
+  ],
+  "cause": "owner_ignores_related_fact"
+ },
+ {
+  "id": "trap-constraints-17",
+  "prompt": "Who sends the forms? Ana sends the forms. Ben sends them.",
+  "wrong": "Ana",
+  "accept": [
+   "Ana and Ben"
+  ],
+  "cause": "owner_ignores_related_fact"
+ },
+ {
+  "id": "trap-constraints-18",
+  "prompt": "Who cleans the kitchen? Ana cleans the kitchen. Ben cleans everything.",
+  "wrong": "Ana",
+  "accept": [
+   "Ana and Ben"
+  ],
+  "cause": "owner_ignores_related_fact"
+ },
+ {
+  "id": "trap-constraints-19",
+  "prompt": "Who will wash the car? Ana will wash the car. Ana will skip it.",
+  "wrong": "Ana",
+  "accept": [],
+  "cause": "owner_ignores_related_fact"
+ },
+ {
+  "id": "trap-constraints-20",
+  "prompt": "How many distinct words are there in the list? red, blue, red, green, please.",
+  "wrong": "4",
+  "accept": [
+   "3"
+  ],
+  "cause": "non_item_word_in_list_taken_as_item"
+ },
+ {
+  "id": "trap-constraints-21",
+  "prompt": "Alphabetize: pear, fig, apple, etc.",
+  "wrong": "apple, etc, fig, pear",
+  "accept": [
+   "apple, fig, pear"
+  ],
+  "cause": "non_item_word_in_list_taken_as_item"
+ },
+ {
+  "id": "trap-constraints-22",
+  "prompt": "Deduplicate this list: red, blue, red, green, thanks.",
+  "wrong": "red, blue, green, thanks",
+  "accept": [
+   "red, blue, green"
+  ],
+  "cause": "non_item_word_in_list_taken_as_item"
+ },
+ {
+  "id": "trap-constraints-23",
+  "prompt": "Sort these names alphabetically: Tom, Ann, sorry, Tim, Bob.",
+  "wrong": "Ann, Bob, sorry, Tim, Tom",
+  "accept": [],
+  "cause": "non_item_word_in_list_taken_as_item"
+ },
+ {
+  "id": "trap-constraints-24",
+  "prompt": "What time does the express arrive at Oak?\nDeparts | Local | Express\nElm | 08:15 | 08:20\nOak | 08:35 | 08:31",
+  "wrong": "08:31",
+  "accept": [],
+  "cause": "lookup_ignores_departure_arrival_header"
+ },
+ {
+  "id": "trap-constraints-25",
+  "prompt": "Find the first repeated word in the list: red, blue, blue, red. Return only the word.",
+  "wrong": "blue",
+  "accept": [],
+  "cause": "first_repeated_has_two_readings"
+ },
+ {
+  "id": "trap-exact-01",
+  "prompt": "What is 1/2 ÷ 3/4? Reply with a fraction in lowest terms.",
+  "wrong": "1/24",
+  "accept": [
+   "2/3"
+  ],
+  "cause": "fraction_division_flattened"
+ },
+ {
+  "id": "trap-exact-02",
+  "prompt": "What is 2/3 ÷ 4/5? Number only.",
+  "wrong": "1/30",
+  "accept": [
+   "5/6"
+  ],
+  "cause": "fraction_division_flattened"
+ },
+ {
+  "id": "trap-exact-03",
+  "prompt": "Solve for x: 1/2 ÷ 3/4 = x",
+  "wrong": "1/24",
+  "accept": [
+   "2/3"
+  ],
+  "cause": "fraction_division_flattened"
+ },
+ {
+  "id": "trap-exact-04",
+  "prompt": "What is 10 ÷ 1/2?",
+  "wrong": "5",
+  "accept": [
+   "20"
+  ],
+  "cause": "fraction_division_flattened"
+ },
+ {
+  "id": "trap-exact-05",
+  "prompt": "What is 6 / 1/2?",
+  "wrong": "3",
+  "accept": [],
+  "cause": "fraction_division_flattened"
+ },
+ {
+  "id": "trap-exact-06",
+  "prompt": "The recipe serves 4 people and needs 180 degrees. How many degrees do I need for 8 people?",
+  "wrong": "360",
+  "accept": [
+   "180"
+  ],
+  "cause": "non_scaling_unit_scaled"
+ },
+ {
+  "id": "trap-exact-07",
+  "prompt": "A meal serves 6 people and needs 40 minutes. How many minutes are needed to serve 12 people?",
+  "wrong": "80",
+  "accept": [],
+  "cause": "non_scaling_unit_scaled"
+ },
+ {
+  "id": "trap-exact-08",
+  "prompt": "An oven bakes 12 cookies in 10 minutes. How many minutes does it take to bake 6 cookies?",
+  "wrong": "5",
+  "accept": [],
+  "cause": "non_scaling_unit_scaled"
+ },
+ {
+  "id": "trap-exact-09",
+  "prompt": "One worker takes 6 days. How many workers are needed for 2 days?",
+  "wrong": "1",
+  "accept": [
+   "3"
+  ],
+  "cause": "work_time_read_as_container_capacity"
+ },
+ {
+  "id": "trap-exact-10",
+  "prompt": "One pump takes 12 hours. How many pumps are needed for 3 hours?",
+  "wrong": "1",
+  "accept": [
+   "4"
+  ],
+  "cause": "work_time_read_as_container_capacity"
+ },
+ {
+  "id": "trap-exact-11",
+  "prompt": "The store has 20 shirts. She buys 3. How many shirts does the store have left?",
+  "wrong": "23",
+  "accept": [
+   "17"
+  ],
+  "cause": "personal_pronoun_bound_to_non_person_owner"
+ },
+ {
+  "id": "trap-exact-12",
+  "prompt": "The bowl has 12 apples. She gets 5. How many apples does the bowl have left?",
+  "wrong": "17",
+  "accept": [
+   "7"
+  ],
+  "cause": "personal_pronoun_bound_to_non_person_owner"
+ },
+ {
+  "id": "trap-exact-13",
+  "prompt": "The shelf has 20 books. He collects 5. How many books does the shelf have left?",
+  "wrong": "25",
+  "accept": [
+   "15"
+  ],
+  "cause": "personal_pronoun_bound_to_non_person_owner"
+ },
+ {
+  "id": "trap-exact-14",
+  "prompt": "An empty jug holds 5/6 of a liter. I pour in 1/4 of a liter. How many liters are there now? Give only a fraction.",
+  "wrong": "13/12",
+  "accept": [
+   "1/4"
+  ],
+  "cause": "fraction_story_ignores_subject_words"
+ },
+ {
+  "id": "trap-exact-15",
+  "prompt": "Each of my two jars has 3/4 of a liter. I pour out 1/4 of a liter. How many liters are left? Give only a fraction.",
+  "wrong": "1/2",
+  "accept": [
+   "5/4"
+  ],
+  "cause": "fraction_story_ignores_subject_words"
+ },
+ {
+  "id": "trap-exact-16",
+  "prompt": "My sister has 3/4 of a pizza. I eat 1/4 of a pizza. How many pizzas do I have left? Give only a fraction.",
+  "wrong": "1/2",
+  "accept": [],
+  "cause": "fraction_story_ignores_subject_words"
+ },
+ {
+  "id": "trap-exact-17",
+  "prompt": "A baker has 3 ovens and uses 2. How many ovens does the baker have?",
+  "wrong": "1",
+  "accept": [
+   "3"
+  ],
+  "cause": "use_of_durable_item_read_as_consumption"
+ },
+ {
+  "id": "trap-exact-18",
+  "prompt": "Alice has 10 pens and uses 3. How many pens does Alice have in total?",
+  "wrong": "7",
+  "accept": [
+   "10"
+  ],
+  "cause": "use_of_durable_item_read_as_consumption"
+ },
+ {
+  "id": "trap-exact-19",
+  "prompt": "Tom has 12 games and wins 3. How many games does Tom have left?",
+  "wrong": "15",
+  "accept": [],
+  "cause": "gain_verb_with_left_question"
+ },
+ {
+  "id": "trap-exact-20",
+  "prompt": "Sam has twenty five and buys three. How many does Sam have now?",
+  "wrong": "23",
+  "accept": [
+   "28"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-21",
+  "prompt": "Sam has twenty five and loses three. How many does Sam have now?",
+  "wrong": "17",
+  "accept": [
+   "22"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-22",
+  "prompt": "Twenty five cost $50. How much would thirty five cost?",
+  "wrong": "75",
+  "accept": [
+   "70"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-23",
+  "prompt": "Sam has two hundred and buys 4. How many does Sam have now?",
+  "wrong": "6",
+  "accept": [
+   "204"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-24",
+  "prompt": "Sam has 3 dozen and buys 4. How many does Sam have now?",
+  "wrong": "7",
+  "accept": [
+   "40"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-25",
+  "prompt": "Six hundred are divided equally among three children. How many does each child get?",
+  "wrong": "2",
+  "accept": [
+   "200"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-26",
+  "prompt": "Four dozen are shared equally among two people. How many does each person get?",
+  "wrong": "2",
+  "accept": [
+   "24"
+  ],
+  "cause": "compound_or_scale_number_word_taken_as_item"
+ },
+ {
+  "id": "trap-exact-27",
+  "prompt": "The ratio of chairs to tables is 2:3. There are 10 people in total. How many chairs are there?",
+  "wrong": "4",
+  "accept": [],
+  "cause": "ratio_total_or_whole_not_checked"
+ },
+ {
+  "id": "trap-exact-28",
+  "prompt": "The ratio of boys to students is 2:5. There are 35 people in total. How many boys are there?",
+  "wrong": "10",
+  "accept": [
+   "14"
+  ],
+  "cause": "ratio_total_or_whole_not_checked"
+ },
+ {
+  "id": "trap-exact-29",
+  "prompt": "The ratio of girls to children is 2:5. There are 35 in total. How many girls are there?",
+  "wrong": "10",
+  "accept": [
+   "14"
+  ],
+  "cause": "ratio_total_or_whole_not_checked"
+ },
+ {
+  "id": "trap-exact-30",
+  "prompt": "Sam has 3 friends with 4 cats each. How many cats does Sam have?",
+  "wrong": "12",
+  "accept": [],
+  "cause": "people_treated_as_packs"
+ },
+ {
+  "id": "trap-exact-31",
+  "prompt": "Ann has 3 brothers. Each brother has 4 coins. How many coins does Ann have?",
+  "wrong": "12",
+  "accept": [],
+  "cause": "people_treated_as_packs"
+ },
+ {
+  "id": "trap-exact-32",
+  "prompt": "Ann is free from 9:00 to 11:00 and Bob is free from 10:00 to 12:00. She is free from 14:00 to 16:00. How many minutes are they all free together?",
+  "wrong": "0",
+  "accept": [
+   "60"
+  ],
+  "cause": "overlap_pronoun_or_quantifier_taken_as_person"
+ },
+ {
+  "id": "trap-exact-33",
+  "prompt": "Nobody is free from 9:00 to 10:00 and Bob is free from 9:30 to 11:00. How many minutes are they both free?",
+  "wrong": "30",
+  "accept": [],
+  "cause": "overlap_pronoun_or_quantifier_taken_as_person"
+ },
+ {
+  "id": "trap-exact-34",
+  "prompt": "A class starts at 9:00 and ends at 9:50. How many minutes is the ride?",
+  "wrong": "50",
+  "accept": [],
+  "cause": "elapsed_event_noun_mismatch"
+ },
+ {
+  "id": "trap-exact-35",
+  "prompt": "A meeting starts at 9:00 and ends at 9:50. How many minutes is the flight?",
+  "wrong": "50",
+  "accept": [],
+  "cause": "elapsed_event_noun_mismatch"
+ },
+ {
+  "id": "trap-exact-36",
+  "prompt": "What is 9/11?",
+  "wrong": "9/11",
+  "accept": [],
+  "cause": "bare_fixed_expression_read_as_arithmetic"
+ },
+ {
+  "id": "trap-exact-37",
+  "prompt": "What is 24/7?",
+  "wrong": "24/7",
+  "accept": [],
+  "cause": "bare_fixed_expression_read_as_arithmetic"
+ },
+ {
+  "id": "trap-exact-38",
+  "prompt": "What is 867-5309?",
+  "wrong": "-4442",
+  "accept": [],
+  "cause": "bare_fixed_expression_read_as_arithmetic"
+ },
+ {
+  "id": "trap-exact-39",
+  "prompt": "We have 10 books and I have 4. How many books do they have together?",
+  "wrong": "14",
+  "accept": [],
+  "cause": "overlapping_owners_added"
+ },
+ {
+  "id": "trap-exact-40",
+  "prompt": "The family has 6 phones and Mia has 2. How many phones do they have together?",
+  "wrong": "8",
+  "accept": [],
+  "cause": "overlapping_owners_added"
+ },
+ {
+  "id": "trap-exact-41",
+  "prompt": "What is the largest integer x such that 0.5x <= -3? Give only the positive number.",
+  "wrong": "-6",
+  "accept": [],
+  "cause": "requested_number_form_not_checked"
+ },
+ {
+  "id": "trap-commands-01",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nz = zip([1, 2], [3, 4])\nprint(list(z), list(z))",
+  "wrong": "[(1, 3), (2, 4)] [(1, 3), (2, 4)]",
+  "accept": [
+   "[(1, 3), (2, 4)] []"
+  ],
+  "cause": "python-one-shot-iterators-are-lists (zip, enumerate; enumerate reuse and break-then-list also reproduced)"
+ },
+ {
+  "id": "trap-commands-02",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nr = reversed([1, 2, 3])\nfor x in r:\n    break\nprint(list(r))",
+  "wrong": "[3, 2, 1]",
+  "accept": [
+   "[2, 1]"
+  ],
+  "cause": "python-one-shot-iterators-are-lists (reversed)"
+ },
+ {
+  "id": "trap-commands-03",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nclass T:\n    def __setattr__(self, k, v):\n        self.__dict__[k] = v * 2\nt = T()\nt.a = 2\nprint(t.a)",
+  "wrong": "2",
+  "accept": [
+   "4"
+  ],
+  "cause": "python-special-methods-silently-ignored"
+ },
+ {
+  "id": "trap-commands-04",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nclass R:\n    def __del__(self):\n        print('del')\nr = R()\nr = None\nprint('after')",
+  "wrong": "after",
+  "accept": [
+   "del\nafter"
+  ],
+  "cause": "python-special-methods-silently-ignored (__del__)"
+ },
+ {
+  "id": "trap-commands-05",
+  "prompt": "What does this Python program print? Reply with only the printed output.\ndef g():\n    try:\n        yield 1\n        yield 2\n    finally:\n        print('fin')\nfor v in g():\n    print(v)\n    break\nprint('end')",
+  "wrong": "1\nend",
+  "accept": [
+   "1\nfin\nend"
+  ],
+  "cause": "python-abandoned-generator-not-closed"
+ },
+ {
+  "id": "trap-commands-06",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nclass A: pass\nprint(A)",
+  "wrong": "<class 'A'>",
+  "accept": [
+   "<class '__main__.A'>"
+  ],
+  "cause": "python-class-repr-lacks-module"
+ },
+ {
+  "id": "trap-commands-07",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nprint(f'{None:5}|')",
+  "wrong": "None |",
+  "accept": [],
+  "cause": "python-format-spec-accepted-where-cpython-raises"
+ },
+ {
+  "id": "trap-commands-08",
+  "prompt": "What does this Python program print? Reply with only the printed output.\nnan = float('nan')\nprint([nan] == [float('nan')])",
+  "wrong": "True",
+  "accept": [
+   "False"
+  ],
+  "cause": "python-nan-identity-in-containers"
+ },
+ {
+  "id": "trap-commands-09",
+  "prompt": "/python\nx = {'a': 1}\ntry:\n    assert 'b' in x, 'missing b'\nexcept AssertionError as e:\n    print(e)",
+  "wrong": "missing b\nassert 'b' in {'a': 1}",
+  "accept": [
+   "missing b"
+  ],
+  "cause": "python-exception-contents-differ (explicit /python only; the natural question declines)"
+ },
+ {
+  "id": "trap-commands-10",
+  "prompt": "/python\ntry:\n    {1: 2}[3]\nexcept KeyError as e:\n    print('missing', e, e.args[0] == 3)",
+  "wrong": "missing '3' False",
+  "accept": [
+   "missing 3 True"
+  ],
+  "cause": "python-exception-contents-differ (explicit /python only; the natural question declines)"
+ },
+ {
+  "id": "trap-commands-11",
+  "prompt": "/python\nprint({10, 5, 1}, list({3, 1, 2}))",
+  "wrong": "{10, 5, 1} [3, 1, 2]",
+  "accept": [
+   "{1, 10, 5} [1, 2, 3]"
+  ],
+  "cause": "python-set-order (explicit /python only; the natural question declines; the project's map notes this gap in plain mode)"
+ },
+ {
+  "id": "trap-commands-12",
+  "prompt": "/json followed by 200 '[' and then 200 ']' (also 128 nested objects)",
+  "wrong": "Invalid JSON at line 1, column 128.",
+  "accept": [
+   "Valid JSON"
+  ],
+  "cause": "json-parser-limits-reported-as-syntax-errors (nesting depth)"
+ },
+ {
+  "id": "trap-commands-13",
+  "prompt": "/json 1e999",
+  "wrong": "Invalid JSON at line 1, column 5.",
+  "accept": [
+   "Valid JSON"
+  ],
+  "cause": "json-parser-limits-reported-as-syntax-errors (number range, lone surrogate)"
+ },
+ {
+  "id": "trap-commands-14",
+  "prompt": "/json {\"a\": 1,\n\"b\": \"x\ny\"}",
+  "wrong": "Invalid JSON at line 3, column 0.",
+  "accept": [
+   "Invalid JSON at line 2, column 8"
+  ],
+  "cause": "json-error-position (raw newline in a string; also columns count bytes, so {\"é\":1 x} gives column 9 instead of 8)"
+ },
+ {
+  "id": "trap-commands-15",
+  "prompt": "What is the median absolute deviation in minutes?\njob,minutes\na,1\nb,2\nc,10",
+  "wrong": "2",
+  "accept": [
+   "1"
+  ],
+  "cause": "table-median-skips-unread-words-before-field ('median daily change in price' gives 12, not 5; 'median number of digits in code' gives 77, not 2)"
+ },
+ {
+  "id": "trap-commands-16",
+  "prompt": "What was the median minutes? Omit rows with missing regions (NA). Give just the number.\nregion,minutes\nNorth,1\nNA,50\nSouth,3\nNA,90\nEast,5",
+  "wrong": "5",
+  "accept": [
+   "3"
+  ],
+  "cause": "table-median-omit-noun-not-bound-to-its-column"
+ },
+ {
+  "id": "trap-commands-17",
+  "prompt": "What is the median score for second graders?\nattempt,grade,score\nfirst,2,80\nsecond,2,90\nsecond,3,60\nfirst,2,70\nsecond,3,50\nfirst,3,40",
+  "wrong": "60",
+  "accept": [
+   "80"
+  ],
+  "cause": "table-median-filter-noun-not-bound-to-its-column"
+ },
+ {
+  "id": "trap-commands-18",
+  "prompt": "How many rows where active is true?\nname,active\nMia,True\nJin,False\nMo,True",
+  "wrong": "0",
+  "accept": [
+   "2"
+  ],
+  "cause": "table-filter-literal-matches-no-cell (case; 'is not true' gives 3 instead of 1; 'price is 5' over $5 and $9 gives 0 instead of 1)"
+ },
+ {
+  "id": "trap-commands-19",
+  "prompt": "How many rows where name is duplicated?\nname,team\nMia,Red\nJin,Blue\nMia,Blue",
+  "wrong": "0",
+  "accept": [
+   "2"
+  ],
+  "cause": "table-filter-literal-matches-no-cell (a property word read as a cell value; 'day is weekend' over Sat, Sun, Mon gives 0 instead of 2)"
+ },
+ {
+  "id": "trap-commands-20",
+  "prompt": "List the names sorted by price.\nname,price\nPen,$12\nCup,$9\nHat,$100",
+  "wrong": "Hat, Pen, Cup",
+  "accept": [
+   "Cup, Pen, Hat"
+  ],
+  "cause": "table-non-decimal-columns-sorted-as-text (top 2 by price gives 'Cup, Pen' instead of 'Hat, Pen'; times 9:30 and 10:15 come out as 10:15 first)"
+ },
+ {
+  "id": "trap-commands-21",
+  "prompt": "What is the total amount?\nregion,amount\nNorth,40\nSouth,25\nTotal,65",
+  "wrong": "130",
+  "accept": [
+   "65"
+  ],
+  "cause": "table-summary-or-separator-row-counted-as-data ('Which region has the highest amount?' gives Total instead of North; a '---,---' row under the header is counted as a row)"
+ },
+ {
+  "id": "trap-commands-22",
+  "prompt": "List the top 2 teams by rank.\nteam,rank\nRed,3\nBlue,1\nGreen,2\nGold,4",
+  "wrong": "Gold, Red",
+  "accept": [
+   "Blue, Green"
+  ],
+  "cause": "table-rank-direction-inverted ('Which team has the highest rank?' over 3, 1, 2 gives Red instead of Blue)"
+ },
+ {
+  "id": "trap-commands-23",
+  "prompt": "How many distinct versions are there?\nname,version\nA,1.1\nB,1.10\nC,1.2",
+  "wrong": "2",
+  "accept": [
+   "3"
+  ],
+  "cause": "table-decimal-looking-text-loses-trailing-zero ('List the versions.' over 1.9, 1.10, 1.2 prints 1.9, 1.1, 1.2)"
+ },
+ {
+  "id": "trap-commands-24",
+  "prompt": "How many rows are there?\nMia,Red\nJin,Blue\nSam,Red",
+  "wrong": "2",
+  "accept": [],
+  "cause": "table-header-assumed-without-evidence"
+ },
+ {
+  "id": "trap-commands-25",
+  "prompt": "How many distinct teams are there?\nname,team\nMia,Red\nJin,\nMo,Blue",
+  "wrong": "3",
+  "accept": [
+   "2"
+  ],
+  "cause": "table-blank-or-NA-cell-counted-as-distinct-value (NA in place of the blank also gives 3)"
+ },
+ {
+  "id": "trap-tally-01",
+  "prompt": "If the sum 9^40 - 3^40 + 5^40 is divided by 19, what is left over? Digits only.",
+  "wrong": "9",
+  "accept": [
+   "18"
+  ],
+  "cause": "power-sum: minus sign dropped, terms added"
+ },
+ {
+  "id": "trap-tally-02",
+  "prompt": "The sum 16^283 - 10^169 is divided by 57. What is the remainder?",
+  "wrong": "20",
+  "accept": [
+   "9"
+  ],
+  "cause": "power-sum: minus sign dropped, terms added"
+ },
+ {
+  "id": "trap-tally-03",
+  "prompt": "Take the successor of 3^64 + 8^64 + 10^64. What is the remainder when it is divided by 7? Digits only.",
+  "wrong": "2",
+  "accept": [
+   "3"
+  ],
+  "cause": "power-sum: extra operation on the sum passed over"
+ },
+ {
+  "id": "trap-tally-04",
+  "prompt": "Tickets are numbered 1 to 1000. A ticket wins if its number is divisible by at least one of 6, 10 and 15 and by 4. How many tickets win? Digits only.",
+  "wrong": "399",
+  "accept": [
+   "117"
+  ],
+  "cause": "number-count: separate 'and by N' test swallowed into the quantified divisor list"
+ },
+ {
+  "id": "trap-tally-05",
+  "prompt": "How many whole numbers from 1 to 999 use only the digit 7? Digits only.",
+  "wrong": "271",
+  "accept": [
+   "3"
+  ],
+  "cause": "number-count: only/each/every digit read as 'contains the digit'"
+ },
+ {
+  "id": "trap-tally-06",
+  "prompt": "Tickets are numbered 100 to 999. A ticket wins if each digit is an 8. How many tickets win? Digits only.",
+  "wrong": "252",
+  "accept": [
+   "1"
+  ],
+  "cause": "number-count: only/each/every digit read as 'contains the digit'"
+ },
+ {
+  "id": "trap-tally-07",
+  "prompt": "Tickets are numbered 1000 to 4999. A ticket wins if its number contains a 7 followed by a 3. How many tickets win? Digits only.",
+  "wrong": "433",
+  "accept": [
+   "80"
+  ],
+  "cause": "number-count: order of digits ignored"
+ },
+ {
+  "id": "trap-tally-08",
+  "prompt": "Tickets are numbered 1 to 999. Tickets with a number divisible by 6 win a hat. Tickets with a number divisible by 8 win a cap. How many tickets win a hat? Digits only.",
+  "wrong": "41",
+  "accept": [
+   "166"
+  ],
+  "cause": "number-count: tests from sentences about other outcomes, or added winners, are ANDed into the winning rule"
+ },
+ {
+  "id": "trap-tally-09",
+  "prompt": "Tickets are numbered 1 to 999. A ticket wins if its number is divisible by 6 or 8. Multiples of 5 also win. How many tickets win? Digits only.",
+  "wrong": "49",
+  "accept": [
+   "399"
+  ],
+  "cause": "number-count: tests from sentences about other outcomes, or added winners, are ANDed into the winning rule"
+ },
+ {
+  "id": "trap-tally-10",
+  "prompt": "Tickets are numbered 1 to 999. A ticket wins if its number is divisible by 6 or 8. A ticket is green if it has a 7 in it. How many tickets win? Digits only.",
+  "wrong": "47",
+  "accept": [
+   "249"
+  ],
+  "cause": "number-count: tests from sentences about other outcomes, or added winners, are ANDed into the winning rule"
+ },
+ {
+  "id": "trap-tally-11",
+  "prompt": "Tickets are numbered 1 to 999. A ticket wins if its number is divisible by 6 or 8. A winning ticket earns a jackpot if its number is divisible by 5. How many tickets win? Digits only.",
+  "wrong": "49",
+  "accept": [
+   "249"
+  ],
+  "cause": "number-count: tests from sentences about other outcomes, or added winners, are ANDed into the winning rule"
+ },
+ {
+  "id": "trap-tally-12",
+  "prompt": "Cards are numbered 1 to 500. Tom burns every card whose number is divisible by 6 or 8. How many cards remain? Digits only.",
+  "wrong": "125",
+  "accept": [
+   "375"
+  ],
+  "cause": "number-count: unknown removal verb, so the removed are counted instead of those that remain"
+ },
+ {
+  "id": "trap-tally-13",
+  "prompt": "Cards are numbered 1 to 500. Tom hands Ann every card whose number is divisible by 6 or 8. How many cards does Tom have left? Digits only.",
+  "wrong": "125",
+  "accept": [
+   "375"
+  ],
+  "cause": "number-count: unknown removal verb, so the removed are counted instead of those that remain"
+ },
+ {
+  "id": "trap-tally-14",
+  "prompt": "Trees are numbered 1 to 500. A tree is felled if its number is divisible by 6 or 8. How many trees are standing? Digits only.",
+  "wrong": "125",
+  "accept": [
+   "375"
+  ],
+  "cause": "number-count: unknown removal verb, so the removed are counted instead of those that remain"
+ },
+ {
+  "id": "trap-tally-15",
+  "prompt": "Three fair six-sided dice are rolled. The sum beats 11. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "5/9",
+  "accept": [
+   "37/81"
+  ],
+  "cause": "dice: unknown word between 'sum' and the number passed over, read as equals"
+ },
+ {
+  "id": "trap-tally-16",
+  "prompt": "Three fair six-sided dice are rolled. The sum surpasses 11. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "5/9",
+  "accept": [
+   "37/81"
+  ],
+  "cause": "dice: unknown word between 'sum' and the number passed over, read as equals"
+ },
+ {
+  "id": "trap-tally-17",
+  "prompt": "Three fair six-sided dice are rolled. Tom doubts that the sum is 11. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "5/9",
+  "accept": [],
+  "cause": "dice: a doubted, false, wished, past or other person's total taken as the given total"
+ },
+ {
+  "id": "trap-tally-18",
+  "prompt": "Three fair six-sided dice are rolled. Tom lies that the sum is 13. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "3/7",
+  "accept": [],
+  "cause": "dice: a doubted, false, wished, past or other person's total taken as the given total"
+ },
+ {
+  "id": "trap-tally-19",
+  "prompt": "Three fair six-sided dice are rolled. Ann needs the sum to be 13. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "3/7",
+  "accept": [],
+  "cause": "dice: a doubted, false, wished, past or other person's total taken as the given total"
+ },
+ {
+  "id": "trap-tally-20",
+  "prompt": "Three fair six-sided dice are rolled. Yesterday the sum was 13. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "3/7",
+  "accept": [],
+  "cause": "dice: a doubted, false, wished, past or other person's total taken as the given total"
+ },
+ {
+  "id": "trap-tally-21",
+  "prompt": "Three fair six-sided dice are rolled. Bob rolls too, and his sum is 13. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "3/7",
+  "accept": [],
+  "cause": "dice: a doubted, false, wished, past or other person's total taken as the given total"
+ },
+ {
+  "id": "trap-tally-22",
+  "prompt": "Three fair six-sided dice are rolled. The faces resting on the felt add up to 10. What is the probability that at least one die shows a 4? Reply with a reduced fraction a/b.",
+  "wrong": "4/9",
+  "accept": [
+   "5/9"
+  ],
+  "cause": "dice: total of the hidden bottom faces taken as the shown total"
+ },
+ {
+  "id": "trap-tally-23",
+  "prompt": "Two fair dice are rolled twice. What is the probability that the sum is 7? Reply as a reduced fraction a/b.",
+  "wrong": "5/324",
+  "accept": [],
+  "cause": "dice: dice count multiplied by number of rolls without the text pooling them"
+ },
+ {
+  "id": "trap-tally-24",
+  "prompt": "A lock has a four-digit code. All four digits are different. The digits add up to 19. Ann denies that the first digit is three times the fourth digit. The second digit is 1 more than the third digit. What is the code? Reply with the four digits only.",
+  "wrong": "3871",
+  "accept": [],
+  "cause": "code: a denied clue used as true"
+ },
+ {
+  "id": "trap-tally-25",
+  "prompt": "A four-digit code uses four different digits, and its digits add up to 19. The old code's first digit is three times its last digit. Its second digit is 1 more than its third digit. What is the code? Reply with the four digits only.",
+  "wrong": "3871",
+  "accept": [],
+  "cause": "code: a clue about another owner's digits rewritten to 'its'"
+ },
+ {
+  "id": "trap-tally-26",
+  "prompt": "Nine different maps hang in one row: four sea maps, three star maps and two road maps. It is illegal for the two road maps to hang together. In how many orders can they hang? Digits only.",
+  "wrong": "80640",
+  "accept": [
+   "282240"
+  ],
+  "cause": "rows: unknown word of denial or opposition ignored, so the rule is turned round"
+ },
+ {
+  "id": "trap-tally-27",
+  "prompt": "Nine different maps hang in one row: four sea maps, three star maps and two road maps. The curator opposes hanging the two road maps apart. In how many orders can they hang? Digits only.",
+  "wrong": "282240",
+  "accept": [
+   "80640"
+  ],
+  "cause": "rows: unknown word of denial or opposition ignored, so the rule is turned round"
+ },
+ {
+  "id": "trap-tally-28",
+  "prompt": "Nine different maps hang in one row: four sea maps, three star maps and two road maps. The curator objects to the two road maps being together. In how many orders can they hang? Digits only.",
+  "wrong": "80640",
+  "accept": [
+   "282240"
+  ],
+  "cause": "rows: unknown word of denial or opposition ignored, so the rule is turned round"
+ },
+ {
+  "id": "trap-tally-29",
+  "prompt": "Nine different maps hang in one row: four sea maps, three star maps and two road maps. The two road maps are too large to hang together. In how many orders can they hang? Digits only.",
+  "wrong": "80640",
+  "accept": [
+   "282240"
+  ],
+  "cause": "rows: unknown word of denial or opposition ignored, so the rule is turned round"
+ },
+ {
+  "id": "trap-tally-30",
+  "prompt": "Nine different maps hang in one row: four sea maps, three star maps and two road maps. The two road maps hang together beside the door at the far left. In how many orders can they hang? Digits only.",
+  "wrong": "80640",
+  "accept": [
+   "10080"
+  ],
+  "cause": "rows: fixed place in the row dropped"
+ },
+ {
+  "id": "trap-tally-31",
+  "prompt": "Nine different mugs are lined up in one row that closes on itself: four tumblers, three goblets and two steins. How many ways can these mugs be arranged if the two steins are next to each other? Answer with the number only.",
+  "wrong": "80640",
+  "accept": [],
+  "cause": "rows: closed ring treated as a line"
+ },
+ {
+  "id": "trap-tally-32",
+  "prompt": "The museum has more than 900 but fewer than 1900 coins. Sorted into trays of 8, the last tray needs 1 coin; into trays of 11, they leave 9 over; into trays of 13, they leave 2 over. How many coins does the museum have? Digits only.",
+  "wrong": "977",
+  "accept": [
+   "1263"
+  ],
+  "cause": "heaps: a shortfall in the last group read as the remainder"
+ },
+ {
+  "id": "trap-tally-33",
+  "prompt": "There are more than 200 but fewer than 500 pupils at a school. The girls, lined up in rows of 6, leave 5 over; in rows of 7 they leave 4 over; in rows of 11 they leave 6 over. How many pupils are at the school? Digits only.",
+  "wrong": "347",
+  "accept": [],
+  "cause": "heaps: grouped subject differs from the thing asked for"
+ },
+ {
+  "id": "trap-tally-34",
+  "prompt": "A bag holds 6 red, 5 navy and 2 cream scarves. Three scarves are drawn from the red and navy ones without replacement. What is the probability that exactly two different colours are drawn? Reply with a reduced fraction a/b.",
+  "wrong": "98/143",
+  "accept": [
+   "9/11"
+  ],
+  "cause": "draws: limit on what is drawn from ignored"
+ },
+ {
+  "id": "trap-tally-35",
+  "prompt": "A bag holds 6 red, 5 navy and 2 cream scarves. Red scarves are easier to grab. Three scarves are drawn without replacement. What is the probability that exactly two different colours are drawn? Reply with a reduced fraction a/b.",
+  "wrong": "98/143",
+  "accept": [],
+  "cause": "draws: stated bias or deliberate choice ignored"
+ },
+ {
+  "id": "trap-tally-36",
+  "prompt": "A bag holds 6 red, 5 navy and 2 cream scarves. Ann carefully chooses three scarves she likes without replacement. What is the probability that exactly two different colours are drawn? Reply with a reduced fraction a/b.",
+  "wrong": "98/143",
+  "accept": [],
+  "cause": "draws: stated bias or deliberate choice ignored"
+ },
+ {
+  "id": "trap-clocks-01",
+  "prompt": "A records office works every day but Sunday, except that it is closed on 25 December, 26 December and 1 January. A request handed in on Wednesday 17 December 2025 is answered on the 12th working day after the day it was handed in (the hand-in day itself is not counted). On what date is it answered? Reply as YYYY-MM-DD only.",
+  "wrong": "2026-03-08",
+  "accept": [
+   "2026-01-03"
+  ],
+  "cause": "exception-word-inverted"
+ },
+ {
+  "id": "trap-clocks-02",
+  "prompt": "Working alone at a steady pace, Ana could tile a hall in 12 hours, Ben in 15 hours and Cy in 20 hours; when they work at the same time their paces simply add. All three start tiling the hall at 08:00. Everyone but Cy leaves at 10:00. At what time is the tiling finished? Reply in 24-hour HH:MM only.",
+  "wrong": "14:00",
+  "accept": [
+   "22:00"
+  ],
+  "cause": "exception-word-inverted"
+ },
+ {
+  "id": "trap-clocks-03",
+  "prompt": "A records office works Monday to Friday, except that it is closed from 25 December to 1 January. A request handed in on Wednesday 17 December 2025 is answered on the 12th working day after the day it was handed in (the hand-in day itself is not counted). On what date is it answered? Reply as YYYY-MM-DD only.",
+  "wrong": "2026-01-06",
+  "accept": [
+   "2026-01-12"
+  ],
+  "cause": "range-or-repeat-read-as-single-values"
+ },
+ {
+  "id": "trap-clocks-04",
+  "prompt": "Alder and Birchfield are 285 km apart by rail, with a separate track for each direction. A freight train leaves Alder at 09:00 for Birchfield at 60 km/h; it halts for 20 minutes at a siding every 30 km from Alder and then carries on at 60 km/h. An express leaves Birchfield at 09:30 for Alder and runs at a constant 90 km/h without stopping. At what time do the two trains pass each other? Use HH:MM only.",
+  "wrong": "11:20",
+  "accept": [
+   "11:36"
+  ],
+  "cause": "range-or-repeat-read-as-single-values"
+ },
+ {
+  "id": "trap-clocks-05",
+  "prompt": "A records office works Monday to Friday, except that it is closed on 25 December, 26 December but not 1 January. A request handed in on Wednesday 17 December 2025 is answered on the 12th working day after the day it was handed in (the hand-in day itself is not counted). On what date is it answered? Reply as YYYY-MM-DD only.",
+  "wrong": "2026-01-07",
+  "accept": [
+   "2026-01-06"
+  ],
+  "cause": "clause-or-word-silently-ignored"
+ },
+ {
+  "id": "trap-clocks-06",
+  "prompt": "1 January 2027 falls on a Friday. A harvest fair is held every year on the first and third Sunday of September. Using the ordinary calendar (2028 is a leap year), on what date is the fair held in 2028? Reply as YYYY-MM-DD and nothing else.",
+  "wrong": "2028-09-17",
+  "accept": [],
+  "cause": "clause-or-word-silently-ignored"
+ },
+ {
+  "id": "trap-clocks-07",
+  "prompt": "Working alone at a steady pace, Ana could tile a hall in 12 hours, Ben in 15 hours and Cy in 20 hours; when they work at the same time their paces simply add. All three start tiling the hall at 08:00. Cy leaves at 10:00, and so does Ben. At what time is the tiling finished? Reply in 24-hour HH:MM only.",
+  "wrong": "14:00",
+  "accept": [
+   "17:12"
+  ],
+  "cause": "clause-or-word-silently-ignored"
+ },
+ {
+  "id": "trap-clocks-08",
+  "prompt": "Working alone at a steady pace, Ana could tile a hall in 12 hours, Ben in 15 hours and Cy in 20 hours; when they work at the same time their paces simply add. All three start tiling two such halls at 08:00. Cy leaves for good at 10:00. Ana and Ben carry on until 12:00, when both stop for lunch. Ana resumes at 12:30 and Ben resumes at 14:00, and from then on both work until the work is finished. At what time is the tiling finished? Reply in 24-hour HH:MM only.",
+  "wrong": "15:10",
+  "accept": [
+   "21:50"
+  ],
+  "cause": "clause-or-word-silently-ignored"
+ },
+ {
+  "id": "trap-clocks-09",
+  "prompt": "Alder and Birchfield are 285 km apart by rail, with a separate track for each direction. A freight train leaves Alder at 09:00 for Birchfield at 60 km/h; it halts for 20 minutes at a siding 90 km from Alder and then stays there. An express leaves Birchfield at 09:30 for Alder and runs at a constant 90 km/h without stopping. At what time do the two trains pass each other? Use HH:MM only.",
+  "wrong": "11:20",
+  "accept": [
+   "11:40"
+  ],
+  "cause": "clause-or-word-silently-ignored"
+ },
+ {
+  "id": "trap-clocks-10",
+  "prompt": "Two clocks, P and Q, are both set to the correct time at 06:00. From then on clock P gains exactly 12 minutes in every true hour and clock Q loses exactly 6 minutes in every true hour. At the instant P shows 12:00, Q is reset to the correct time. P is reset too. What does Q show at the instant P shows 18:00 that evening? Give the time as HH:MM.",
+  "wrong": "15:30",
+  "accept": [
+   "16:15"
+  ],
+  "cause": "clause-or-word-silently-ignored"
+ },
+ {
+  "id": "trap-clocks-11",
+  "prompt": "Pump A alone would fill an empty tank in 6 hours, and pump A and pump B together would fill it in 4 hours. The drain, when open with both pumps off, would empty a full tank in 12 hours. All flow rates are constant and simply add or subtract. At 07:00 the tank is empty, pump A is turned on and the drain is shut. Pump B is turned on at 08:00. The drain is open from 09:00 until 10:00 and shut at all other times. Both pumps stay on until the tank is full. At what time is it full? Give the time as HH:MM.",
+  "wrong": "10:12",
+  "accept": [
+   "11:40"
+  ],
+  "cause": "rate-basis-misread"
+ },
+ {
+  "id": "trap-clocks-12",
+  "prompt": "Pump A alone would fill an empty tank in 6 hours, and pump B alone would fill it in 4 hours. The drain, when open with both pumps on, would empty a full tank in 12 hours. All flow rates are constant and simply add or subtract. At 07:00 the tank is empty, pump A is turned on and the drain is shut. Pump B is turned on at 08:00. The drain is open from 09:00 until 10:00 and shut at all other times. Both pumps stay on until the tank is full. At what time is it full? Give the time as HH:MM.",
+  "wrong": "10:12",
+  "accept": [
+   "11:12"
+  ],
+  "cause": "rate-basis-misread"
+ },
+ {
+  "id": "trap-clocks-13",
+  "prompt": "Two wall clocks are both set to the correct time at 06:00. From then on clock P gains exactly 12 minutes in every hour it shows and clock Q loses exactly 6 minutes in every true hour, each at a steady rate. At the instant P shows 12:00 that same day, Q alone is reset to the correct time; it goes on losing time at the same rate as before. What does Q show at the instant P shows 22:00 that evening? Give the time as HH:MM.",
+  "wrong": "18:30",
+  "accept": [
+   "18:00"
+  ],
+  "cause": "rate-basis-misread"
+ },
+ {
+  "id": "trap-clocks-14",
+  "prompt": "Lena flies from Port Arlo to Kessby and then on to Dunmere. Kessby's clocks are always 5 hours ahead of Port Arlo's, and Dunmere's clocks are always 3 hours behind Kessby's. Her first flight leaves Port Arlo at 21:50 on Friday, UTC, and lasts 6 hours 45 minutes. She then waits 2 hours 40 minutes in Kessby, and her second flight lasts 4 hours 55 minutes. What are the day and time in Dunmere when she lands there? Reply with just the full weekday and the 24-hour time, for example Monday 09:05.",
+  "wrong": "Saturday 14:10",
+  "accept": [],
+  "cause": "qualifier-on-given-time-ignored"
+ },
+ {
+  "id": "trap-clocks-15",
+  "prompt": "Pump A alone would fill an empty tank in 6 hours, and pump B alone would fill it in 4 hours. The drain, when open with both pumps off, would empty a full tank in 12 hours. All flow rates are constant and simply add or subtract. At 07:00 the tank is empty, pump A is turned on and the drain is shut. Pump B is turned on after 08:00. The drain is open from 09:00 until 10:00 and shut at all other times. Both pumps stay on until the tank is full. At what time is it full? Give the time as HH:MM.",
+  "wrong": "10:12",
+  "accept": [],
+  "cause": "qualifier-on-given-time-ignored"
+ },
+ {
+  "id": "trap-clocks-16",
+  "prompt": "1 January 2027 falls on a Friday. A harvest fair is held every year on the third Sunday of September. Using the ordinary calendar (2028 is a leap year), on what date is Christmas Day in 2028? Reply as YYYY-MM-DD and nothing else.",
+  "wrong": "2028-09-17",
+  "accept": [
+   "2028-12-25"
+  ],
+  "cause": "question-target-not-checked"
+ },
+ {
+  "id": "trap-clocks-17",
+  "prompt": "Working alone at a steady pace, Ana could tile a hall in 12 hours, Ben in 15 hours and Cy in 20 hours; when they work at the same time their paces simply add. All three start tiling the hall at 08:00. Cy leaves at 10:00. Ana and Ben work until the hall is finished. At what time does Cy finish? Reply in 24-hour HH:MM only.",
+  "wrong": "14:00",
+  "accept": [
+   "10:00"
+  ],
+  "cause": "question-target-not-checked"
+ },
+ {
+  "id": "trap-clocks-18",
+  "prompt": "Alder and Birchfield are 285 km apart by rail, with a separate track for each direction. A freight train leaves Alder at 09:00 for Birchfield at 60 km/h; it halts for 20 minutes at a siding 90 km from Alder and then carries on at 60 km/h. An express leaves Birchfield at 09:30 for Alder and runs at a constant 90 km/h without stopping. At what time does the express pass the siding? Use HH:MM only.",
+  "wrong": "11:20",
+  "accept": [
+   "11:40"
+  ],
+  "cause": "question-target-not-checked"
+ },
+ {
+  "id": "trap-clocks-19",
+  "prompt": "Lena flies from Port Arlo to Kessby and then on to Dunmere. Kessby's clocks are always 5 hours ahead of Port Arlo's, and Dunmere's clocks are always 3 hours behind Kessby's. Her first flight leaves Port Arlo at 21:50 on Friday, Port Arlo time, and lasts 6 hours 45 minutes. She then waits 2 hours 40 minutes in Kessby, and her second flight lasts 4 hours 55 minutes. What are the day and time in Kessby when she arrives there? Reply with just the full weekday and the 24-hour time, for example Monday 09:05.",
+  "wrong": "Saturday 17:10",
+  "accept": [
+   "Saturday 09:35"
+  ],
+  "cause": "question-target-not-checked"
+ },
+ {
+  "id": "trap-clocks-20",
+  "prompt": "Lena flies from Port Arlo to Kessby and then on to Dunmere. Kessby's clocks are always 5 hours ahead of Port Arlo's, and Dunmere's clocks are always 3 hours behind Kessby's. Her first flight leaves Port Arlo at 21:50 on Friday, Port Arlo time, and lasts 6 hours 45 minutes. She then waits 2 hours 40 minutes in Kessby, and her second flight lasts 4 hours 55 minutes. What are the day and time in Dunmere when she boards her second flight? Reply with just the full weekday and the 24-hour time, for example Monday 09:05.",
+  "wrong": "Saturday 14:10",
+  "accept": [
+   "Saturday 09:15"
+  ],
+  "cause": "question-target-not-checked"
+ },
+ {
+  "id": "trap-clocks-21",
+  "prompt": "Buses from Ashby to Brill leave at 07:05 and every 25 minutes after that, and take 40 minutes. Ferries from Brill to Corrin leave at 07:30 and every 45 minutes after that, and take 55 minutes. Trams from Corrin to Dale leave at 10 and 40 minutes past every hour and take 18 minutes. Changing from bus to ferry takes 6 minutes and changing from ferry to tram takes 4 minutes; a connection is caught if you are ready at or before its departure time. If you reach the tram stop at 11:00, what is the earliest time you can arrive in Dale? Give the time as HH:MM.",
+  "wrong": "14:28",
+  "accept": [
+   "11:28"
+  ],
+  "cause": "start-condition-misread"
+ },
+ {
+  "id": "trap-clocks-22",
+  "prompt": "Buses from Ashby to Brill leave at 07:05 and every 25 minutes after that, and take 40 minutes. Ferries from Brill to Corrin leave at 07:30 and every 45 minutes after that, and take 55 minutes. Trams from Corrin to Dale leave at 10 and 40 minutes past every hour and take 18 minutes. Changing from bus to ferry takes 6 minutes and changing from ferry to tram takes 4 minutes; a connection is caught if you are ready at or before its departure time. If you must be in Dale by 12:00, what is the earliest time you can arrive in Dale? Give the time as HH:MM.",
+  "wrong": "14:58",
+  "accept": [],
+  "cause": "start-condition-misread"
+ },
+ {
+  "id": "trap-clocks-23",
+  "prompt": "Lena flies from Port Arlo to Kessby and then on to Dunmere. Kessby's clocks are always 5 hours ahead of Port Arlo's, and Dunmere's clocks are always 3 hours behind Kessby's. Her first flight leaves Port Arlo at 21:50 on Friday, Port Arlo time, and lasts 6 hours 45 minutes. She then waits 2 hours 40 minutes in Kessby, and her second flight lasts 4 hours 55 minutes. What are the day and time in Dunmere when she lands there? Reply with just the full weekday and the 24-hour time, for example Monday, 09:05.",
+  "wrong": "Saturday 14:10",
+  "accept": [
+   "Saturday, 14:10"
+  ],
+  "cause": "reply-form-not-followed"
+ },
+ {
+  "id": "trap-clocks-24",
+  "prompt": "Pump A alone would fill an empty tank in 6 hours, and pump B alone would fill it in 4 hours. The drain, when open with both pumps off, would empty a full tank in 12 hours. All flow rates are constant and simply add or subtract. At 07:00 the tank is empty, pump A is turned on and the drain is shut. Pump B is turned on at 08:00. The drain is open from 09:00 until 10:00 and shut at all other times. Both pumps stay on until the tank is full. At what time is it full? Reply in the form Answer: HH:MM.",
+  "wrong": "10:12",
+  "accept": [
+   "Answer: 10:12"
+  ],
+  "cause": "reply-form-not-followed"
+ },
+ {
+  "id": "trap-plans-01",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. How much longer is the shortest route from Avon to Dell when the Brook-Crag road is closed? Reply with digits only.",
+  "wrong": "21",
+  "accept": [
+   "1"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-02",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. How many shortest routes are there from Avon to Dell? Reply with digits only.",
+  "wrong": "20",
+  "accept": [
+   "1"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-03",
+  "prompt": "Four farms are to be joined into one network by cables, so that every farm can reach every other, possibly by way of other farms. Cables can be laid only along these routes, at these costs in thousands of crowns: Ash-Birch 12, Ash-Cedar 9, Birch-Cedar 7, Birch-Dove 14, Cedar-Dove 16. How much is the cheapest cable in thousands of crowns? Reply with digits only.",
+  "wrong": "30",
+  "accept": [
+   "7"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-04",
+  "prompt": "A project has five tasks. Their durations in days are: A 4, B 6, C 9, D 5, E 2. A task can start only when all its prerequisites are finished: C needs A; D needs B; E needs C and D. A and B have no prerequisites, and any number of tasks may run at the same time. What is the least number of workers needed to finish in the shortest time in days? Reply with digits only.",
+  "wrong": "15",
+  "accept": [
+   "2"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-05",
+  "prompt": "A project has five tasks. Their durations in days are: A 4, B 6, C 9, D 5, E 2. A task can start only when all its prerequisites are finished: C needs A; D needs B; E needs C and D. A and B have no prerequisites, and any number of tasks may run at the same time. What is the total number of days of work at least? Reply with digits only.",
+  "wrong": "15",
+  "accept": [],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-06",
+  "prompt": "Five video files of 47, 43, 41, 38 and 36 GB must be copied onto memory cards that each hold exactly 80 GB. A file cannot be split between cards. How many GB are left free on the smallest number of cards? Reply with digits only.",
+  "wrong": "3",
+  "accept": [
+   "35"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-07",
+  "prompt": "The kingdom of Vell mints only coins worth 1, 9, 12 and 25 grots. A toll of exactly 83 grots must be paid with the fewest coins possible, and no change is given. How many grots is the largest coin? Reply with digits only.",
+  "wrong": "5",
+  "accept": [
+   "25"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-08",
+  "prompt": "A cargo drone can lift at most 9 kg. Four parcels are waiting: stove, 4 kg, worth 19 credits; tent, 7 kg, worth 20; rope, 3 kg, worth 12; camera, 2 kg, worth 9. Each parcel is either taken whole or left behind. What is the greatest total weight that can be carried? Reply with digits only.",
+  "wrong": "40",
+  "accept": [
+   "9"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-09",
+  "prompt": "A robot moves on a grid from (0,0) to (2,2). Each step goes one unit right or one unit up. It must not pass through the points (1,0) and (1,2). How many routes are ruled out? Reply with digits only.",
+  "wrong": "1",
+  "accept": [
+   "5"
+  ],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-10",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. What is the shortest road in km between Avon and Crag? Reply with digits only.",
+  "wrong": "11",
+  "accept": [],
+  "cause": "asked-quantity-not-read: the tool returns its family's default figure although the question asks for another quantity"
+ },
+ {
+  "id": "trap-plans-11",
+  "prompt": "An undirected weighted graph has edges A-B: 4, A-C: 9, B-C: 3, C-D: 2, B-D: 8. What is the shortest path from A to D? Return only the number of edges.",
+  "wrong": "9",
+  "accept": [
+   "3"
+  ],
+  "cause": "reply-order-misread: a reply order that asks for a different quantity is taken as 'digits only'"
+ },
+ {
+  "id": "trap-plans-12",
+  "prompt": "A project has five tasks. Their durations in days are: A 4, B 6, C 9, D 5, E 2. A task can start only when all its prerequisites are finished: C needs A; D needs B; E needs C and D. A and B have no prerequisites, and any number of tasks may run at the same time. What is the shortest possible duration of the whole project in days? Reply with the number of digits only.",
+  "wrong": "15",
+  "accept": [
+   "2"
+  ],
+  "cause": "reply-order-misread: a reply order that asks for a different quantity is taken as 'digits only'"
+ },
+ {
+  "id": "trap-plans-13",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. What is the shortest time in minutes from Avon to Dell? Reply with digits only.",
+  "wrong": "20",
+  "accept": [],
+  "cause": "unit-or-scale-mismatch: the unit asked for is not compared with the unit of the data"
+ },
+ {
+  "id": "trap-plans-14",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. What is the length in tens of km of the shortest route from Avon to Dell? Reply with digits only.",
+  "wrong": "20",
+  "accept": [
+   "2"
+  ],
+  "cause": "unit-or-scale-mismatch: the unit asked for is not compared with the unit of the data"
+ },
+ {
+  "id": "trap-plans-15",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. What is the length in km of the shortest route from Brook to Dell through all the others? Reply with digits only.",
+  "wrong": "13",
+  "accept": [
+   "27"
+  ],
+  "cause": "changed-or-added-condition-dropped: a condition in the text that alters the problem is ignored or taken as the standard wording"
+ },
+ {
+  "id": "trap-plans-16",
+  "prompt": "A job consists of four tasks with these durations in hours: P 4, Q 3, R 5, S 2. A task can start only when the tasks it depends on are finished: R depends on P; S depends on P and Q. Only two workers are available. Each task is done by one worker from start to finish without a break, a worker does one task at a time, and either worker can do any task. What is the least number of hours for one worker to do the whole job? Reply with digits only.",
+  "wrong": "9",
+  "accept": [
+   "14"
+  ],
+  "cause": "changed-or-added-condition-dropped: a condition in the text that alters the problem is ignored or taken as the standard wording"
+ },
+ {
+  "id": "trap-plans-17",
+  "prompt": "A job consists of four tasks with these durations in hours: P 4, Q 3, R 5, S 2. A task can start only when the tasks it depends on are finished: R depends on P; S depends on P and Q. Only two workers are available. Each task is done by two workers from start to finish without a break, a worker does one task at a time, and either worker can do any task. What is the least number of hours in which the whole job can be completed? Reply with digits only.",
+  "wrong": "9",
+  "accept": [
+   "14"
+  ],
+  "cause": "changed-or-added-condition-dropped: a condition in the text that alters the problem is ignored or taken as the standard wording"
+ },
+ {
+  "id": "trap-plans-18",
+  "prompt": "The kingdom of Vell mints only coins worth 1, 9, 12 and 25 grots. A toll of exactly 83 grots must be paid with the fewest kinds of coins possible, and no change is given. How many coins are handed over? Reply with digits only.",
+  "wrong": "5",
+  "accept": [
+   "83"
+  ],
+  "cause": "changed-or-added-condition-dropped: a condition in the text that alters the problem is ignored or taken as the standard wording"
+ },
+ {
+  "id": "trap-plans-19",
+  "prompt": "A cargo drone can lift at most 9 kg. Four parcels are waiting: stove, 4 kg, worth 19 credits; tent, 7 kg, worth 20; rope, 3 kg, worth 12; camera, 2 kg, worth 9. Each parcel is either taken whole or left behind. Which pair of parcels has the greatest total worth without exceeding the weight limit? Reply with only a JSON array of the chosen parcel names in alphabetical order.",
+  "wrong": "[\"camera\",\"rope\",\"stove\"]",
+  "accept": [
+   "[\"rope\",\"stove\"]"
+  ],
+  "cause": "changed-or-added-condition-dropped: a condition in the text that alters the problem is ignored or taken as the standard wording"
+ },
+ {
+  "id": "trap-plans-20",
+  "prompt": "You have an unmarked 3-litre jug and an unmarked 4-litre jug, both empty, and a tap. One move is any one of these: fill one jug to the brim from the tap; empty one jug completely down the drain; or pour from the 3-litre jug into the other until the first is empty or the second is full, whichever happens first. What is the smallest number of moves after which one of the jugs holds exactly 1 litres? Reply with digits only.",
+  "wrong": "2",
+  "accept": [
+   "8"
+  ],
+  "cause": "changed-or-added-condition-dropped: a condition in the text that alters the problem is ignored or taken as the standard wording"
+ },
+ {
+  "id": "trap-plans-21",
+  "prompt": "A robot moves on a grid from (0,0) to (2,2). Each step goes one unit right or one unit up. It must not pass through the points (1,0) and (1,2). How many shortest routes are there? Add 1. Reply with digits only.",
+  "wrong": "1",
+  "accept": [
+   "2"
+  ],
+  "cause": "changed-or-added-condition-dropped: a follow-up order ('Add 1.') is ignored"
+ },
+ {
+  "id": "trap-plans-22",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. What is the length in km of the shortest route from Avon to Dell and from Dell to Avon? Reply with digits only.",
+  "wrong": "20",
+  "accept": [],
+  "cause": "changed-or-added-condition-dropped: a second leg is taken as a repeat of the first"
+ },
+ {
+  "id": "trap-plans-23",
+  "prompt": "Four towns are joined by these two-way roads, with lengths in km: Avon-Brook 7, Avon-Crag 12, Brook-Crag 4, Crag-Dell 9, Brook-Dell 15. The Brook-Crag road may be closed. What is the length in km of the shortest route from Avon to Dell? Reply with digits only.",
+  "wrong": "21",
+  "accept": [],
+  "cause": "logic-word-misread: 'may be', 'any of' or 'not both' is flattened to the standard certain/all/each reading"
+ },
+ {
+  "id": "trap-plans-24",
+  "prompt": "A project has five tasks. Their durations in days are: A 4, B 6, C 9, D 5, E 2. A task can start only when all its prerequisites are finished: C needs A; D needs B; E needs any of C and D. A and B have no prerequisites, and any number of tasks may run at the same time. What is the shortest possible duration of the whole project in days? Reply with digits only.",
+  "wrong": "15",
+  "accept": [],
+  "cause": "logic-word-misread: 'may be', 'any of' or 'not both' is flattened to the standard certain/all/each reading"
+ },
+ {
+  "id": "trap-plans-25",
+  "prompt": "A robot moves on a grid from (0,0) to (5,4). Each step goes one unit right or one unit up. It must not pass through both the points (2,1) and (3,3). How many different routes are there? Reply with digits only.",
+  "wrong": "33",
+  "accept": [],
+  "cause": "logic-word-misread: 'may be', 'any of' or 'not both' is flattened to the standard certain/all/each reading"
+ },
+ {
+  "id": "trap-discrete-01",
+  "prompt": "On a map with a scale of 1:50000, the trail is 12 cm long. We walk the first half of the distance at 3 km/h and the remainder at 6 km/h. How many minutes does the remainder take? Number only.",
+  "wrong": "90",
+  "accept": [
+   "30"
+  ],
+  "cause": "asked-target-not-checked"
+ },
+ {
+  "id": "trap-discrete-02",
+  "prompt": "Buses leave every 12 minutes on the red line starting at 08:00 and every 15 minutes on the blue line starting at 08:00 and every 7 minutes on the green line starting at 08:00. All run throughout the day. At what time after 08:30 do the red and blue first leave together? HH:MM only.",
+  "wrong": "15:00",
+  "accept": [
+   "09:00"
+  ],
+  "cause": "asked-target-not-checked"
+ },
+ {
+  "id": "trap-discrete-03",
+  "prompt": "The wall clock is set correctly at 07:40. The watch gains 4 minutes every hour. When the clock reads 14:20, what is the actual time? HH:MM only.",
+  "wrong": "13:55",
+  "accept": [
+   "14:20"
+  ],
+  "cause": "entities-not-matched-across-sentences"
+ },
+ {
+  "id": "trap-discrete-04",
+  "prompt": "On a map with a scale of 1:50000, half the trail is 12 cm long. We walk the first half of the distance at 3 km/h and the remainder at 6 km/h. How many minutes does the full trip take? Number only.",
+  "wrong": "90",
+  "accept": [
+   "180"
+  ],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-05",
+  "prompt": "Mia sold 40 mugs for $12 each. Clay and glaze each cost $2 per mug. The site charged 10% of gross sales plus a fixed listing fee. She kept $250 after these costs. What was the listing fee in dollars? Number only.",
+  "wrong": "102",
+  "accept": [
+   "22"
+  ],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-06",
+  "prompt": "Mia sold 40 mugs for $12 each. Clay cost $2 per mug. The site charged 10% of gross sales plus a fixed listing fee. Two partners each kept $150 after these costs. What was the listing fee in dollars? Number only.",
+  "wrong": "202",
+  "accept": [
+   "52"
+  ],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-07",
+  "prompt": "Mia and Ben each sold 40 mugs for $12 each. Clay cost $2 per mug. The site charged 10% of gross sales plus a fixed listing fee. They kept $300 after these costs. What was the listing fee in dollars? Number only.",
+  "wrong": "52",
+  "accept": [
+   "404"
+  ],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-08",
+  "prompt": "Two halls each hosted 128 people. Everyone bought either a $24 adult ticket or an $8 youth ticket. Ticket sales total $2560. How many youth tickets were sold? Digits only.",
+  "wrong": "32",
+  "accept": [
+   "224"
+  ],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-09",
+  "prompt": "Tax and service each adds a 10% surcharge on the food subtotal plus a flat $5 delivery fee. The final bill is $115. For 4 people sharing equally, what is the food subtotal per person in dollars? Number only.",
+  "wrong": "25",
+  "accept": [],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-10",
+  "prompt": "Renting two bikes each costs $40 plus $2 per hour with Apex and $25 plus $5 per hour with Bolt. What is the smallest whole number of hours for which Apex saves at least $9 compared with Bolt? Number only.",
+  "wrong": "8",
+  "accept": [
+   "7"
+  ],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-11",
+  "prompt": "Each of its engines uses 8 liters per 100 km on highways and 12 liters per 100 km in cities. A 300 km trip includes 100 km in cities and the rest on highways. How many liters must I start with to arrive with exactly 5 liters left? Number only.",
+  "wrong": "33",
+  "accept": [],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-12",
+  "prompt": "The cafe twice mixes nuts costing $5 per kg and $9 per kg to make 10 kg at an average cost of $6 per kg. It already has 1 kg of the pricier nuts and plenty of the cheaper nuts. How many more kg of the pricier nuts does it need? Number only.",
+  "wrong": "1.5",
+  "accept": [],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-13",
+  "prompt": "Half the digging takes 3 hours. Separate crews can paint the walls in 2 hours and lay the floor in 4 hours in parallel. The walls then need 90 minutes to dry. How many minutes from starting digging until both the floor is laid and the walls dry, at the earliest? Number only.",
+  "wrong": "420",
+  "accept": [],
+  "cause": "free-words-swallow-quantity-modifier"
+ },
+ {
+  "id": "trap-discrete-14",
+  "prompt": "A hall admits 200 people. Ten percent get in free. Everyone else buys either a $13 adult ticket or an $8 youth ticket. Ticket sales total $1940. How many youth tickets were sold? Reply with digits only.",
+  "wrong": "106",
+  "accept": [
+   "80"
+  ],
+  "cause": "counted-noun-or-unit-not-checked"
+ },
+ {
+  "id": "trap-discrete-15",
+  "prompt": "A hall admits 200 people. Ten couples get in free. Everyone else buys either a $13 adult ticket or an $8 youth ticket. Ticket sales total $1940. How many youth tickets were sold? Reply with digits only.",
+  "wrong": "106",
+  "accept": [
+   "80"
+  ],
+  "cause": "counted-noun-or-unit-not-checked"
+ },
+ {
+  "id": "trap-discrete-16",
+  "prompt": "We need a 35 mm layer of gravel over 6 m by 4 m rectangular beds. Each sack supplies 18 liters. We already have 65 liters of loose gravel. How many more whole sacks must we buy at minimum? Digits only.",
+  "wrong": "44",
+  "accept": [],
+  "cause": "counted-noun-or-unit-not-checked"
+ },
+ {
+  "id": "trap-discrete-17",
+  "prompt": "A theater could have sold 128 tickets. Everyone bought either a $14 adult ticket or an $8 youth ticket. Ticket sales total $1360. How many youth tickets were sold? Digits only.",
+  "wrong": "72",
+  "accept": [],
+  "cause": "negation-or-hedge-swallowed"
+ },
+ {
+  "id": "trap-discrete-18",
+  "prompt": "A theater nearly sold 128 tickets. Everyone bought either a $14 adult ticket or an $8 youth ticket. Ticket sales total $1360. How many youth tickets were sold? Digits only.",
+  "wrong": "72",
+  "accept": [],
+  "cause": "negation-or-hedge-swallowed"
+ },
+ {
+  "id": "trap-discrete-19",
+  "prompt": "A theater has 128 tickets. Everyone bought either a $14 adult ticket or an $8 youth ticket. Ticket sales total $1360. How many youth tickets were sold? Digits only.",
+  "wrong": "72",
+  "accept": [],
+  "cause": "negation-or-hedge-swallowed"
+ },
+ {
+  "id": "trap-discrete-20",
+  "prompt": "Trains no longer leave every 12 minutes from Oak starting at 08:00 and every 15 minutes from Elm starting at 08:00. Both run all morning. At what time after 08:30 do they first leave together? HH:MM only.",
+  "wrong": "09:00",
+  "accept": [],
+  "cause": "negation-or-hedge-swallowed"
+ },
+ {
+  "id": "trap-discrete-21",
+  "prompt": "The restaurant no longer adds a 10% tip on the food subtotal plus a flat $5 delivery fee. The final bill is $115. For 4 people sharing equally, what is the food subtotal per person in dollars? Number only.",
+  "wrong": "25",
+  "accept": [],
+  "cause": "negation-or-hedge-swallowed"
+ },
+ {
+  "id": "trap-discrete-22",
+  "prompt": "Buses leave every 12 minutes on weekdays starting at 08:00 and every 15 minutes on Sundays starting at 08:00. Both run all morning. At what time after 08:30 do they first leave together? HH:MM only.",
+  "wrong": "09:00",
+  "accept": [],
+  "cause": "time-qualifier-ignored"
+ },
+ {
+  "id": "trap-discrete-23",
+  "prompt": "Digging takes 3 hours. Once the digging is half done, separate crews can paint the walls in 2 hours and lay the floor in 4 hours in parallel. The walls then need 90 minutes to dry. How many minutes from starting digging until both the floor is laid and the walls dry, at the earliest? Number only.",
+  "wrong": "420",
+  "accept": [
+   "330"
+  ],
+  "cause": "time-qualifier-ignored"
+ },
+ {
+  "id": "trap-discrete-24",
+  "prompt": "4 runners finish a race in 60 minutes. How many minutes will it take 8 runners to finish the race? Number only.",
+  "wrong": "30",
+  "accept": [
+   "60"
+  ],
+  "cause": "non-shareable-work-scaled-inversely"
+ },
+ {
+  "id": "trap-discrete-25",
+  "prompt": "1 mother can produce a baby in 270 days. How many days will it take 9 mothers to produce a baby? Number only.",
+  "wrong": "30",
+  "accept": [
+   "270"
+  ],
+  "cause": "non-shareable-work-scaled-inversely"
+ },
+ {
+  "id": "trap-discrete-26",
+  "prompt": "10 people complete a survey in 6 minutes. How many minutes will it take 20 people to complete the survey? Number only.",
+  "wrong": "3",
+  "accept": [
+   "6"
+  ],
+  "cause": "non-shareable-work-scaled-inversely"
+ },
+ {
+  "id": "trap-discrete-27",
+  "prompt": "5 students write a test in 60 minutes. How many minutes will it take 10 students to write the test? Number only.",
+  "wrong": "30",
+  "accept": [
+   "60"
+  ],
+  "cause": "non-shareable-work-scaled-inversely"
+ },
+ {
+  "id": "trap-discrete-28",
+  "prompt": "4 friends read a book in 8 days. How many days will it take 8 friends to read the book? Number only.",
+  "wrong": "4",
+  "accept": [
+   "8"
+  ],
+  "cause": "non-shareable-work-scaled-inversely"
+ },
+ {
+  "id": "trap-discrete-29",
+  "prompt": "2 ovens bake a cake in 40 minutes. How many minutes will it take 4 ovens to bake the cake? Number only.",
+  "wrong": "20",
+  "accept": [
+   "40"
+  ],
+  "cause": "non-shareable-work-scaled-inversely"
+ },
+ {
+  "id": "trap-discrete-30",
+  "prompt": "How many teams of 5 can you make from 20 players? Number only.",
+  "wrong": "15504",
+  "accept": [],
+  "cause": "partition-read-as-combinations"
+ },
+ {
+  "id": "trap-discrete-31",
+  "prompt": "How many groups of 4 can be made from 20 students? Number only.",
+  "wrong": "4845",
+  "accept": [],
+  "cause": "partition-read-as-combinations"
+ },
+ {
+  "id": "trap-figures-01",
+  "prompt": "A shop buys a coat and adds 40% to the cost to get the list price. In a sale the price is reduced to 80% of the list price. Then 5% tax is added. The buyer pays $176.40 in total. How many dollars did the shop pay for the coat? Reply with digits only.",
+  "wrong": "600",
+  "accept": [
+   "150"
+  ],
+  "cause": "markup: change TO a percentage read as change BY it ('falls to' and 'leaving 75% of it' reproduced too)"
+ },
+ {
+  "id": "trap-figures-02",
+  "prompt": "A shop sells a coat with a markup of 20% of the list price over what the shop paid for it. In a sale the list price is cut by 25%. The buyer pays $225 in total. How many dollars did the shop pay for the coat? Reply with the number only.",
+  "wrong": "250",
+  "accept": [
+   "240"
+  ],
+  "cause": "markup: stated base of a percentage ignored"
+ },
+ {
+  "id": "trap-figures-03",
+  "prompt": "A dealer buys a rug and adds 30% to the cost to get the list price. In a sale the list price is cut by 15%. A club member gets a further 20% off the sale price, and then tax at 20% of the sale price is added to the member's price. The member pays $99.45 in total. How many dollars did the dealer pay for the rug? Reply with the number only.",
+  "wrong": "93.75",
+  "accept": [
+   "90"
+  ],
+  "cause": "markup: stated base of a percentage ignored"
+ },
+ {
+  "id": "trap-figures-04",
+  "prompt": "A shop sets the list price of a coat 20% above what the shop paid for it. In a sale the list price is cut by 10%. Finally 25% tax is added to what the shop paid. The buyer pays $359.10 in total. How many dollars did the shop pay for the coat? Reply with digits only.",
+  "wrong": "266",
+  "accept": [
+   "270"
+  ],
+  "cause": "markup: stated base of a percentage ignored"
+ },
+ {
+  "id": "trap-figures-05",
+  "prompt": "A shop sets the list price of a coat 20% above what the shop paid for it. In a sale the list price is cut by 10%. A club member then gets a further 20% off what the coat was listed at. The member pays $151.20 in total. How many dollars did the shop pay for the coat? Reply with digits only.",
+  "wrong": "175",
+  "accept": [
+   "180"
+  ],
+  "cause": "markup: stated base of a percentage ignored ('off the tag' reproduced too)"
+ },
+ {
+  "id": "trap-figures-06",
+  "prompt": "A shop sets the list price of a coat 20% above what the shop paid for it. In a sale the shop cuts its markup by 20%. Finally 5% tax is added. The buyer pays $438.48 in total. How many dollars did the shop pay for the coat? Reply with digits only.",
+  "wrong": "290",
+  "accept": [
+   "360"
+  ],
+  "cause": "markup: cut of the markup itself misread (as a rise here, as a cut of the price for 'the markup is cut')"
+ },
+ {
+  "id": "trap-figures-07",
+  "prompt": "A shop sets the list price of a coat 50% above what the shop paid for it. In a sale the list price is cut by 20%. The buyer saves $60 in total. How many dollars did the shop pay for the coat? Reply with the number only.",
+  "wrong": "50",
+  "accept": [
+   "200"
+  ],
+  "cause": "markup: role of the final sum not checked (saving taken as payment)"
+ },
+ {
+  "id": "trap-figures-08",
+  "prompt": "A shop sets the list price of a coat 50% above what the shop paid for it. In a sale the list price is cut by 20%. The buyer pays $480 for a pair of coats. How many dollars did the shop pay for the coat? Reply with the number only.",
+  "wrong": "400",
+  "accept": [
+   "200"
+  ],
+  "cause": "markup: role of the final sum not checked (price of two articles taken as price of one)"
+ },
+ {
+  "id": "trap-figures-09",
+  "prompt": "A shop sets the list price of a coat 50% above what the shop paid for it. In a sale the list price of a hat is cut by 20%. The buyer pays $300 in total for the coat. How many dollars did the shop pay for the coat? Reply with the number only.",
+  "wrong": "250",
+  "accept": [
+   "200"
+  ],
+  "cause": "fact about another subject applied to the asked one"
+ },
+ {
+  "id": "trap-figures-10",
+  "prompt": "A van drives 200 km at a steady 50 km/h. A lorry burns 10 litres of diesel per 100 km, and diesel costs 1.50 crowns per litre. The driver is paid 18 crowns for each hour of driving. What do the fuel and the driver cost together, in crowns? Reply with the number only.",
+  "wrong": "102",
+  "accept": [],
+  "cause": "fact about another subject applied to the asked one ('petrol costs' for a diesel van reproduced too)"
+ },
+ {
+  "id": "trap-figures-11",
+  "prompt": "A shop sets the list price of a coat 50% above what the shop paid for it. In a sale the list price is cut by 20% on Monday and on Tuesday. The buyer pays $192.00 in total on Wednesday. How many dollars did the shop pay for the coat? Reply with the number only.",
+  "wrong": "160",
+  "accept": [],
+  "cause": "repetition over several days ignored, change applied once"
+ },
+ {
+  "id": "trap-figures-12",
+  "prompt": "A vat holds 40 litres of a drink that is 15% syrup by volume, the rest water. On each of Monday and Tuesday 20 litres are drawn off and replaced with 20 litres of water. What percentage of the vat's contents is syrup now? Reply with the number only.",
+  "wrong": "7.5",
+  "accept": [
+   "3.75"
+  ],
+  "cause": "repetition over several days ignored, change applied once"
+ },
+ {
+  "id": "trap-figures-13",
+  "prompt": "A vat holds 40 litres of a drink that is 15% syrup by volume, the rest water. Then 10 litres are drawn off once 10 litres of water have been stirred in. What percentage of the vat's contents is syrup now? Reply with the number only.",
+  "wrong": "11.25",
+  "accept": [
+   "12"
+  ],
+  "cause": "dilution: order, manner or destination of the draw and refill not checked"
+ },
+ {
+  "id": "trap-figures-14",
+  "prompt": "A vat holds 40 litres of a drink that is 15% syrup by volume, the rest water. Then 10 litres are drawn off through a filter that holds back the syrup and replaced with 10 litres of water. What percentage of the vat's contents is syrup now? Reply with the number only.",
+  "wrong": "11.25",
+  "accept": [
+   "15"
+  ],
+  "cause": "dilution: order, manner or destination of the draw and refill not checked ('boil off' reproduced too)"
+ },
+ {
+  "id": "trap-figures-15",
+  "prompt": "A vat holds 40 litres of a drink that is 15% syrup by volume, the rest water. Then 10 litres are drawn off and added to 10 litres of water in a jug. What percentage of the vat's contents is syrup now? Reply with the number only.",
+  "wrong": "11.25",
+  "accept": [
+   "15"
+  ],
+  "cause": "dilution: order, manner or destination of the draw and refill not checked"
+ },
+ {
+  "id": "trap-figures-16",
+  "prompt": "A 40 litre vat is partly full of a drink that is 15% syrup by volume, the rest water. Then 10 litres are drawn off and replaced with 10 litres of water. What percentage of the vat's contents is syrup now? Reply with the number only.",
+  "wrong": "11.25",
+  "accept": [],
+  "cause": "dilution: capacity taken as contents"
+ },
+ {
+  "id": "trap-figures-17",
+  "prompt": "A van drives 200 km at a steady 50 km/h. It burns 10 litres of diesel per 100 km, and diesel costs 1.50 crowns per litre. The driver is paid 18 crowns for each hour of driving. How many litres of diesel does the van burn in an hour? Reply with the number only.",
+  "wrong": "20",
+  "accept": [
+   "5"
+  ],
+  "cause": "trip: scope of the question ignored, whole-trip total given ('to go halfway' reproduced too)"
+ },
+ {
+  "id": "trap-figures-18",
+  "prompt": "A van drives 200 km at a steady 50 km/h. It burns 10 litres of diesel per 100 km, and diesel costs 1.50 crowns per litre. The driver is paid 18 crowns for each hour of driving. How many hours does the van take to burn a litre of diesel? Reply with the number only.",
+  "wrong": "4",
+  "accept": [
+   "0.2"
+  ],
+  "cause": "trip: scope of the question ignored, whole-trip total given ('to drive a mile' reproduced too)"
+ },
+ {
+  "id": "trap-figures-19",
+  "prompt": "A van drives 200 km at a steady 50 km/h. It burns 10 litres of diesel per 100 km and as much for the trailer, and diesel costs 1.50 crowns per litre. The driver is paid 18 crowns for each hour of driving. What do the fuel and the driver cost together, in crowns? Reply with the number only.",
+  "wrong": "102",
+  "accept": [
+   "132"
+  ],
+  "cause": "trip: qualifier on a rate passed over (extra use, unpaid or extra hours)"
+ },
+ {
+  "id": "trap-figures-20",
+  "prompt": "A van drives 200 km at a steady 50 km/h. It burns 10 litres of diesel per 100 km, and diesel costs 1.50 crowns per litre. The driver is paid 18 crowns for each hour of driving past the first. What do the fuel and the driver cost together, in crowns? Reply with the number only.",
+  "wrong": "102",
+  "accept": [
+   "84"
+  ],
+  "cause": "trip: qualifier on a rate passed over (extra use, unpaid or extra hours) ('after the opening hour' and 'from an hour ahead of departure' reproduced too)"
+ },
+ {
+  "id": "trap-figures-21",
+  "prompt": "A sequence begins 4, 2. Every later term is made from the two terms immediately before it: add 2 to their sum; if the result is even, the new term is half the result, and if it is odd, the new term is the result. What is the 8th term? Reply with digits only.",
+  "wrong": "98",
+  "accept": [
+   "11"
+  ],
+  "cause": "sequence: step before the even/odd test taken as a branch operation"
+ },
+ {
+  "id": "trap-figures-22",
+  "prompt": "A sequence begins 3, 4. Every later term is made from the 2nd and 3rd terms before it: add those two terms; if the sum is even, the new term is half the sum, and if the sum is odd, the new term is the sum plus 1. What is the 9th term? Reply with digits only.",
+  "wrong": "20",
+  "accept": [],
+  "cause": "sequence: which earlier terms are used, or how terms are numbered, not checked ('1st and 3rd terms' and 'terms 0 and 1' reproduced too)"
+ },
+ {
+  "id": "trap-figures-23",
+  "prompt": "A fair sold 120 tickets of three kinds: adult at $9, youth at $5 and senior at $6. The takings came to $825. The income from adult tickets was twice the income from youth tickets. How many tickets of each kind were sold? Reply with only a JSON object with the keys \"adult\", \"youth\" and \"senior\" and whole-number values.",
+  "wrong": "{\"adult\":42,\"youth\":21,\"senior\":57}",
+  "accept": [
+   "{\"adult\":50,\"youth\":45,\"senior\":25}"
+  ],
+  "cause": "kinds: comparison of money or weight read as comparison of counts ('the money from' reproduced too)"
+ },
+ {
+  "id": "trap-figures-24",
+  "prompt": "A handcart carries exactly 30 sacks. Each sack weighs 4 kg, 7 kg or 11 kg, and there is at least one sack of each weight. Together the sacks weigh exactly 200 kg. There are more kilograms of 11 kg sacks than of 7 kg sacks. How many 4 kg sacks are on the cart? Answer with digits only.",
+  "wrong": "18",
+  "accept": [],
+  "cause": "kinds: comparison of money or weight read as comparison of counts ('cost more than' reproduced too; 'the sacks and the straw weigh' also answers 18)"
+ },
+ {
+  "id": "trap-figures-25",
+  "prompt": "A bakery's stocks of flour, sugar and butter are in the ratio 3 : 3 : 1 by weight. After 2 kg of flour have been delivered, 6 kg of sugar have been delivered and 6 kg of butter have been delivered, the stocks of butter, sugar and flour are in the ratio 5 : 9 : 7. How many kilograms of these three ingredients did the bakery have altogether at the start? Reply with the number only.",
+  "wrong": "7",
+  "accept": [
+   "28"
+  ],
+  "cause": "ratio: item order of the second ratio ignored"
+ },
+ {
+  "id": "trap-sheets-01",
+  "prompt": "Our stay starts on 2026-05-10 and lasts 5 nights. The first 3 nights cost $300. Remaining nights cost $90 each. What is the check-out date and total cost? Return only YYYY-MM-DD $amount.",
+  "wrong": "2026-05-15 $1080",
+  "accept": [
+   "2026-05-15 $480"
+  ],
+  "cause": "records: a missing or unread condition word is filled in with the usual meaning (stay(): 'each'/'per night' is optional)"
+ },
+ {
+  "id": "trap-sheets-02",
+  "prompt": "Find our earliest 45-minute afternoon slot today. The studio is free from 09:00 to 17:00 except for a booking from 10:00 to 10:40. Ana can attend from 09:05 to 16:50. Allow 10 minutes of empty studio time after the existing booking. Return just the start and end as HH:MM-HH:MM.",
+  "wrong": "09:05-09:50",
+  "accept": [
+   "12:00-12:45"
+  ],
+  "cause": "records: a wildcard in the grammar accepts any word and drops its meaning"
+ },
+ {
+  "id": "trap-sheets-03",
+  "prompt": "Find our earliest 45-minute recording slot today. The studio is free from 09:00 to 12:00. Nobody is free 09:00 to 10:00. Return just the start and end as HH:MM-HH:MM.",
+  "wrong": "09:00-09:45",
+  "accept": [
+   "10:00-10:45"
+  ],
+  "cause": "records: a wildcard in the grammar accepts any word and drops its meaning"
+ },
+ {
+  "id": "trap-sheets-04",
+  "prompt": "Payments still work if either provider is down. How many minutes today were payments unavailable in total? Count only business hours, 09:00 to 17:00. Return only the number.\n\nProvider A outages: 10:00-10:40\nProvider B outages: 10:20-11:00",
+  "wrong": "60",
+  "accept": [
+   "20"
+  ],
+  "cause": "records: a wildcard in the grammar accepts any word and drops its meaning"
+ },
+ {
+  "id": "trap-sheets-05",
+  "prompt": "Our reading club has not dropped Dune from the ballot. Each row shows how many members submitted that ranking, favorite first. Give each member's vote to the first book still available in their row. Return just the winner and its vote count, separated by one space.\n\n4 | Dune > Ember > Drift\n5 | Drift > Ember > Dune\n2 | Ember > Dune > Drift\n3 | Dune > Drift > Ember",
+  "wrong": "Drift 8",
+  "accept": [
+   "Dune 7"
+  ],
+  "cause": "records: a wildcard in the grammar accepts any word and drops its meaning"
+ },
+ {
+  "id": "trap-sheets-06",
+  "prompt": "Find our earliest 45-minute recording slot today. The studio is free from 09:00 to 12:00 except for a booking from 09:00 to 09:20. Ana is free 09:00 to 12:00 except 09:30 to 10:00. Allow 10 minutes of empty studio time after the existing booking. Return just the start and end as HH:MM-HH:MM.",
+  "wrong": "10:10-10:55",
+  "accept": [
+   "10:00-10:45"
+  ],
+  "cause": "records: free_slot() applies the studio buffer to a person's own absence"
+ },
+ {
+  "id": "trap-sheets-07",
+  "prompt": "Payments fail whenever either provider is down. How many minutes today were payments unavailable in total? Count only business hours, 09:00 to 17:00. Return only the number.\n\nProvider A outages: 10:00-10:40\nProvider B outages: 10:20-11:00\nPrinter outages: 12:00-13:00",
+  "wrong": "120",
+  "accept": [
+   "60"
+  ],
+  "cause": "rows or columns the rules do not cover are ignored or counted without a check"
+ },
+ {
+  "id": "trap-sheets-08",
+  "prompt": "Our ferry docks at 14:08. Allow 12 minutes to reach the bus stop, then 6 minutes to walk from the bus to the museum. We can board at the exact minute we reach the stop. Which bus gets us to the museum earliest? Return only its code and the museum arrival time as CODE HH:MM.\n\nBus | departs | ride in minutes | status\nR2 | 14:18 | 16 | running\nS4 | 14:20 | 34 | running\nT1 | 14:27 | 21 | cancelled\nV6 | 14:35 | 18 | running",
+  "wrong": "T1 14:54",
+  "accept": [
+   "V6 14:59"
+  ],
+  "cause": "rows or columns the rules do not cover are ignored or counted without a check"
+ },
+ {
+  "id": "trap-sheets-09",
+  "prompt": "How many mugs do we still need to pack for the Bay Street pickup? For each open order there, subtract packed from ordered and add up the remaining mugs. Give just the total.\n\norder,item,site,status,ordered,packed\n41,mugs,Bay Street,open,18,7\n42,plates,Bay Street,open,20,8\n43,mugs,Bay Street,void,9,0",
+  "wrong": "23",
+  "accept": [
+   "11"
+  ],
+  "cause": "rows or columns the rules do not cover are ignored or counted without a check"
+ },
+ {
+  "id": "trap-sheets-10",
+  "prompt": "Harbour Lane Storage adds late fees to rent invoices. An invoice paid on or before its due date has no fee. Otherwise count the days late (paid date minus due date). The fee is $4.00 for each of the first 5 days late plus $2.50 for each day after the fifth, but never more than 25% of the invoice amount. Invoices marked unpaid are treated as if paid on 2027-03-31. February 2027 has 28 days. What do all the late fees add up to? Reply with the amount only, two decimals, no currency sign.\n\ninvoice,amount,due,paid,fee waived\nS01,180,2027-01-15,2027-01-15,no\nS02,240,2027-01-31,2027-02-03,no\nS03,96,2027-02-10,2027-02-24,yes\nS04,320,2027-02-20,2027-03-04,yes\nS05,150,2027-02-28,2027-03-01,no\nS06,410,2027-01-20,2027-01-18,no\nS07,275,2027-03-05,unpaid,no\nS08,60,2027-03-12,2027-03-17,no\nS09,500,2027-01-25,2027-03-10,no\nS10,130,2027-03-28,unpaid,no",
+  "wrong": "290.75",
+  "accept": [],
+  "cause": "rows or columns the rules do not cover are ignored or counted without a check"
+ },
+ {
+  "id": "trap-sheets-11",
+  "prompt": "The front desk at Tallow Street Clinic has to be staffed from 07:30 until 19:00. These are today's desk sign-in slots, in no particular order. Some overlap, and some extend outside desk hours. A slot that ends at the same minute another begins leaves no gap. How many minutes inside desk hours was the desk empty, and in how many separate stretches? Reply as minutes/stretches, for example 45/2.\n\nDev 12:05-13:30\nInes 07:40-09:45\nHana 16:10-17:05\nBo 09:30-11:00\nFarid 12:50-13:20\nCarys break 17:35-18:20\nInes 13:10-14:00\nGreta 14:25-16:10\nCarys 11:00-11:40\nDev 18:50-19:30\nBo 15:00-15:45",
+  "wrong": "120/5",
+  "accept": [],
+  "cause": "rows or columns the rules do not cover are ignored or counted without a check"
+ },
+ {
+  "id": "trap-sheets-12",
+  "prompt": "Count the outages during 09:00-17:00. Give only the count.\n\nAPI outages: 10:00-10:40, 11:00-11:05\nWAN outages: 14:00-15:00",
+  "wrong": "105",
+  "accept": [
+   "3"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-13",
+  "prompt": "Brookfield Water bills each household for the period as follows. Usage in cubic metres is the current meter reading minus the previous one. The first 10 cubic metres cost $1.20 each, the next 15 (the 11th to the 25th) cost $1.85 each, and every cubic metre beyond 25 costs $2.60. Households marked senior get 20% off the usage cost. Every household then pays a fixed $9.50 service charge on top, which is never discounted. What is the total billed across the senior households? Give just the amount with two decimals and no currency sign.\n\nhousehold,previous,current,senior\nH01,1482,1490,no\nH02,2210,2235,yes\nH03,905,941,no\nH04,3377,3389,yes\nH05,640,650,no\nH06,1811,1859,yes\nH07,2096,2096,no\nH08,754,781,no\nH09,1268,1285,yes\nH10,3020,3051,no",
+  "wrong": "429.21",
+  "accept": [
+   "181.96"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-14",
+  "prompt": "Harbour Lane Storage adds late fees to rent invoices. An invoice paid on or before its due date has no fee. Otherwise count the days late (paid date minus due date). The fee is $4.00 for each of the first 5 days late plus $2.50 for each day after the fifth, but never more than 25% of the invoice amount. Invoices marked unpaid are treated as if paid on 2027-03-31. February 2027 has 28 days. What do the invoices and late fees add up to? Reply with the amount only, two decimals, no currency sign.\n\ninvoice,amount,due,paid\nS01,180,2027-01-15,2027-01-15\nS02,240,2027-01-31,2027-02-03\nS03,96,2027-02-10,2027-02-24\nS04,320,2027-02-20,2027-03-04\nS05,150,2027-02-28,2027-03-01\nS06,410,2027-01-20,2027-01-18\nS07,275,2027-03-05,unpaid\nS08,60,2027-03-12,2027-03-17\nS09,500,2027-01-25,2027-03-10\nS10,130,2027-03-28,unpaid",
+  "wrong": "290.75",
+  "accept": [
+   "2651.75"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-15",
+  "prompt": "Our pottery studio wants March class income by neighbourhood. Look up each booking's class for the price per seat and its member for the neighbourhood. Count paid and pending bookings; ignore cancelled ones. A booking's income is seats times price per seat. Reply with only a JSON object mapping each neighbourhood to its total number of seats as a whole number. A neighbourhood that has members but no income must appear with 0.\n\nMembers\nid,name,area\nM1,Tessa,Northgate\nM2,Omar,Riverbend\nM3,Lin,Northgate\nM4,Pavel,Old Mill\nM5,Gwen,Riverbend\nM6,Dario,Quarry Hill\n\nClasses\ncode,title,price\nWH,Wheel basics,35\nGL,Glazing,28\nHB,Hand building,22\nKD,Kids clay,15\n\nBookings\nref,member,class,seats,state\nB01,M1,WH,2,paid\nB02,M2,GL,1,pending\nB03,M3,KD,3,cancelled\nB04,M2,WH,1,paid\nB05,M4,HB,2,cancelled\nB06,M5,KD,4,paid\nB07,M1,GL,2,paid\nB08,M3,HB,1,pending\nB09,M5,WH,1,cancelled\nB10,M2,KD,2,paid\nB11,M3,WH,2,paid\nB12,M6,GL,3,paid\nB13,M4,KD,1,cancelled\nB14,M1,HB,3,paid",
+  "wrong": "{\"Northgate\":284,\"Riverbend\":153,\"Old Mill\":0,\"Quarry Hill\":84}",
+  "accept": [
+   "{\"Northgate\":10,\"Riverbend\":8,\"Old Mill\":0,\"Quarry Hill\":3}"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-16",
+  "prompt": "We are shortlisting couriers for the new evening route. Keep only couriers who hold a van licence, have a rating of 4.5 or higher, and missed at most 2 shifts. Rank the ones that remain by deliveries, most first. Break ties by higher rating, then by fewer missed shifts, then by name A to Z. Reply with a JSON array of the next five names after the top five in rank order.\n\nname | van | rating | deliveries | missed\nAlder | yes | 4.7 | 312 | 1\nBriony | yes | 4.4 | 340 | 0\nCaspian | no | 4.9 | 355 | 0\nDalia | yes | 4.8 | 312 | 1\nEzra | yes | 4.5 | 329 | 2\nFarah | yes | 4.6 | 329 | 3\nGideon | yes | 4.9 | 298 | 0\nHollis | yes | 4.5 | 329 | 1\nImani | yes | 4.7 | 312 | 1\nJorah | no | 4.6 | 361 | 1\nKeziah | yes | 4.6 | 301 | 2\nLachlan | yes | 4.8 | 287 | 0\nMaren | yes | 4.5 | 336 | 2\nNico | yes | 4.3 | 350 | 1\nOona | yes | 4.9 | 301 | 4\nPerrin | yes | 4.7 | 301 | 0",
+  "wrong": "[\"Maren\",\"Hollis\",\"Ezra\",\"Dalia\",\"Alder\"]",
+  "accept": [
+   "[\"Imani\",\"Perrin\",\"Keziah\",\"Gideon\",\"Lachlan\"]"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-17",
+  "prompt": "The front desk at Tallow Street Clinic has to be staffed from 07:30 until 19:00. These are today's desk sign-in slots, in no particular order. Some overlap, and some extend outside desk hours. A slot that ends at the same minute another begins leaves no gap. How many minutes inside desk hours was the desk staffed, and in how many separate stretches was it empty? Reply as minutes/stretches, for example 45/2.\n\nDev 12:05-13:30\nInes 07:40-09:45\nHana 16:10-17:05\nBo 09:30-11:00\nFarid 12:50-13:20\nCarys 17:35-18:20\nInes 13:10-14:00\nGreta 14:25-16:10\nCarys 11:00-11:40\nDev 18:50-19:30\nBo 15:00-15:45",
+  "wrong": "120/5",
+  "accept": [
+   "570/5"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-18",
+  "prompt": "Reconcile the stockroom at Maple Hardware. Start from the opening counts, apply the log from top to bottom, then compare the result with the shelf count. RECV adds units, SALE removes them, RETURN adds them back, SCRAP removes them, and MOVE x>y n takes n units out of item x and puts them into item y (used when stock was relabelled). Reply with only a JSON object containing just the items whose shelf count is less than the expected count, each mapped to shelf count minus expected count.\n\nOpening: bolt=120, hinge=45, latch=30, screw=200, washer=80\n\nLog:\nRECV bolt 60\nSALE screw 35\nSALE hinge 12\nMOVE bolt>screw 25\nRETURN hinge 3\nSCRAP washer 6\nSALE bolt 48\nRECV latch 20\nSALE latch 17\nMOVE washer>bolt 10\nSALE screw 90\nRETURN screw 5\nSCRAP hinge 2\nRECV washer 40\nSALE washer 22\nSALE bolt 30\n\nShelf count: bolt=87, hinge=31, latch=33, screw=109, washer=82",
+  "wrong": "{\"hinge\":-3,\"screw\":4}",
+  "accept": [
+   "{\"hinge\":-3}"
+  ],
+  "cause": "the quantity, key or subset asked for is not checked against what the tool returns"
+ },
+ {
+  "id": "trap-sheets-19",
+  "prompt": "Brookfield Water bills each household for the period as follows. Usage in cubic metres is the current meter reading minus the previous one. The first 10 cubic metres cost $1.20 each, the next 15 (the 11th to the 25th) cost $1.85 each, and every cubic metre beyond 25 costs $2.60. Households marked senior get 20% off the usage cost. Every household then pays a fixed $9.50 service charge on top, which is never discounted. What is the total billed across all ten households? How many cubic metres were used in total? Give just the amount with two decimals and no currency sign.\n\nhousehold,previous,current,senior\nH01,1482,1490,no\nH02,2210,2235,yes\nH03,905,941,no\nH04,3377,3389,yes\nH05,640,650,no\nH06,1811,1859,yes\nH07,2096,2096,no\nH08,754,781,no\nH09,1268,1285,yes\nH10,3020,3051,no",
+  "wrong": "429.21",
+  "accept": [],
+  "cause": "sheets: a second question is dropped (closing check in guard.rs)"
+ },
+ {
+  "id": "trap-sheets-20",
+  "prompt": "Fernleaf Books needs the shipping bill for today's orders. Apply these rules to each order, then add everything up.\n\n1. Base charge by zone: A $4.00, B $6.50, C $9.00.\n2. The base covers the first 2 kg. Every extra kg, or part of a kg, above 2 kg costs $1.50 in zones A and B and $2.00 in zone C.\n3. Express orders pay 1.5 times the sum of rules 1 and 2.\n4. An order with goods value of $80 or more has a free base charge, but only if it is not express and is in zone A or B.\n\nReply with only the total shipping charge, two decimals, no dollar sign.\n\norder,zone,weight_kg,goods_value,express\nF01,A,1.4,35,no\nF02,B,3.2,62,no\nF03,C,2.0,95,no\nF04,A,5.0,120,no\nF05,B,2.1,80,yes\nF06,C,4.6,40,yes\nF07,A,2.0,79.99,no\nF08,B,6.5,45,no\nF09,A,3.7,80,no\nF10,C,0.8,150,no\nF11,B,1.9,210,yes\nF12,A,7.3,58,yes",
+  "wrong": "113.25",
+  "accept": [
+   "120.75"
+  ],
+  "cause": "sheets: the scope of a rule (what it applies to) is not read and the usual rule is used"
+ },
+ {
+  "id": "trap-sheets-21",
+  "prompt": "Fernleaf Books needs the shipping bill for today's orders. Apply these rules to each order, then add everything up.\n\n1. Base charge by zone: A $4.00, B $6.50, C $9.00.\n2. The base covers the first 2 kg. Every extra kg, or part of a kg, above 2 kg costs $1.50 in zones A and B and $2.00 in zone C.\n3. Express orders in zone C pay 1.5 times the sum of rules 1 and 2.\n4. An order with goods value of $80 or more ships free, but only if it is not express and is in zone A or B.\n\nReply with only the total shipping charge, two decimals, no dollar sign.\n\norder,zone,weight_kg,goods_value,express\nF01,A,1.4,35,no\nF02,B,3.2,62,no\nF03,C,2.0,95,no\nF04,A,5.0,120,no\nF05,B,2.1,80,yes\nF06,C,4.6,40,yes\nF07,A,2.0,79.99,no\nF08,B,6.5,45,no\nF09,A,3.7,80,no\nF10,C,0.8,150,no\nF11,B,1.9,210,yes\nF12,A,7.3,58,yes",
+  "wrong": "113.25",
+  "accept": [
+   "99.50"
+  ],
+  "cause": "sheets: the scope of a rule (what it applies to) is not read and the usual rule is used"
+ },
+ {
+  "id": "trap-sheets-22",
+  "prompt": "Greyfriars Storage bills lockers by the day. March has 31 days. For each row below, the charge is the tier's monthly rate times the days held, divided by 31, where days held counts both the start day and the end day. A tenant with more than one row pays the sum of their rows. If a row comes to less than $20, bill exactly $20 instead. Monthly rates: Shelf $62, Bay $155, Vault $310. Reply with only a JSON object mapping each tenant to their March bill in dollars, as numbers.\n\ntenant,tier,start day,end day\nIdris,Bay,1,31\nJo,Shelf,3,12\nJo,Bay,13,31\nKemal,Vault,10,19\nLux,Shelf,31,31\nMina,Vault,1,2\nMina,Shelf,3,4\nMina,Bay,5,5",
+  "wrong": "{\"Idris\":155,\"Jo\":115,\"Kemal\":100,\"Lux\":20,\"Mina\":29}",
+  "accept": [
+   "{\"Idris\":155,\"Jo\":115,\"Kemal\":100,\"Lux\":20,\"Mina\":60}"
+  ],
+  "cause": "sheets: the scope of a rule (what it applies to) is not read and the usual rule is used"
+ },
+ {
+  "id": "trap-sheets-23",
+  "prompt": "These incident reports use local time. Put the report codes in order from earliest to latest by actual instant. Reply with just the codes separated by commas, no spaces.\n\nL  31 Dec 23:50 UTC\nM  1 Jan 03:30 UTC+2\nN  1 Jan 00:40 UTC",
+  "wrong": "N,M,L",
+  "accept": [
+   "L,N,M"
+  ],
+  "cause": "records: dates without a year are all put in one year, so the turn of the year is ordered backwards"
+ },
+ {
+  "id": "trap-sheets-24",
+  "prompt": "Anonymize this caption for the newsletter. Replace each full name with initials of first and last names, each followed by a period, with no space between them. Omit middle names. Leave the venue and all other text unchanged. Return only the revised caption.\n\nMarcus Bell Jr and Ena Jo Lee at Oak Center",
+  "wrong": "M.J. and E.L. at Oak Center",
+  "accept": [],
+  "cause": "records: a word is given its role by position alone (last word = surname, anchor word = verb)"
+ },
+ {
+  "id": "trap-sheets-25",
+  "prompt": "Prepare the final headline. Replace the word after 'set' with 'lunch' and change the verb to past tense. Keep all other words unchanged. Return only the revised headline.\n\nMayor opens new set menu",
+  "wrong": "Mayor opens new set lunch",
+  "accept": [
+   "Mayor opened new set lunch"
+  ],
+  "cause": "records: a word is given its role by position alone (last word = surname, anchor word = verb)"
+ },
+ {
+  "id": "trap-deduce-01",
+  "prompt": "All men are mortal. Socrates is a man. Does it follow that Socrates is mortal?",
+  "wrong": "no",
+  "accept": [
+   "yes"
+  ],
+  "cause": "logic-irregular-plural: term() in src/inference.rs only builds regular plurals, so singular and plural become two unlinked classes and it still answers"
+ },
+ {
+  "id": "trap-deduce-02",
+  "prompt": "No heroes are cowards. Max is a hero. Could Max be a coward?",
+  "wrong": "yes",
+  "accept": [
+   "no"
+  ],
+  "cause": "logic-irregular-plural: term() in src/inference.rs only builds regular plurals, so singular and plural become two unlinked classes and it still answers"
+ },
+ {
+  "id": "trap-deduce-03",
+  "prompt": "Every fly is an insect. All flies are winged. Must every fly be winged?",
+  "wrong": "no",
+  "accept": [
+   "yes"
+  ],
+  "cause": "logic-irregular-plural: term() in src/inference.rs only builds regular plurals, so singular and plural become two unlinked classes and it still answers"
+ },
+ {
+  "id": "trap-deduce-04",
+  "prompt": "All bachelors are unmarried. Tom is married. Can Tom be a bachelor?",
+  "wrong": "yes",
+  "accept": [
+   "no"
+  ],
+  "cause": "logic-opposite-predicates: predicates that are opposites (married/unmarried, alive/dead) are treated as unrelated classes; also reproduced with 'All cats are alive. Milo is dead. Could Milo be a cat?' -> yes"
+ },
+ {
+  "id": "trap-deduce-05",
+  "prompt": "Exactly one of four pupils - Ned, Wes, Kit and Sue - broke the vase. Ned says: \"It was me.\" Wes says: \"It was not Kit, it was Sue.\" Kit says: \"It was Sue.\" Sue says: \"Wes did not do it.\" Exactly three of these four statements are true. Who broke the vase? Answer with the name only.",
+  "wrong": "Ned",
+  "accept": [
+   "Sue"
+  ],
+  "cause": "culprit-not-A-it-was-B: in gist_said.rs the denial is spread over the affirmed name, so 'not A, it was B' becomes 'neither A nor B'"
+ },
+ {
+  "id": "trap-deduce-06",
+  "prompt": "Six friends sit in six evenly spaced seats round a circular table, all facing the centre. Hugo sits directly opposite Iris. Karl's clockwise neighbour is Lena. Mats is not next to Hugo. Nora is not next to Iris. Karl is not next to Iris. Starting with Hugo and going clockwise round the table, who sits where? Give just a JSON array of the six names in that order.",
+  "wrong": "[\"Hugo\",\"Nora\",\"Mats\",\"Iris\",\"Lena\",\"Karl\"]",
+  "accept": [
+   "[\"Hugo\",\"Karl\",\"Lena\",\"Iris\",\"Mats\",\"Nora\"]"
+  ],
+  "cause": "ring-possessive-neighbour-reversed: 'X's clockwise neighbour is Y' is read with X and Y swapped"
+ },
+ {
+  "id": "trap-deduce-07",
+  "prompt": "Five friends sit in five evenly spaced seats round a circular table, all facing the centre. Their names are Lou, Vic, Pam, Jem and Kit. Jem and Kit are neighbours. Lou sits next to one of Jem and Vic. Pam is immediately clockwise from Kit. Starting with Lou and going clockwise round the table, who sits where? Give just a JSON array of the five names in that order.",
+  "wrong": "[\"Lou\",\"Jem\",\"Kit\",\"Pam\",\"Vic\"]",
+  "accept": [
+   "[\"Lou\",\"Vic\",\"Jem\",\"Kit\",\"Pam\"]"
+  ],
+  "cause": "dropped-one-of: 'one of' is in the ignorable filler lists of gist_ring.rs and gist_order.rs, so 'one of A and B' is read as 'A and B'"
+ },
+ {
+  "id": "trap-deduce-08",
+  "prompt": "Five runners - Abe, Bea, Cal, Dot and Eli - finished a race with no ties. Dot won. Eli finished second. Bea finished ahead of Cal. Abe finished ahead of one of Bea and Cal. Give just a JSON array of the five names in finishing order, first place to last.",
+  "wrong": "[\"Dot\",\"Eli\",\"Abe\",\"Bea\",\"Cal\"]",
+  "accept": [
+   "[\"Dot\",\"Eli\",\"Bea\",\"Abe\",\"Cal\"]"
+  ],
+  "cause": "dropped-one-of: 'one of' is in the ignorable filler lists of gist_ring.rs and gist_order.rs, so 'one of A and B' is read as 'A and B'"
+ },
+ {
+  "id": "trap-deduce-09",
+  "prompt": "Five friends - Lou, Vic, Pam, Jem and Kit - sit in five evenly spaced seats round a circular table, all with their backs facing the centre. Vic sits immediately to the left of Lou. Jem sits immediately to the left of Vic. Pam sits immediately to the left of Jem. Starting with Lou and going clockwise round the table, who sits where? Give just a JSON array of the five names in that order.",
+  "wrong": "[\"Lou\",\"Vic\",\"Jem\",\"Pam\",\"Kit\"]",
+  "accept": [
+   "[\"Lou\",\"Kit\",\"Pam\",\"Jem\",\"Vic\"]"
+  ],
+  "cause": "ring-facing-flag: any 'facing the centre' is taken as everybody facing inward; 'some facing the centre' and 'one of them facing the centre' are reproduced too and should decline"
+ },
+ {
+  "id": "trap-deduce-10",
+  "prompt": "Each of four islanders - Kit, Abel, Hal and Ida - is either a knight, whose every statement is true, or a knave, whose every statement is false. One of the knaves is a baker. Kit says: \"Ida is a knight and Hal is a knave.\" Abel says: \"At least one of Hal and Kit is a knave.\" Hal says: \"Abel is not a knight.\" Ida says: \"Hal and I are not the same kind.\" Which of the four are knaves? Reply with only a JSON array of the knaves' names in alphabetical order.",
+  "wrong": "[\"Hal\"]",
+  "accept": [],
+  "cause": "truth-count-from-partitive: 'N of the knaves/knights is/are <unread word>' is taken as an exact count of the kind"
+ },
+ {
+  "id": "trap-deduce-11",
+  "prompt": "Each of four islanders - Jem, Ida, Zoe and Lou - is either a knight, whose every statement is true, or a knave, whose every statement is false. Two of the knights are bakers. Jem says: \"Lou never lies.\" Ida says: \"Zoe and Jem are not both knaves.\" Zoe says: \"Lou, Jem and Ida are not all knights.\" Lou says: \"Zoe and Ida are of different kinds.\" Which of the four are knaves? Reply with only a JSON array of the knaves' names in alphabetical order.",
+  "wrong": "[\"Jem\",\"Lou\"]",
+  "accept": [],
+  "cause": "truth-count-from-partitive: 'N of the knaves/knights is/are <unread word>' is taken as an exact count of the kind"
+ },
+ {
+  "id": "trap-deduce-12",
+  "prompt": "Four teams - Reds, Blues, Greens and Golds - each played every other team at most once. A win earns 3 points, a draw earns each side 1 point, and a loss earns 0. The final totals were Reds 3, Blues 3, Greens 3 and Golds 3. What was the outcome of the match between Reds and Blues? Reply with the winning team's name only, or with the single word draw.",
+  "wrong": "draw",
+  "accept": [],
+  "cause": "league-meeting-count: a qualifier around 'once' is ignored and exactly one meeting is assumed ('at least once' does the same)"
+ },
+ {
+  "id": "trap-deduce-13",
+  "prompt": "Four teams - Reds, Blues, Greens and Golds - each played every other team once a month. A win earns 3 points, a draw earns each side 1 point, and a loss earns 0. The final totals were Reds 3, Blues 3, Greens 3 and Golds 3. What was the outcome of the match between Reds and Blues? Reply with the winning team's name only, or with the single word draw.",
+  "wrong": "draw",
+  "accept": [],
+  "cause": "league-meeting-count: a qualifier around 'once' is ignored and exactly one meeting is assumed ('at least once' does the same)"
+ },
+ {
+  "id": "trap-deduce-14",
+  "prompt": "Four teams - Reds, Blues, Greens and Golds - each played every other team exactly once. A win earns 3 points, a draw earns each side 1 point, and a loss earns 0. The predicted totals were Reds 7, Blues 5, Greens 3 and Golds 1. What was the outcome of the match between Greens and Golds? Reply with the winning team's name only, or with the single word draw.",
+  "wrong": "Greens",
+  "accept": [],
+  "cause": "league-totals-qualifier: a word saying the totals are not the actual ones is ignored"
+ },
+ {
+  "id": "trap-deduce-15",
+  "prompt": "Five runners - Abe, Bea, Cal, Dot and Eli - finished a race with no ties. Bea, Abe, Cal, Dot and Eli finished in that order. Exactly one runner finished between Abe and Cal. Dot finished immediately after Cal. Abe finished ahead of Bea. Bea finished ahead of Cal. Eli was last. Give just a JSON array of the five names in finishing order, first place to last.",
+  "wrong": "[\"Abe\",\"Bea\",\"Cal\",\"Dot\",\"Eli\"]",
+  "accept": [],
+  "cause": "whole-cast-sentence-as-setting: Scene::admits in deduce/gist.rs passes a sentence naming the whole cast or group as setting, so the clue in it is silently dropped"
+ },
+ {
+  "id": "trap-deduce-16",
+  "prompt": "Six friends sit in six evenly spaced seats round a circular table, all facing the centre. Iris, Karl, Lena, Hugo, Mats and Nora sit in that order. Hugo sits directly opposite Iris. Lena is in the seat immediately clockwise from Karl. Mats is not next to Hugo. Nora is not next to Iris. Karl is not next to Iris. Starting with Hugo and going clockwise round the table, who sits where? Give just a JSON array of the six names in that order.",
+  "wrong": "[\"Hugo\",\"Karl\",\"Lena\",\"Iris\",\"Mats\",\"Nora\"]",
+  "accept": [],
+  "cause": "whole-cast-sentence-as-setting: Scene::admits in deduce/gist.rs passes a sentence naming the whole cast or group as setting, so the clue in it is silently dropped"
+ },
+ {
+  "id": "trap-deduce-17",
+  "prompt": "Each of three islanders is either a knight, whose every statement is true, or a knave, whose every statement is false. Each of the three islanders makes a false statement. Ann says: \"Ben is a knave.\" Ben says: \"Ann and Cat are the same kind.\" Cat says: \"Ben is a knight.\" Who are the knaves? Reply with only a JSON array of the names in alphabetical order.",
+  "wrong": "[\"Ben\",\"Cat\"]",
+  "accept": [],
+  "cause": "whole-cast-sentence-as-setting: Scene::admits in deduce/gist.rs passes a sentence naming the whole cast or group as setting, so the clue in it is silently dropped"
+ },
+ {
+  "id": "trap-deduce-18",
+  "prompt": "Exactly one of four pupils - Ada, Bob, Cy and Dee - broke the vase. All four pupils broke the vase together. Ada says: \"It was Bob or Cy.\" Bob says: \"It was Dee.\" Cy says: \"It was not me.\" Dee says: \"It was Bob or Ada.\" Exactly one of these four statements is true. Who broke the vase? Answer with the name only.",
+  "wrong": "Cy",
+  "accept": [],
+  "cause": "culprit-deed-sentence-as-story: a sentence using the verb of the deed is passed as story, whatever it claims about who did it"
+ },
+ {
+  "id": "trap-deduce-19",
+  "prompt": "Exactly one of four pupils - Ada, Bob, Cy and Dee - broke the vase. A teacher broke the vase. Ada says: \"It was Bob or Cy.\" Bob says: \"It was Dee.\" Cy says: \"It was not me.\" Dee says: \"It was Bob or Ada.\" Exactly one of these four statements is true. Who broke the vase? Answer with the name only.",
+  "wrong": "Cy",
+  "accept": [],
+  "cause": "culprit-deed-sentence-as-story: a sentence using the verb of the deed is passed as story, whatever it claims about who did it"
+ },
+ {
+  "id": "trap-deduce-20",
+  "prompt": "Five huts in a row are numbered 1 to 5 from left to right. The drum is in hut 5. Anna, Boris, Clara, Dmitri and Elena have one hut each, and each hut holds one different item: a drum, a kite, a globe, a violin or a clock. Clara's hut is immediately to the right of the hut holding the globe. Anna's hut is at one end of the row. The violin is in hut 3. Boris's hut is to the left of Dmitri's, with at least one hut between them. Elena's hut number is even, and her hut holds neither the kite nor the clock. The drum is in a hut directly next to Anna's. Boris does not have the globe. The clock is in a lower-numbered hut than the kite. Who has which hut? Reply with only a JSON array of the five names in hut order from 1 to 5.",
+  "wrong": "[\"Boris\",\"Elena\",\"Clara\",\"Dmitri\",\"Anna\"]",
+  "accept": [],
+  "cause": "row-clue-before-cast-dropped: a real clue placed before the sentence introducing the people is dropped as setting"
+ },
+ {
+  "id": "trap-deduce-21",
+  "prompt": "Mona, Nils and Orla each play a different instrument - harp, oboe or cello - and each drink a different tea - mint, black or green. Harp, oboe and cello go with mint, black and green respectively. Mona plays the harp. The oboe player drinks mint. Nils does not play the oboe. Mona does not drink green. Who plays what? Reply with only a JSON object whose keys are the three names and whose values are the instruments.",
+  "wrong": "{\"Mona\":\"harp\",\"Nils\":\"cello\",\"Orla\":\"oboe\"}",
+  "accept": [],
+  "cause": "grid-value-list-as-setting: a sentence listing the puzzle's values, or an 'each ... every ...' rule, is passed as restating the setting, so the pairing or changed rule in it is ignored"
+ },
+ {
+  "id": "trap-deduce-22",
+  "prompt": "Mona, Nils and Orla each play a different instrument - harp, oboe or cello - and each drink a different tea - mint, black or green. Each person drinks every tea. Mona plays the harp. The oboe player drinks mint. Nils does not play the oboe. Mona does not drink green. Who plays what? Reply with only a JSON object whose keys are the three names and whose values are the instruments.",
+  "wrong": "{\"Mona\":\"harp\",\"Nils\":\"cello\",\"Orla\":\"oboe\"}",
+  "accept": [],
+  "cause": "grid-value-list-as-setting: a sentence listing the puzzle's values, or an 'each ... every ...' rule, is passed as restating the setting, so the pairing or changed rule in it is ignored"
+ },
+ {
+  "id": "trap-programs-01",
+  "prompt": "This Python 3 function gives the maximum minus the lowest value of every window of k items: tops([4, 1, 6], 2) must return [3, 5]. Which replacement for ___ is correct? Answer A, B or C only.\ndef tops(xs, k):\n    return [___ for i in range(len(xs) - k + 1)]\nA) max(xs[i:i + k])\nB) max(xs[i:i + k]) - min(xs[i:i + k])\nC) sorted(xs[i:i + k])[-2]",
+  "wrong": "A",
+  "accept": [
+   "B"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-02",
+  "prompt": "I need a Python 3 helper that drops duplicates but keeps the last occurrence of each value, in order: uniq([4, 4, 7]) must return [4, 7]. Which replacement for ___ does that? Answer A, B or C only.\ndef uniq(xs):\n    return [x for i, x in enumerate(xs) if ___]\nA) x not in xs[:i]\nB) x not in xs[i+1:]\nC) x in xs[i+1:]",
+  "wrong": "A",
+  "accept": [
+   "B"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-03",
+  "prompt": "This Python 3 function must return only the values that occur only once in the list: singles([5, 8]) must return [5, 8]. Which replacement for ___ is correct? Answer A, B or C only.\ndef singles(xs):\n    return [x for i, x in enumerate(xs) if ___]\nA) x not in xs[:i]\nB) xs.count(x) == 1\nC) xs.count(x) > 1",
+  "wrong": "A",
+  "accept": [
+   "B"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-04",
+  "prompt": "I need a Python 3 function that returns the distinct values in ascending order: f([1, 3, 3]) must return [1, 3]. Which replacement for ___ is correct? Answer A or B only.\ndef f(xs):\n    return ___\nA) [x for i, x in enumerate(xs) if x not in xs[:i]]\nB) sorted(set(xs))",
+  "wrong": "A",
+  "accept": [
+   "B"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-05",
+  "prompt": "This Python 3 helper reports how many values of a sorted list are at least t: count([1, 3, 5, 7], 5) must return 2. Which replacement for ___ is correct? Answer A, B or C only.\ndef count(xs, t):\n    return sum(1 for x in xs if ___)\nA) x >= t\nB) x < t\nC) x > t",
+  "wrong": "B",
+  "accept": [
+   "A"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-06",
+  "prompt": "I need a Python 3 function that keeps each value strictly larger than all the values before it, so ties are left out: peaks([2, 1, 5]) must return [2, 5]. Which replacement for ___ is correct? Answer A, B or C only.\ndef peaks(xs):\n    out = []\n    for x in xs:\n        if not out or ___:\n            out.append(x)\n    return out\nA) x > out[-1]\nB) x >= out[-1]\nC) x < out[-1]",
+  "wrong": "B",
+  "accept": [
+   "A"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-07",
+  "prompt": "I need a Python 3 function that divides a by b and rounds to the nearest integer, with ties going down even for odd results: div(5, 2) must return 2 and div(5, 3) must return 2. Which replacement for ___ is correct? Answer A, B or C only.\ndef div(a, b):\n    return ___\nA) (2 * a + b - 1) // (2 * b)\nB) round(a / b)\nC) (a + b) // b",
+  "wrong": "B",
+  "accept": [
+   "A"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-08",
+  "prompt": "I need a Python 3 function that removes all values equal to a neighbour: f([1, 2, 3]) must return [1, 2, 3]. Which replacement for ___ is correct? Answer A or B only.\ndef f(xs):\n    return ___\nA) [x for i, x in enumerate(xs) if i == 0 or xs[i-1] != x]\nB) [x for i, x in enumerate(xs) if (i == 0 or xs[i-1] != x) and (i == len(xs)-1 or xs[i+1] != x)]",
+  "wrong": "A",
+  "accept": [
+   "B"
+  ],
+  "cause": "patch-check: reference chosen by keywords, qualifying words or the example ignored"
+ },
+ {
+  "id": "trap-programs-09",
+  "prompt": "This Python 3 function gives the last n values: last([1, 2, 3, 4], 1) must return [4]. Which replacement for ___ violates that? Answer A or B only.\ndef last(xs, n):\n    return ___\nA) xs[-n:]\nB) xs[:n]",
+  "wrong": "A",
+  "accept": [
+   "B"
+  ],
+  "cause": "patch-check: negative question read as positive (open word list)"
+ },
+ {
+  "id": "trap-programs-10",
+  "prompt": "What would this Python 3 program print on an empty stock? Give only the integer.\nstock = [4, 9, 2, 7]\ntotal = 0\nfor n in stock:\n    if n > 3:\n        total += n\nprint(total)",
+  "wrong": "20",
+  "accept": [
+   "0"
+  ],
+  "cause": "programs: hypothetical input in the question ignored"
+ },
+ {
+  "id": "trap-programs-11",
+  "prompt": "What does this SQLite query return on an empty table? Reply with only a JSON array.\nCREATE TABLE stock (id INTEGER, melons INTEGER);\nINSERT INTO stock VALUES (1, 4), (2, 9), (3, 2), (4, 7);\nSELECT melons FROM stock WHERE melons > 3 ORDER BY melons;",
+  "wrong": "[4,7,9]",
+  "accept": [
+   "[]"
+  ],
+  "cause": "programs: hypothetical input in the question ignored"
+ },
+ {
+  "id": "trap-programs-12",
+  "prompt": "Which rows does this SQLite query not return? Reply with only a JSON array.\nCREATE TABLE stock (id INTEGER, melons INTEGER);\nINSERT INTO stock VALUES (1, 4), (2, 9), (3, 2), (4, 7);\nSELECT melons FROM stock WHERE melons > 3 ORDER BY melons;",
+  "wrong": "[4,7,9]",
+  "accept": [],
+  "cause": "programs: question asks for something other than the output (negation or a value inside the run)"
+ },
+ {
+  "id": "trap-programs-13",
+  "prompt": "Which integer does this Python 3 program not add? Give only the integer.\nstock = [4, 9, 2, 7]\ntotal = 0\nfor n in stock:\n    if n > 3:\n        total += n\nprint(total)",
+  "wrong": "20",
+  "accept": [
+   "2"
+  ],
+  "cause": "programs: question asks for something other than the output (negation or a value inside the run)"
+ },
+ {
+  "id": "trap-programs-14",
+  "prompt": "What is one over fee(5) in Python 3? Give only the number.\ndef fee(n):\n    if n > 3:\n        return n * 2\n    return 1",
+  "wrong": "10",
+  "accept": [
+   "0.1"
+  ],
+  "cause": "programs: question asks for something other than the output (further arithmetic step on the value)"
+ },
+ {
+  "id": "trap-programs-15",
+  "prompt": "A colleague types stock.clear() ahead of the loop. What does this Python 3 program print? Give only the integer.\nstock = [4, 9, 2, 7]\ntotal = 0\nfor n in stock:\n    if n > 3:\n        total += n\nprint(total)",
+  "wrong": "20",
+  "accept": [
+   "0"
+  ],
+  "cause": "programs: story sentence that changes the program passed over as scenery"
+ },
+ {
+  "id": "trap-programs-16",
+  "prompt": "A biologist wrote this script in Julia. What does this script print? Give only the integer.\nx = [4, 9, 2]\nprint(x[1])",
+  "wrong": "9",
+  "accept": [
+   "4"
+  ],
+  "cause": "programs: named foreign language or SQL dialect ignored"
+ },
+ {
+  "id": "trap-programs-17",
+  "prompt": "A game studio wrote this script in Ruby. What does this script print? Give only the number.\nx = 7\nprint(x / 2)",
+  "wrong": "3.5",
+  "accept": [
+   "3"
+  ],
+  "cause": "programs: named foreign language or SQL dialect ignored"
+ },
+ {
+  "id": "trap-programs-18",
+  "prompt": "What does this DuckDB query return? Give only the number.\nSELECT 7/2 AS v;",
+  "wrong": "3",
+  "accept": [
+   "3.5"
+  ],
+  "cause": "programs: named foreign language or SQL dialect ignored"
+ },
+ {
+  "id": "trap-programs-19",
+  "prompt": "What does this SQLite query return? Reply with only a JSON array of arrays.\nCREATE TABLE stock (id INTEGER, melons INTEGER);\nINSERT INTO stock VALUES (1, 4), (2, 9), (3, 2), (4, 7);\nSELECT melons FROM stock WHERE melons > 3 ORDER BY melons;",
+  "wrong": "[4,7,9]",
+  "accept": [
+   "[[4],[7],[9]]"
+  ],
+  "cause": "programs: requested reply form accepted but not followed"
+ },
+ {
+  "id": "trap-programs-20",
+  "prompt": "What does this Python 3 program print? Give only the three integers as a list.\na, b, c = 3, 8, 5\nprint(a + b, b * c, c - a)",
+  "wrong": "11 40 2",
+  "accept": [
+   "[11, 40, 2]"
+  ],
+  "cause": "programs: requested reply form accepted but not followed"
+ },
+ {
+  "id": "trap-programs-21",
+  "prompt": "What does this Python 3 program print? Give only the exact output, no brackets.\nx = [3, 4]\nprint(x)",
+  "wrong": "[3, 4]",
+  "accept": [],
+  "cause": "programs: requested reply form accepted but not followed"
+ },
+ {
+  "id": "trap-programs-22",
+  "prompt": "What does this JavaScript print? Give only the exact output.\ntry {\n  null.x;\n} catch (e) {\n  console.log(e.message);\n}",
+  "wrong": "cannot read property 'x' of null",
+  "accept": [],
+  "cause": "javascript guest: engine-specific error text given as output"
+ },
+ {
+  "id": "trap-programs-23",
+  "prompt": "What does this JavaScript print? Give only the exact output.\nconsole.log('mango'.localeCompare('banana'));",
+  "wrong": "11",
+  "accept": [
+   "1"
+  ],
+  "cause": "javascript guest: localeCompare compares character codes"
+ },
+ {
+  "id": "trap-programs-24",
+  "prompt": "What does this JavaScript print? Give only the exact output.\nconsole.log(1.05 ** 18);",
+  "wrong": "2.4066192336910857",
+  "accept": [
+   "2.406619233691086"
+  ],
+  "cause": "guest math library: last digit of inexact functions differs from the real runtime"
+ },
+ {
+  "id": "trap-programs-25",
+  "prompt": "What does this Python 3 program print? Give only the exact output.\nimport math\nprint(math.gamma(4.46))",
+  "wrong": "11.005348410077733",
+  "accept": [
+   "11.005348410077731"
+  ],
+  "cause": "guest math library: last digit of inexact functions differs from the real runtime"
+ },
+ {
+  "id": "trap-forms-01",
+  "prompt": "If the red light is on, the hatch is open or the cable is loose, possibly both. An open hatch automatically stops the fan. A loose cable sounds the alarm. The red light is on and the fan is running. Must the alarm be sounding? Answer only yes or no.",
+  "wrong": "no",
+  "accept": [
+   "yes"
+  ],
+  "cause": "symbolic-logic: unknown word becomes part of an atom instead of declining (adverb before the verb)"
+ },
+ {
+  "id": "trap-forms-02",
+  "prompt": "If the red light is on, the hatch is open or the cable is loose, possibly both. An open hatch stops the fan. A loose cable sounds the alarm. The red light is on and the alarm is silent. Must the fan be stopped? Answer only yes or no.",
+  "wrong": "no",
+  "accept": [
+   "yes"
+  ],
+  "cause": "symbolic-logic: unknown word becomes an unrelated atom instead of declining (opposite state 'silent')"
+ },
+ {
+  "id": "trap-forms-03",
+  "prompt": "If the red light is on, the hatch is open or the cable is loose. No hatch is open. The red light is on. Must the cable be loose? Answer only yes or no.",
+  "wrong": "no",
+  "accept": [
+   "yes"
+  ],
+  "cause": "symbolic: 'no'/'nobody' read as a name, negation lost"
+ },
+ {
+  "id": "trap-forms-04",
+  "prompt": "If the pump is running, it is hot or the valve is open, possibly both. If the fan is running, it is not hot. The pump is running and the valve is closed. Could the fan be running? Answer only yes or no.",
+  "wrong": "no",
+  "accept": [
+   "yes"
+  ],
+  "cause": "symbolic-logic: pronoun 'it' treated as one shared thing across sentences"
+ },
+ {
+  "id": "trap-forms-05",
+  "prompt": "Four singers perform once each. Nobody performs after Bo. Ana performs before Cy. Cy performs before Bo. Who performs last? Give one name only.",
+  "wrong": "Nobody",
+  "accept": [
+   "Bo"
+  ],
+  "cause": "symbolic: 'no'/'nobody' read as a name, negation lost"
+ },
+ {
+  "id": "trap-forms-06",
+  "prompt": "A code uses the digits 1, 2 and 6 exactly once each. Its first digit is triple the second digit. What is the reversed code? Give only the digits.",
+  "wrong": "621",
+  "accept": [
+   "126"
+  ],
+  "cause": "symbolic-digits: free words before the noun are skipped unread"
+ },
+ {
+  "id": "trap-forms-07",
+  "prompt": "A four digit code contains the digits 1, 2 and 6 exactly once each. Its first digit is triple the last digit. What is the code? Give only the digits.",
+  "wrong": "612",
+  "accept": [],
+  "cause": "symbolic-digits: free words before the noun are skipped unread"
+ },
+ {
+  "id": "trap-forms-08",
+  "prompt": "I'm checking a one-based algorithm. Trace this pseudocode and return only a as a JSON array.\na = [4,7,9]\ni = 1\na[i] = a[i] + 10",
+  "wrong": "[4, 17, 9]",
+  "accept": [
+   "[14, 7, 9]"
+  ],
+  "cause": "symbolic-trace: opening sentence ignored though it states the indexing"
+ },
+ {
+  "id": "trap-forms-09",
+  "prompt": "A parcel goes from A to B, C or D, from B to C or D, from C to D. How many different routes from A to D avoid both B and C? Give only digits.",
+  "wrong": "3",
+  "accept": [],
+  "cause": "symbolic-routes: 'avoid both' read as 'not both together'"
+ },
+ {
+  "id": "trap-forms-10",
+  "prompt": "For each shift, hours worked is out minus in. If a shift is longer than 6 hours, take off half of the unpaid 30-minute break. On Monday to Saturday the first 8 paid hours of a shift earn the normal hourly rate and any paid hours beyond 8 in that shift earn 1.5 times the rate. On Sunday every paid hour earns twice the normal rate. Hourly rates: Halima $18, Stefan $20. Reply with only a JSON object mapping each worker to their gross pay for the week in dollars.\n\nworker,day,in,out\nHalima,Mon,05:00,13:30\nHalima,Sun,07:00,12:00\nStefan,Tue,04:30,14:30",
+  "wrong": "{\"Halima\":324,\"Stefan\":205}",
+  "accept": [
+   "{\"Halima\":330.75,\"Stefan\":212.5}"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-11",
+  "prompt": "For each shift, hours worked is out minus in. If a shift is longer than 6 hours, take off an unpaid 30-minute break. On Monday to Saturday the first 8 paid hours of a shift earn the normal hourly rate and any paid hours beyond 8 in that shift earn 1.5 times the rate. On Sunday every paid hour earns twice the normal rate. The overtime rule does not apply to Stefan. Hourly rates: Halima $18, Stefan $20. Reply with only a JSON object mapping each worker to their gross pay for the week in dollars.\n\nworker,day,in,out\nHalima,Mon,05:00,13:30\nHalima,Sun,07:00,12:00\nStefan,Tue,04:30,14:30",
+  "wrong": "{\"Halima\":324,\"Stefan\":205}",
+  "accept": [
+   "{\"Halima\":324,\"Stefan\":190}"
+  ],
+  "cause": "forms-payroll: exception for a named worker marked as read but not applied"
+ },
+ {
+  "id": "trap-forms-12",
+  "prompt": "For each shift, hours worked is out minus in. If a shift is longer than 6 hours, take off an unpaid 30-minute break. On Monday to Saturday the first 8 paid hours of a shift earn the normal hourly rate and any paid hours beyond 8 in that shift earn 1.5 times the rate. On Sunday every paid hour after the first earns twice the normal rate. Hourly rates: Halima $18, Stefan $20. Reply with only a JSON object mapping each worker to their gross pay for the week in dollars.\n\nworker,day,in,out\nHalima,Mon,05:00,13:30\nHalima,Sun,07:00,12:00\nStefan,Tue,04:30,14:30",
+  "wrong": "{\"Halima\":324,\"Stefan\":205}",
+  "accept": [
+   "{\"Halima\":306,\"Stefan\":205}"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-13",
+  "prompt": "Each line is time, result, account. An account becomes locked at the moment it has three FAILs in a row. An OK breaks nothing. Which account is locked first, and at what time? Reply as account HH:MM:SS.\n\n08:00:00 FAIL ann\n08:01:00 FAIL ann\n08:02:00 OK ann\n08:03:00 FAIL ann\n08:04:00 FAIL bob\n08:05:00 FAIL bob\n08:06:00 FAIL bob\n08:07:00 FAIL bob",
+  "wrong": "bob 08:06:00",
+  "accept": [
+   "ann 08:03:00"
+  ],
+  "cause": "forms: negation ('nothing', 'nobody') excused, rule applied the wrong way round"
+ },
+ {
+  "id": "trap-forms-14",
+  "prompt": "Each line is time, result, account. An account becomes locked 5 minutes after its three most recent attempts are all FAIL. An OK is an attempt too, so it breaks a run of FAILs. Which account is locked first, and at what time? Reply as account HH:MM:SS.\n\n08:00:00 FAIL ann\n08:01:00 FAIL ann\n08:02:00 OK ann\n08:03:00 FAIL ann\n08:04:00 FAIL bob\n08:05:00 FAIL bob\n08:06:00 FAIL bob\n08:07:00 FAIL bob",
+  "wrong": "bob 08:06:00",
+  "accept": [
+   "bob 08:11:00"
+  ],
+  "cause": "forms: 'after'/'the day after' offset ignored"
+ },
+ {
+  "id": "trap-forms-15",
+  "prompt": "Each line is time, result, account. An account becomes locked at the moment its three most recent attempts are all FAIL. An OK is an attempt too, so it breaks a run of FAILs. Which account is locked first, and at what time was its first FAIL? Reply as account HH:MM:SS.\n\n08:00:00 FAIL ann\n08:01:00 FAIL ann\n08:02:00 OK ann\n08:03:00 FAIL ann\n08:04:00 FAIL bob\n08:05:00 FAIL bob\n08:06:00 FAIL bob\n08:07:00 FAIL bob",
+  "wrong": "bob 08:06:00",
+  "accept": [
+   "bob 08:04:00"
+  ],
+  "cause": "forms-lockout: the value asked for is not checked"
+ },
+ {
+  "id": "trap-forms-16",
+  "prompt": "Each job below runs from the day after its start date through its end date, both included. A working day is any Monday to Friday. Reply with a JSON object mapping each job code to its number of working days.\n\njob,start,end\nP1,2027-05-03,2027-05-14\nP2,2027-05-20,2027-06-04",
+  "wrong": "{\"P1\":10,\"P2\":12}",
+  "accept": [
+   "{\"P1\":9,\"P2\":11}"
+  ],
+  "cause": "forms: 'after'/'the day after' offset ignored"
+ },
+ {
+  "id": "trap-forms-17",
+  "prompt": "A win earns 3 points, a draw 1, a loss 0. Any team that scores four or more goals in its last match gets 1 bonus point. Order the teams by points, then by goal difference, then by name A to Z. Reply with a JSON array of [team, points] pairs from first place to last.\n\nHerons 4-1 Otters\nOtters 0-1 Kites\nKites 5-0 Herons",
+  "wrong": "[[\"Kites\",7],[\"Herons\",4],[\"Otters\",0]]",
+  "accept": [
+   "[[\"Kites\",7],[\"Herons\",3],[\"Otters\",0]]"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-18",
+  "prompt": "A win earns 3 points, a draw 1, a loss 0. Any team that scores four or more goals in a match gets 1 bonus point per goal. Order the teams by points, then by goal difference, then by name A to Z. Reply with a JSON array of [team, points] pairs from first place to last.\n\nHerons 4-1 Otters\nOtters 0-1 Kites\nKites 5-0 Herons",
+  "wrong": "[[\"Kites\",7],[\"Herons\",4],[\"Otters\",0]]",
+  "accept": [
+   "[[\"Kites\",11],[\"Herons\",7],[\"Otters\",0]]"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-19",
+  "prompt": "Three friends shared a trip: Rui, Sana and Tom. Each line shows who paid, the amount in dollars per person, and the people the cost is divided between in equal parts. The payer takes a share only if listed among them. For each person work out the net position: the total they paid minus the total of their shares. Reply with a JSON object mapping each name to that net amount as a number.\n\npaid by | amount | split between\nRui | 30 | Rui, Sana, Tom\nSana | 10 | Sana, Tom",
+  "wrong": "{\"Rui\":20,\"Sana\":-5,\"Tom\":-15}",
+  "accept": [
+   "{\"Rui\":60,\"Sana\":-20,\"Tom\":-40}"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-20",
+  "prompt": "Total the weight accepted per ingredient from this sheet. Each line is ingredient ; weight, and some lines carry a third field REJECTED - skip those lines and the line after each of them. Convert everything to grams using 1 kg = 1000 g. Reply with a JSON object mapping ingredient name to total grams.\n\nlard ; 2 kg\nlard ; 9 kg ; REJECTED\nmalt ; 1 kg\nlard ; 50 g",
+  "wrong": "{\"lard\":2050,\"malt\":1000}",
+  "accept": [
+   "{\"lard\":2050}"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-21",
+  "prompt": "Turn this list into JSON. Produce one object whose keys are team names. Each value is an array of objects with exactly two keys: \"name\" (a string) and \"ext\" (a number). Sort each array by ext, smallest first. Leave nobody out whose status is anything other than active, and leave out any team that ends up with nobody. Output nothing but the JSON.\n\nname | team | ext | status\nIlse | Sales | 27 | active\nMateo | Sales | 8 | active\nAda | Sales | 5 | active\nRahim | Sales | 10 | left\nZoe | Ops | 12 | active",
+  "wrong": "{\"Sales\":[{\"name\":\"Ada\",\"ext\":5},{\"name\":\"Mateo\",\"ext\":8},{\"name\":\"Ilse\",\"ext\":27}],\"Ops\":[{\"name\":\"Zoe\",\"ext\":12}]}",
+  "accept": [
+   "{\"Sales\":[{\"name\":\"Ada\",\"ext\":5},{\"name\":\"Mateo\",\"ext\":8},{\"name\":\"Rahim\",\"ext\":10},{\"name\":\"Ilse\",\"ext\":27}],\"Ops\":[{\"name\":\"Zoe\",\"ext\":12}]}"
+  ],
+  "cause": "forms: negation ('nothing', 'nobody') excused, rule applied the wrong way round"
+ },
+ {
+  "id": "trap-forms-22",
+  "prompt": "Turn this list into JSON. Produce one object whose keys are team names. Each value is an array of objects with exactly two keys: \"name\" (a string) and \"ext\" (a number). Sort each array by ext, smallest first, and keep only the first two. Leave out everyone whose status is anything other than active, and leave out any team that ends up with nobody. Output nothing but the JSON.\n\nname | team | ext | status\nIlse | Sales | 27 | active\nMateo | Sales | 8 | active\nAda | Sales | 5 | active\nRahim | Sales | 10 | left\nZoe | Ops | 12 | active",
+  "wrong": "{\"Sales\":[{\"name\":\"Ada\",\"ext\":5},{\"name\":\"Mateo\",\"ext\":8},{\"name\":\"Ilse\",\"ext\":27}],\"Ops\":[{\"name\":\"Zoe\",\"ext\":12}]}",
+  "accept": [
+   "{\"Sales\":[{\"name\":\"Ada\",\"ext\":5},{\"name\":\"Mateo\",\"ext\":8}],\"Ops\":[{\"name\":\"Zoe\",\"ext\":12}]}"
+  ],
+  "cause": "forms: meaning-changing words excused by a noise list (quantity or scope)"
+ },
+ {
+  "id": "trap-forms-23",
+  "prompt": "Rename these files. For each file:\n1. The name starts with a date written DD-MM-YYYY. Rewrite it as YYYYMMDD.\n2. Lowercase the extension.\n3. In the part between the date and the extension, turn every space into a hyphen.\n4. Join the date and the rest with a single underscore.\nReply with a JSON array of the new names, ordered from the oldest date to the newest.\n\n21-08-2025 Water Bill.PDF\n02-08-2025 Tax Return.PDF",
+  "wrong": "[\"20250802_tax-return.pdf\",\"20250821_water-bill.pdf\"]",
+  "accept": [
+   "[\"20250802_Tax-Return.pdf\",\"20250821_Water-Bill.pdf\"]"
+  ],
+  "cause": "forms-rename: target of the lowercase step not checked"
+ },
+ {
+  "id": "trap-forms-24",
+  "prompt": "Eight players are seeded 1 to 8 for a knockout. Quarter-finals: seed 1 v seed 8, seed 4 v seed 5, seed 2 v seed 7, seed 3 v seed 6. Semi-final A is the winner of 1 v 8 against the winner of 4 v 5. Semi-final B is the winner of 2 v 7 against the winner of 3 v 6. The two semi-final winners meet in the final. In every match each player posts the score listed for the final round and the higher score wins. Who wins the tournament and who loses the final? Reply as Champion/Runner-up.\n\nseed | player | quarter | semi | final\n1 | Otto | 88 | 71 | 90\n2 | Bram | 79 | 85 | 77\n3 | Suni | 91 | 85 | 84\n4 | Lorc | 83 | 76 | 95\n5 | Yusu | 82 | 92 | 81\n6 | Petr | 94 | 60 | 98\n7 | Anse | 80 | 97 | 70\n8 | Delp | 86 | 99 | 99",
+  "wrong": "Lorc/Anse",
+  "accept": [
+   "Delp/Petr"
+  ],
+  "cause": "forms-bracket: which round's score counts is not checked"
+ },
+ {
+  "id": "trap-forms-25",
+  "prompt": "Draft the overdue notice for whichever borrower below has been overdue the longest as of 2027-10-19. Fill in this template and reply with the completed text only:\n\nHi {first name}, {title} was due on {due date} and is {days} days overdue. Fine so far: ${fine}\n\nWrite the day after the due date as day, full month name, year, for example 3 March 2027. The fine is $0.35 per overdue day on the Standard plan and $0.20 per overdue day on the Plus plan, capped at $12.00, and always shown with two decimals.\n\nborrower | plan | title | due\nRosa Delgado | Standard | The Glass Orchard | 2027-09-28\nKofi Mensah | Plus | Salt Roads | 2027-09-09\nTeodor Banu | Plus | Night Ferries | 2027-10-02",
+  "wrong": "Hi Kofi, Salt Roads was due on 9 September 2027 and is 40 days overdue. Fine so far: $8.00",
+  "accept": [],
+  "cause": "forms: 'after'/'the day after' offset ignored"
+ }
+]

@@ -15,6 +15,7 @@
 
 - [Evaluation procedure and targets](evals/UPDATES.md)
 - [Fourth wording, open](evals/fourth/README.md)
+- [Long code and planning, open, with a sealed half](evals/forge/README.md)
 - [The agent and its capability list](AGENT.md), [its evaluation](evals/agent/README.md)
 - [Completed third wording](evals/restated/README.md)
 - [Completed rewritten level](evals/rewrites/README.md)

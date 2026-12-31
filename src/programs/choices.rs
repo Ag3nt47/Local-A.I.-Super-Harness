@@ -72,13 +72,8 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
         return None;
     }
     // Candidates may be written as code between backticks.
-    let ticked = |o: &&str| {
-        o.len() > 2 && o.matches('`').count() == 2 && o.starts_with('`') && o.ends_with('`')
-    };
-    if options.iter().all(ticked) {
-        for option in &mut options {
-            *option = option[1..option.len() - 1].trim();
-        }
+    if let Some(bare) = options.iter().map(|o| unticked(o)).collect() {
+        options = bare;
     }
     // One kind of check judges every candidate. A known family has its own
     // generated cases. Otherwise the examples the question states decide.

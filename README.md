@@ -20,7 +20,7 @@ It can also [change a project with a small model](AGENT.md): the harness keeps t
 ### How it works
 
 1. Point your chat app at SwitchBlade instead of at the model.
-2. For each question, the exact tools try first. A tool answers only when it understands the whole question. Otherwise it steps aside.
+2. For each question, the exact tools try first. A tool is built to answer only when it understands the whole question, and to step aside otherwise.
 3. If no tool answers, your model gets the question once, unchanged or with a short hint.
 
 ### What it is not
@@ -198,7 +198,7 @@ The calculator uses checked rational arithmetic with parentheses, percentages, d
 | What is the remainder when 7^100 is divided by 13? Reply with digits only. | 9 |
 | A tank holds 40 litres of a solution that is 25% acid. 10 litres are drawn off and replaced with water. What percentage of the contents is acid now? Reply with the number only. | 18.75 |
 
-Wording matters. The race question is declined if it opens "Ada, Ben, Cy and Dee ran a race", and then goes to the model. Use `lash inspect "your question"` to see which path a question takes.
+Wording matters. Unusual wording usually sends a question to the model, and in rare cases a tool misreads it: a targeted search found [329 such questions](evals/traps/README.md) in version 0.6.2. Check answers that matter. Use `lash inspect "your question"` to see which path a question takes.
 
 **Run more Python and SQL.** The Python guest now runs generator functions and lazy `zip` and `enumerate`. A SQLite script may create and fill tables before its final query. A question that asks which replacement is correct is settled by the examples it states, when exactly one option meets them.
 
@@ -259,9 +259,23 @@ Blue,pending,4
 
 The proxy binds to IPv4 loopback, rejects browser Origin headers and accepts only loopback HTTP upstreams. Redirects and environment proxies are disabled. Use LASH_UPSTREAM_KEY if your model server requires authentication. Client credentials are never forwarded. Choose a truly local upstream model to stay offline.
 
-For --project or --skills in server mode, set **LASH_TOKEN** to a private random token and use that token as your client's bearer key. Every authorized client can ask about the indexed files. Choose a trusted, non-sensitive directory. Hidden files, links, some sensitive files and build output are skipped on a best-effort basis. Git ignore rules are not interpreted. The index scans at most 20,000 entries, 4,096 files and 16 MiB of text, up to 256 KiB per file. Treat retrieved text as untrusted. The standalone harness runs no model-generated commands.
+For --project or --skills in server mode, set **LASH_TOKEN** to a private random token and use that token as your client's bearer key. Every authorized client can ask about the indexed files. Choose a trusted, non-sensitive directory. Hidden files, links, some sensitive files and build output are skipped on a best-effort basis. Git ignore rules are not interpreted. The index scans at most 20,000 entries, 4,096 files and 16 MiB of text, up to 256 KiB per file. Treat retrieved text as untrusted. The proxy never runs a model's text as a command on your computer. A program that a model writes or changes runs only in the WebAssembly sandbox, and only when you switch on a lane that does so (see [Assisted answers](#assisted-answers)).
 
-**lash stats** shows timings, direct-answer counts by route and recent failures. Match the x-lash-id response header to a row in ~/.lash/metrics.jsonl (under USERPROFILE on Windows). Each row includes routing microseconds, first response body byte and total milliseconds, added characters, optional diagnostic line and column, HTTP status and stage. A first byte may be stream metadata. These are server timings, excluding client connections and JSON extraction. Two rotating 1 MiB files hold no prompts, answers, model names or filenames. Use --no-log to opt out or --log to choose a dedicated path. Consilium has its own local work log and privacy settings.
+**lash stats** shows timings, recent failures and, for each route, how many answers were direct, checked, computed or unsolved. Match the x-lash-id response header to a row in ~/.lash/metrics.jsonl (under USERPROFILE on Windows). Each row includes routing microseconds, first response body byte and total milliseconds, added characters, optional diagnostic line and column, HTTP status and stage. A first byte may be stream metadata. These are server timings, excluding client connections and JSON extraction. Two rotating 1 MiB files hold no prompts, answers, model names or filenames. Use --no-log to opt out or --log to choose a dedicated path. Consilium has its own local work log and privacy settings.
+
+### Assisted answers
+
+When no tool answers, the one model call can be put to better use. A *lane* may rewrite the question before it goes out and read the reply when it comes back. It never makes a second call. `--assist LIST` chooses the lanes:
+
+- `form` reminds the model of the reply form you asked for and takes the answer out of its wrapping. It is the default. A streamed reply gets only the reminder and arrives as the model writes it.
+- `own` shows the model what the program in your question gives in the sandbox. The model accepts that or names a change. It is off by default, and a streaming client gets its answer in one piece.
+- `all` or `off`, alone, switches every lane on or off.
+
+Lanes leave a request alone when it has history, a system message, tools, a response format, `stop` or `stream_options`, and under `--lean`, `--project` or a custom skill for its route.
+
+The response header `x-lash-answer` says who answered: `tool` for an exact tool, `model` for the model, `computed` when the sandbox worked out a value from what the model wrote, `checked` when a solver also proved it the only one its rules allow (no lane does this yet), and `unsolved` when nothing usable came back. **Computed is not verified.** The model may have asked for the wrong thing. A computed or checked reply carries the model's own text under `lash.work`, and `lash ask` prints a warning on stderr.
+
+A lane never lowers your `max_tokens`. It may raise it only if you start with `--work-tokens N`, and then to at most N. `--strict-limit` rules that out.
 
 ### Record answer quality
 
@@ -285,7 +299,7 @@ For the larger comparison, see [the frozen 100-task suite, results and replay in
 
 The first command isolates warm routing. The second compares the running proxy and upstream on the same 12 tasks with separate results for shortcuts and generated answers. See [the development run](BENCHMARK.md) and [12 fresh tasks](HOLDOUT.md). A small test is useful for spotting regressions. It cannot establish frontier parity, universal speedups or changes to model weights.
 
-Direct answers are conservative. History, system messages and stop sequences can require inference. An exact answer is returned whole even when it is longer than the request's `max_tokens`; start with `--strict-limit` to send those requests to the model. Tool requests, structured response formats and non-text final messages pass through. Use the native model server for other APIs. To contribute, run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`.
+Direct answers are conservative. History, system messages and stop sequences can require inference. An exact answer is returned whole even when it is longer than the request's `max_tokens`; start with `--strict-limit` to send those requests to the model. Tool requests, structured response formats and non-text final messages pass through, and no lane touches them. Use the native model server for other APIs. To contribute, run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`.
 
 ## Artwork
 

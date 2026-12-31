@@ -23,6 +23,8 @@ pub struct Step {
     pub needs: Vec<usize>,
     pub state: State,
     pub tries: usize,
+    /// Tests that prove it, by their name in the output of the checks.
+    pub tests: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -54,6 +56,7 @@ impl Graph {
             needs: Vec::new(),
             state: State::Todo,
             tries: 0,
+            tests: Vec::new(),
         };
         Self {
             goal: goal.into(),
@@ -98,9 +101,11 @@ impl Graph {
             },
             files: Vec::new(),
             check: None,
-            needs: if i == 0 { Vec::new() } else { vec![i] },
+            // The order is enough. An item that fails does not hold up the rest.
+            needs: Vec::new(),
             state: State::Todo,
             tries: 0,
+            tests: Vec::new(),
         });
         Some(Self {
             goal: goal.into(),
@@ -147,6 +152,12 @@ impl Graph {
                     _ => State::Todo,
                 },
                 tries: item["tries"].as_u64().unwrap_or(0) as usize,
+                tests: item["tests"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| t.as_str().map(String::from))
+                    .collect(),
             });
         }
         // Counting from 0 is a habit, not a mistake.
@@ -246,7 +257,7 @@ impl Graph {
     pub fn json(&self) -> Value {
         let steps: Vec<Value> = self.steps.iter().map(|s| {
             let state = match s.state { State::Todo => "todo", State::Done => "done", State::Failed => "failed" };
-            json!({"id":s.id,"goal":s.goal,"files":s.files,"check":s.check,"needs":s.needs,"state":state,"tries":s.tries})
+            json!({"id":s.id,"goal":s.goal,"files":s.files,"check":s.check,"needs":s.needs,"state":state,"tries":s.tries,"tests":s.tests})
         }).collect();
         json!({"goal":self.goal,"steps":steps})
     }
@@ -355,9 +366,12 @@ mod tests {
 
     #[test]
     fn a_list_is_a_plan_already() {
-        let g = Graph::listed("In the parser:\n1. accept tabs\n2) reject nulls\n").unwrap();
+        let mut g = Graph::listed("In the parser:\n1. accept tabs\n2) reject nulls\n").unwrap();
         assert_eq!(g.steps[1].goal, "reject nulls\n(In the parser:)");
-        assert_eq!(g.steps[1].needs, [1]);
+        // In order, but an item that fails does not hold up the next.
+        assert_eq!(g.next(), Some(0));
+        g.steps[0].state = State::Failed;
+        assert_eq!((g.next(), g.finished()), (Some(1), false));
         assert!(Graph::listed("- only one").is_none());
         let zero = Graph::read("g", &json!({"steps":[{"goal":"a","files":["x"],"needs":[]},{"goal":"b","files":["x"],"needs":[0]}]})).unwrap();
         assert_eq!(

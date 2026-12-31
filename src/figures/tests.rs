@@ -145,6 +145,35 @@ fn mixtures_are_solved() {
 }
 
 #[test]
+fn what_is_replaced_goes_back_in_the_same_amount() {
+    let story = |step: &str| {
+        format!("A tank holds 40 litres of a solution that is 25% acid. {step} What percentage of the contents is acid now? Reply with the number only.")
+    };
+    for (step, answer) in [
+        ("10 litres are drawn off and replaced with water.", "18.75"),
+        ("10 litres are drained and then replaced by pure water.", "18.75"),
+        ("20 litres are drawn off and replaced with water. Then 20 litres are removed and replaced with water.", "6.25"),
+        ("Ten litres of the solution are removed and replaced with water.", "18.75"),
+    ] {
+        assert_eq!(solve(&story(step)).as_deref(), Some(answer), "{step}");
+    }
+    for step in [
+        "10 litres are drawn off and partly replaced with water.",
+        "10 litres are drawn off and replaced with water and acid.",
+        "10 litres are drawn off and replaced with water softener.",
+        "10 litres are drawn off and replaced with water twice.",
+        "10 litres are drawn off and some is replaced with water.",
+        "10 litres are drawn off and replaced with water. This is done again.",
+        "10 litres of acid are drawn off and replaced with water.",
+        "50 litres are drawn off and replaced with water.",
+        "10 litres are drawn off and replaced with 5 litres of water.",
+        "10 litres are drawn off and replaced with water, and 5 more litres evaporate.",
+    ] {
+        assert_eq!(solve(&story(step)), None, "{step}");
+    }
+}
+
+#[test]
 fn mixtures_defer_when_unsure() {
     defers(&[
         r#"A tank holds 60 litres of a cordial that is 20% juice by volume, the rest water. First 15 litres are drawn off and replaced with 15 litres of a cordial that is 40% juice, and the tank is stirred thoroughly. Then 12 litres are drawn off and replaced with 12 litres of plain water. A further 3 litres evaporate overnight. What percentage of the tank's contents is juice now? Reply with the number only, without a percent sign."#,

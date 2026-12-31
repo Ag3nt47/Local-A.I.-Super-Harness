@@ -1,0 +1,532 @@
+[
+ {
+  "id": "s-parcel",
+  "language": "python",
+  "check": "python3 -m unittest -q",
+  "goal": "Finish the price quotes for parcels in `parcel/`. Prices are whole cents, weights whole grams.\n\n1. `read_size` also takes spaces and a capital X: `30 X 20 x 10`.\n2. Every started kilogram costs 100 cents, so 1 to 1000 grams cost 100. The base price of the zone comes on top.\n3. `billed_weight` is the larger of the weight and the volume weight. The volume weight is 1 gram for each 5 cubic centimetres.\n4. The zone `island` has a base price of 900. Any other unknown zone raises `ValueError(\"no such zone: moon\")` with the name that was asked for.\n5. `total(prices, code=None)` takes off what `reduction(code)` says, in percent: `TEN` is 10 and `HALF` is 50, all else 0. The result is rounded down.\n6. New `parcel/label.py`: `label(name, city, zone)` returns the lines NAME, CITY in capitals, and the zone in square brackets, joined by line ends.",
+  "files": {
+   "parcel/__init__.py": "",
+   "parcel/size.py": "\"\"\"Sizes and weights of a parcel.\"\"\"\n\n\ndef read_size(text):\n    \"\"\"Turn \"30x20x10\" into three whole numbers of centimetres.\"\"\"\n    parts = text.split(\"x\")\n    return tuple(int(part) for part in parts)\n\n\ndef volume(size):\n    long, wide, high = size\n    return long * wide * high\n\n\ndef billed_weight(size, grams):\n    \"\"\"The grams that are charged for.\"\"\"\n    return grams\n\n\ndef girth(size):\n    \"\"\"The way around the two shorter sides.\"\"\"\n    short, middle, _ = sorted(size)\n    return 2 * (short + middle)\n\n\ndef fits_letterbox(size):\n    \"\"\"Whether it goes through a slot of 23 by 3 centimetres.\"\"\"\n    short, middle, _ = sorted(size)\n    return short <= 3 and middle <= 23\n\n\ndef is_bulky(size):\n    \"\"\"Bulky parcels are carried by two people.\"\"\"\n    return max(size) > 120 or girth(size) > 300\n\n\ndef show_size(size):\n    \"\"\"The size as people write it, the longest side first.\"\"\"\n    return \"x\".join(str(side) for side in sorted(size, reverse=True))\n",
+   "parcel/rates.py": "\"\"\"What a zone and a weight cost.\"\"\"\n\nZONES = {\"home\": 400, \"near\": 700, \"far\": 1500}\n\n\ndef base_price(zone):\n    return ZONES[zone]\n\n\ndef weight_price(grams):\n    \"\"\"100 cents for each kilogram.\"\"\"\n    return grams // 1000 * 100\n\n\ndef reduction(code):\n    \"\"\"Percent off for a code.\"\"\"\n    return 0\n\n\ndef days_on_the_way(zone):\n    \"\"\"Working days until a parcel arrives.\"\"\"\n    if zone == \"home\":\n        return 1\n    return 2 if zone == \"near\" else 5\n\n\ndef pickup_price(count):\n    \"\"\"The driver comes for 300 cents, and for nothing from five parcels on.\"\"\"\n    return 0 if count >= 5 else 300\n\n\ndef insurance(value):\n    \"\"\"One percent of the value, at least 50 cents. No value, no insurance.\"\"\"\n    if value <= 0:\n        return 0\n    return max(50, value // 100)\n",
+   "parcel/quote.py": "\"\"\"Prices of single parcels and of several.\"\"\"\nfrom parcel.rates import base_price, reduction, weight_price\nfrom parcel.size import billed_weight, read_size\n\n\ndef quote(size, grams, zone):\n    billed = billed_weight(read_size(size), grams)\n    return base_price(zone) + weight_price(billed)\n\n\ndef total(prices, code=None):\n    \"\"\"What several parcels cost together.\"\"\"\n    return sum(prices)\n\n\ndef cheapest(offers):\n    \"\"\"The name of the lowest offer. `offers` maps names to prices.\"\"\"\n    return min(offers, key=offers.get)\n\n\ndef show_price(cents):\n    \"\"\"Cents as people read them: 1250 is `12.50`.\"\"\"\n    return f\"{cents // 100}.{cents % 100:02d}\"\n\n\ndef receipt(items):\n    \"\"\"One line for each pair of name and price, then the sum.\"\"\"\n    lines = [f\"{name}: {show_price(price)}\" for name, price in items]\n    lines.append(\"sum: \" + show_price(sum(price for _, price in items)))\n    return \"\\n\".join(lines)\n",
+   "tests/__init__.py": "",
+   "tests/test_quote.py": "import unittest\n\nfrom parcel.quote import cheapest, quote, total\n\n\nclass QuoteTest(unittest.TestCase):\n    def test_whole_kilograms(self):\n        self.assertEqual(quote(\"10x10x10\", 2000, \"home\"), 600)\n        self.assertEqual(quote(\"10x10x10\", 3000, \"far\"), 1800)\n\n    def test_started_kilogram(self):\n        self.assertEqual(quote(\"10x10x10\", 1500, \"home\"), 600)\n        self.assertEqual(quote(\"10x10x10\", 1, \"near\"), 800)\n\n    def test_codes(self):\n        self.assertEqual(total([1000, 500], \"TEN\"), 1350)\n        self.assertEqual(total([1000, 500], \"HALF\"), 750)\n        self.assertEqual(total([1000, 500]), 1500)\n\n    def test_cheapest(self):\n        self.assertEqual(cheapest({\"post\": 900, \"bike\": 700}), \"bike\")\n",
+   "tests/test_parts.py": "import unittest\n\nfrom parcel.rates import base_price\nfrom parcel.size import billed_weight, read_size\n\n\nclass PartsTest(unittest.TestCase):\n    def test_loose_size(self):\n        self.assertEqual(read_size(\"30 X 20 x 10\"), (30, 20, 10))\n\n    def test_volume_weight(self):\n        self.assertEqual(billed_weight((50, 40, 30), 2000), 12000)\n        self.assertEqual(billed_weight((10, 10, 10), 900), 900)\n\n    def test_island(self):\n        self.assertEqual(base_price(\"island\"), 900)\n        with self.assertRaises(ValueError) as caught:\n            base_price(\"moon\")\n        self.assertEqual(str(caught.exception), \"no such zone: moon\")\n\n    def test_label(self):\n        from parcel.label import label\n        self.assertEqual(label(\"Ada\", \"Oslo\", \"far\"), \"Ada\\nOSLO\\n[far]\")\n"
+  },
+  "steps": [
+   {
+    "test": "test_loose_size",
+    "rule": 1,
+    "needs": [
+     "takes spaces and a capital X"
+    ],
+    "patch": [
+     {
+      "path": "parcel/size.py",
+      "name": "read_size",
+      "old": "text.split(\"x\")",
+      "new": "text.lower().split(\"x\")"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom parcel.size import read_size\nassert read_size('1 X 2X 3') == (1, 2, 3)"
+   },
+   {
+    "test": "test_started_kilogram",
+    "rule": 2,
+    "needs": [
+     "Every started kilogram costs 100 cents"
+    ],
+    "patch": [
+     {
+      "path": "parcel/rates.py",
+      "name": "weight_price",
+      "old": "grams // 1000 * 100",
+      "new": "-(-grams // 1000) * 100"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom parcel.rates import weight_price\nassert [weight_price(g) for g in (1, 1000, 1001)] == [100, 100, 200]"
+   },
+   {
+    "test": "test_volume_weight",
+    "rule": 3,
+    "needs": [
+     "the larger of the weight and the volume weight",
+     "def volume(size)"
+    ],
+    "patch": [
+     {
+      "path": "parcel/size.py",
+      "name": "billed_weight",
+      "old": "    return grams",
+      "new": "    return max(grams, volume(size) // 5)"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom parcel.size import billed_weight\nassert billed_weight((50, 40, 30), 20000) == 20000 and billed_weight((30, 30, 30), 100) == 5400",
+    "thin": {
+     "path": "parcel/size.py",
+     "name": "billed_weight",
+     "old": "    return grams",
+     "new": "    return volume(size) // 5 if volume(size) > 10000 else grams"
+    }
+   },
+   {
+    "test": "test_island",
+    "rule": 4,
+    "needs": [
+     "The zone `island` has a base price of 900",
+     "no such zone: moon"
+    ],
+    "patch": [
+     {
+      "path": "parcel/rates.py",
+      "name": "base_price",
+      "old": "    return ZONES[zone]",
+      "new": "    if zone == \"island\":\n        return 900\n    if zone not in ZONES:\n        raise ValueError(f\"no such zone: {zone}\")\n    return ZONES[zone]"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom parcel.rates import base_price\ntry:\n    base_price('sea')\n    raise SystemExit(1)\nexcept ValueError as why:\n    assert str(why) == 'no such zone: sea'\nassert base_price('home') == 400"
+   },
+   {
+    "test": "test_codes",
+    "rule": 5,
+    "needs": [
+     "`TEN` is 10 and `HALF` is 50",
+     "takes off what `reduction(code)` says"
+    ],
+    "patch": [
+     {
+      "path": "parcel/rates.py",
+      "name": "reduction",
+      "old": "    return 0",
+      "new": "    return {\"TEN\": 10, \"HALF\": 50}.get(code, 0)"
+     },
+     {
+      "path": "parcel/quote.py",
+      "name": "total",
+      "old": "    return sum(prices)",
+      "new": "    return sum(prices) * (100 - reduction(code)) // 100"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom parcel.quote import total\nassert total([999], 'TEN') == 899 and total([10], 'NO') == 10"
+   },
+   {
+    "test": "test_label",
+    "rule": 6,
+    "needs": [
+     "CITY in capitals, and the zone in square brackets"
+    ],
+    "patch": [
+     {
+      "path": "parcel/label.py",
+      "name": "label",
+      "old": "",
+      "new": "\"\"\"The text on a parcel.\"\"\"\n\n\ndef label(name, city, zone):\n    return f\"{name}\\n{city.upper()}\\n[{zone}]\"\n"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom parcel.label import label\nassert label('B C', 'rom', 'home') == 'B C\\nROM\\n[home]'"
+   }
+  ]
+ },
+ {
+  "id": "s-garden",
+  "language": "python",
+  "check": "python3 -m unittest -q",
+  "goal": "Finish the garden planner in `garden/`. Lengths are centimetres, days count from 0.\n\n1. `parse_order` reads names of several words: `runner bean 12` is `runner bean`, 12 times.\n2. `Bed.plant` raises `ValueError(\"bed is full\")` and plants nothing when `Bed.fits` says no. `Bed.fits` looks at the space that is still free, not at the whole bed.\n3. The calendar counts weeks from 1: a harvest on day 0 to 6 falls in week 1, one on day 7 in week 2.\n4. `shopping` adds up orders of the same plant.\n5. `spacing` raises `ValueError(\"unknown plant: tulip\")`, with the name it was given, for a plant that is not listed.\n6. New `garden/draw.py`: `draw(bed)` returns the rows of a bed as `bean*6 carrot*2`, or `empty` when there are none.",
+  "files": {
+   "garden/__init__.py": "",
+   "garden/plants.py": "\"\"\"What is known of each plant, and how orders are written.\"\"\"\n\n# Centimetres for one plant, and days until the harvest.\nPLANTS = {\"bean\": (10, 60), \"carrot\": (5, 90), \"squash\": (60, 110)}\n\n\ndef spacing(name):\n    return PLANTS[name][0]\n\n\ndef days(name):\n    return PLANTS[name][1]\n\n\ndef parse_order(line):\n    \"\"\"Read \"bean 12\" as a name and a count.\"\"\"\n    name, count = line.split()\n    return name, int(count)\n\n\ndef quick_plants(most):\n    \"\"\"Plants that are ripe within so many days, by name.\"\"\"\n    return sorted(name for name, (_, ripe) in PLANTS.items() if ripe <= most)\n\n\ndef water(name, count):\n    \"\"\"Litres a week. A plant that needs much space needs much water.\"\"\"\n    litres = 2 if PLANTS[name][0] >= 50 else 1\n    return litres * count\n\n\ndef show_order(name, count):\n    \"\"\"An order as it is written in a list.\"\"\"\n    return f\"{name} {count}\"\n\n\ndef smallest():\n    \"\"\"The plant that needs the least space.\"\"\"\n    return min(PLANTS, key=lambda name: PLANTS[name][0])\n",
+   "garden/beds.py": "\"\"\"A bed and the rows in it.\"\"\"\nfrom garden.plants import spacing\n\n\nclass Bed:\n    def __init__(self, length):\n        self.length = length\n        self.rows = []\n\n    def free(self):\n        \"\"\"Centimetres that nothing grows on.\"\"\"\n        return self.length - sum(spacing(name) * count for name, count in self.rows)\n\n    def fits(self, name, count):\n        return spacing(name) * count <= self.length\n\n    def plant(self, name, count):\n        self.rows.append((name, count))\n\n    def pull(self, name):\n        \"\"\"Take out all rows of a plant. Returns how many plants that were.\"\"\"\n        gone = sum(count for row, count in self.rows if row == name)\n        self.rows = [(row, count) for row, count in self.rows if row != name]\n        return gone\n\n    def names(self):\n        \"\"\"What grows here, each name once, in the order of planting.\"\"\"\n        return list(dict.fromkeys(name for name, _ in self.rows))\n\n    def count(self):\n        \"\"\"How many plants stand in this bed.\"\"\"\n        return sum(count for _, count in self.rows)\n",
+   "garden/plan.py": "\"\"\"Plans made of orders.\"\"\"\nfrom garden.beds import Bed\nfrom garden.plants import days, parse_order\n\n\ndef harvest_week(name, start):\n    \"\"\"The week in which a plant is ripe.\"\"\"\n    return (start + days(name)) // 7\n\n\ndef calendar(names, start):\n    \"\"\"Each plant with its week of harvest.\"\"\"\n    return {name: harvest_week(name, start) for name in names}\n\n\ndef shopping(lines):\n    \"\"\"How many seeds to buy of each plant.\"\"\"\n    return dict(parse_order(line) for line in lines)\n\n\ndef fill(lines, length):\n    \"\"\"A bed with all that was ordered.\"\"\"\n    bed = Bed(length)\n    for line in lines:\n        name, count = parse_order(line)\n        bed.plant(name, count)\n    return bed\n\n\ndef weeks_between(first, second, start):\n    \"\"\"Weeks from the harvest of one plant to that of another.\"\"\"\n    return abs(harvest_week(first, start) - harvest_week(second, start))\n",
+   "tests/__init__.py": "",
+   "tests/test_beds.py": "import unittest\n\nfrom garden.beds import Bed\n\n\nclass BedTest(unittest.TestCase):\n    def test_free_space(self):\n        bed = Bed(100)\n        bed.plant(\"bean\", 6)\n        self.assertEqual(bed.free(), 40)\n\n    def test_full_bed(self):\n        bed = Bed(100)\n        bed.plant(\"bean\", 6)\n        with self.assertRaises(ValueError) as caught:\n            bed.plant(\"bean\", 5)\n        self.assertEqual(str(caught.exception), \"bed is full\")\n        self.assertEqual(bed.rows, [(\"bean\", 6)])\n\n    def test_draw(self):\n        from garden.draw import draw\n        bed = Bed(100)\n        self.assertEqual(draw(bed), \"empty\")\n        bed.plant(\"bean\", 6)\n        bed.plant(\"carrot\", 2)\n        self.assertEqual(draw(bed), \"bean*6 carrot*2\")\n",
+   "tests/test_plan.py": "import unittest\n\nfrom garden.plan import calendar, fill, shopping\nfrom garden.plants import parse_order, spacing\n\n\nclass PlanTest(unittest.TestCase):\n    def test_fill(self):\n        self.assertEqual(fill([\"bean 2\", \"carrot 3\"], 200).rows, [(\"bean\", 2), (\"carrot\", 3)])\n\n    def test_long_names(self):\n        self.assertEqual(parse_order(\"runner bean 12\"), (\"runner bean\", 12))\n\n    def test_calendar(self):\n        self.assertEqual(calendar([\"bean\", \"carrot\"], 3), {\"bean\": 10, \"carrot\": 14})\n\n    def test_repeated_orders(self):\n        self.assertEqual(shopping([\"bean 2\", \"carrot 1\", \"bean 3\"]), {\"bean\": 5, \"carrot\": 1})\n\n    def test_unknown_plant(self):\n        with self.assertRaises(ValueError) as caught:\n            spacing(\"tulip\")\n        self.assertEqual(str(caught.exception), \"unknown plant: tulip\")\n"
+  },
+  "steps": [
+   {
+    "test": "test_long_names",
+    "rule": 1,
+    "needs": [
+     "reads names of several words"
+    ],
+    "patch": [
+     {
+      "path": "garden/plants.py",
+      "name": "parse_order",
+      "old": "line.split()",
+      "new": "line.rsplit(None, 1)"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom garden.plants import parse_order\nassert parse_order('a b c 3') == ('a b c', 3)"
+   },
+   {
+    "test": "test_full_bed",
+    "rule": 2,
+    "needs": [
+     "raises `ValueError(\"bed is full\")`",
+     "looks at the space that is still free"
+    ],
+    "patch": [
+     {
+      "path": "garden/beds.py",
+      "name": "Bed.fits",
+      "old": "<= self.length",
+      "new": "<= self.free()"
+     },
+     {
+      "path": "garden/beds.py",
+      "name": "Bed.plant",
+      "old": "        self.rows.append",
+      "new": "        if not self.fits(name, count):\n            raise ValueError(\"bed is full\")\n        self.rows.append"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom garden.beds import Bed\nb = Bed(20)\nb.plant('bean', 2)\ntry:\n    b.plant('carrot', 1)\n    raise SystemExit(1)\nexcept ValueError:\n    assert b.free() == 0"
+   },
+   {
+    "test": "test_calendar",
+    "rule": 3,
+    "needs": [
+     "The calendar counts weeks from 1",
+     "def days(name)"
+    ],
+    "patch": [
+     {
+      "path": "garden/plan.py",
+      "name": "harvest_week",
+      "old": "// 7",
+      "new": "// 7 + 1"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom garden.plan import harvest_week\nassert harvest_week('bean', 3) == 10 and harvest_week('bean', 2) == 9"
+   },
+   {
+    "test": "test_repeated_orders",
+    "rule": 4,
+    "needs": [
+     "adds up orders of the same plant"
+    ],
+    "patch": [
+     {
+      "path": "garden/plan.py",
+      "name": "shopping",
+      "old": "    return dict(parse_order(line) for line in lines)",
+      "new": "    out = {}\n    for line in lines:\n        name, count = parse_order(line)\n        out[name] = out.get(name, 0) + count\n    return out"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom garden.plan import shopping\nassert shopping(['bean 1'] * 4) == {'bean': 4}"
+   },
+   {
+    "test": "test_unknown_plant",
+    "rule": 5,
+    "needs": [
+     "with the name it was given"
+    ],
+    "patch": [
+     {
+      "path": "garden/plants.py",
+      "name": "spacing",
+      "old": "    return PLANTS[name][0]",
+      "new": "    if name not in PLANTS:\n        raise ValueError(f\"unknown plant: {name}\")\n    return PLANTS[name][0]"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom garden.plants import spacing\ntry:\n    spacing('rose')\n    raise SystemExit(1)\nexcept ValueError as why:\n    assert str(why) == 'unknown plant: rose'",
+    "thin": {
+     "path": "garden/plants.py",
+     "name": "spacing",
+     "old": "    return PLANTS[name][0]",
+     "new": "    if name not in PLANTS:\n        raise ValueError(\"unknown plant: tulip\")\n    return PLANTS[name][0]"
+    }
+   },
+   {
+    "test": "test_draw",
+    "rule": 6,
+    "needs": [
+     "or `empty` when there are none"
+    ],
+    "patch": [
+     {
+      "path": "garden/draw.py",
+      "name": "draw",
+      "old": "",
+      "new": "\"\"\"A bed as text.\"\"\"\n\n\ndef draw(bed):\n    return \" \".join(f\"{name}*{count}\" for name, count in bed.rows) or \"empty\"\n"
+     }
+    ],
+    "after": [],
+    "held": "import sys\nsys.path.insert(0, '.')\nfrom garden.beds import Bed\nfrom garden.draw import draw\nassert draw(Bed(1)) == 'empty'"
+   }
+  ]
+ },
+ {
+  "id": "s-quiz",
+  "language": "javascript",
+  "check": "node --test",
+  "goal": "Finish the marking of quizzes in `src/` (CommonJS).\n\n1. Capitals and repeated spaces make no difference when answers are scored: ` new  YORK` is `New York`.\n2. `readKey` sorts by the number in front, so `2=Oslo;1=Paris` starts with Paris.\n3. `grade` is `distinction` from 85 percent on.\n4. `result` is the score less the `penalty`. The penalty is half a point for each wrong answer. A skipped answer (`null`) costs nothing.\n5. `places`: equal points share a place, and the next place is left out: 1, 1, 3.\n6. New `src/report.js`: `report(rows)` returns a line `NAME: POINTS points` for each row, joined by line ends. One point is `1 point`.",
+  "files": {
+   "src/answers.js": "'use strict';\n\n/** The form in which answers are compared. */\nfunction normalize(text) {\n  return text.trim();\n}\n\nfunction matches(given, wanted) {\n  return given !== null && normalize(given) === normalize(wanted);\n}\n\n/** Read `1=Paris;2=Oslo` into a list of right answers. */\nfunction readKey(text) {\n  const entries = text.split(';').map((part) => part.split('='));\n  return entries.map(([, answer]) => answer);\n}\n\n/** Hide all but the first letter: `Paris` is `P....`. */\nfunction hint(answer) {\n  return answer.charAt(0) + '.'.repeat(Math.max(0, answer.length - 1));\n}\n\n/** Questions that nobody has answered, counted from 1. */\nfunction skipped(given) {\n  return given.flatMap((answer, i) => (answer === null ? [i + 1] : []));\n}\n\n/** Read `Paris,,Rome` into answers. An empty one is `null`. */\nfunction readAnswers(text) {\n  return text.split(',').map((part) => (part === '' ? null : part));\n}\n\nmodule.exports = { normalize, matches, readKey, hint, skipped, readAnswers };\n",
+   "src/score.js": "'use strict';\nconst { matches } = require('./answers');\n\nfunction score(given, key) {\n  return given.filter((answer, i) => matches(answer, key[i])).length;\n}\n\n/** What wrong answers cost. */\nfunction penalty(given, key) {\n  return 0;\n}\n\nfunction result(given, key) {\n  return score(given, key);\n}\n\nfunction grade(percent) {\n  return percent >= 50 ? 'passed' : 'failed';\n}\n\n/** Points as a whole number of percent. */\nfunction percent(points, most) {\n  return most === 0 ? 0 : Math.round((points / most) * 100);\n}\n\n/** The mean of several results, or 0 without any. */\nfunction average(results) {\n  if (results.length === 0) {\n    return 0;\n  }\n  return results.reduce((sum, one) => sum + one, 0) / results.length;\n}\n\n/** How much better the second try was. */\nfunction progress(first, second) {\n  return second > first ? second - first : 0;\n}\n\nmodule.exports = { score, penalty, result, grade, percent, average, progress };\n",
+   "src/ranking.js": "'use strict';\n\nfunction best(rows) {\n  return [...rows].sort((a, b) => b.points - a.points);\n}\n\n/** The place of each row, in the order of `best`. */\nfunction places(rows) {\n  const sorted = best(rows);\n  return sorted.map((row, i) => i + 1);\n}\n\n/** The rows that reach at least so many points. */\nfunction above(rows, least) {\n  return rows.filter((row) => row.points >= least);\n}\n\n/** Points between the first row and the last. */\nfunction spread(rows) {\n  const sorted = best(rows);\n  return rows.length === 0 ? 0 : sorted[0].points - sorted[sorted.length - 1].points;\n}\n\n/** The names of the first `count` rows. */\nfunction winners(rows, count) {\n  return best(rows)\n    .slice(0, count)\n    .map((row) => row.name);\n}\n\nmodule.exports = { best, places, above, spread, winners };\n",
+   "test/answers.test.js": "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { readKey } = require('../src/answers');\nconst { score } = require('../src/score');\n\ntest('plain answers', () => {\n  assert.equal(score(['Paris', 'Rome'], ['Paris', 'Oslo']), 1);\n});\n\ntest('loose answers', () => {\n  assert.equal(score([' new  YORK', 'oslo'], ['New York', 'Oslo']), 2);\n});\n\ntest('key order', () => {\n  assert.deepEqual(readKey('2=Oslo;1=Paris'), ['Paris', 'Oslo']);\n});\n",
+   "test/marks.test.js": "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { best, places } = require('../src/ranking');\nconst { grade, result } = require('../src/score');\n\ntest('best first', () => {\n  assert.equal(best([{ points: 1 }, { points: 4 }])[0].points, 4);\n  assert.equal(grade(50), 'passed');\n});\n\ntest('distinction', () => {\n  assert.equal(grade(85), 'distinction');\n  assert.equal(grade(84), 'passed');\n});\n\ntest('wrong answers cost', () => {\n  assert.equal(result(['Paris', 'Rome', null], ['Paris', 'Oslo', 'Bern']), 0.5);\n});\n\ntest('shared places', () => {\n  assert.deepEqual(places([{ points: 5 }, { points: 3 }, { points: 5 }]), [1, 1, 3]);\n});\n",
+   "test/report.test.js": "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { report } = require('../src/report');\n\ntest('report lines', () => {\n  assert.equal(report([{ name: 'Ada', points: 4 }, { name: 'Bo', points: 1 }]), 'Ada: 4 points\\nBo: 1 point');\n});\n"
+  },
+  "steps": [
+   {
+    "test": "loose answers",
+    "rule": 1,
+    "needs": [
+     "Capitals and repeated spaces make no difference"
+    ],
+    "patch": [
+     {
+      "path": "src/answers.js",
+      "name": "normalize",
+      "old": "text.trim()",
+      "new": "text.trim().toLowerCase().replace(/\\s+/g, ' ')"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { matches } = load('src/answers.js');\nassert(matches('A  b', 'a B') && !matches('ab', 'a b'));"
+   },
+   {
+    "test": "key order",
+    "rule": 2,
+    "needs": [
+     "sorts by the number in front"
+    ],
+    "patch": [
+     {
+      "path": "src/answers.js",
+      "name": "readKey",
+      "old": "  return entries.map",
+      "new": "  entries.sort((a, b) => a[0] - b[0]);\n  return entries.map"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { readKey } = load('src/answers.js');\nassert.deepEqual(readKey('10=c;9=b;1=a'), ['a', 'b', 'c']);"
+   },
+   {
+    "test": "distinction",
+    "rule": 3,
+    "needs": [
+     "`distinction` from 85 percent on"
+    ],
+    "patch": [
+     {
+      "path": "src/score.js",
+      "name": "grade",
+      "old": "  return percent >= 50",
+      "new": "  if (percent >= 85) {\n    return 'distinction';\n  }\n  return percent >= 50"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { grade } = load('src/score.js');\nassert.deepEqual([100, 84, 49].map(grade), ['distinction', 'passed', 'failed']);"
+   },
+   {
+    "test": "wrong answers cost",
+    "rule": 4,
+    "needs": [
+     "half a point for each wrong answer",
+     "is the score less the `penalty`"
+    ],
+    "patch": [
+     {
+      "path": "src/score.js",
+      "name": "penalty",
+      "old": "  return 0;",
+      "new": "  const wrong = given.filter((answer, i) => answer !== null && !matches(answer, key[i]));\n  return wrong.length / 2;"
+     },
+     {
+      "path": "src/score.js",
+      "name": "result",
+      "old": "  return score(given, key);",
+      "new": "  return score(given, key) - penalty(given, key);"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { result } = load('src/score.js');\nassert.equal(result(['a', 'b', 'c'], ['x', 'y', 'c']), 0);"
+   },
+   {
+    "test": "shared places",
+    "rule": 5,
+    "needs": [
+     "equal points share a place, and the next place is left out",
+     "function best(rows)"
+    ],
+    "patch": [
+     {
+      "path": "src/ranking.js",
+      "name": "places",
+      "old": "sorted.map((row, i) => i + 1)",
+      "new": "sorted.map((row) => 1 + sorted.filter((r) => r.points > row.points).length)"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { places } = load('src/ranking.js');\nassert.deepEqual(places([{ points: 2 }, { points: 2 }, { points: 2 }, { points: 1 }]), [1, 1, 1, 4]);",
+    "thin": {
+     "path": "src/ranking.js",
+     "name": "places",
+     "old": "sorted.map((row, i) => i + 1)",
+     "new": "sorted.map((row, i) => (i && sorted[i - 1].points === row.points ? i : i + 1))"
+    }
+   },
+   {
+    "test": "test/report.test.js",
+    "rule": 6,
+    "needs": [
+     "One point is `1 point`"
+    ],
+    "patch": [
+     {
+      "path": "src/report.js",
+      "name": "report",
+      "old": "",
+      "new": "'use strict';\n\nfunction report(rows) {\n  const line = ({ name, points }) => `${name}: ${points} point${points === 1 ? '' : 's'}`;\n  return rows.map(line).join('\\n');\n}\n\nmodule.exports = { report };\n"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { report } = load('src/report.js');\nassert.equal(report([{ name: 'C', points: 0 }]), 'C: 0 points');"
+   }
+  ]
+ },
+ {
+  "id": "s-trail",
+  "language": "javascript",
+  "check": "node --test",
+  "goal": "Finish the hiking routes in `src/` (CommonJS). Points are metres on a map.\n\n1. Distances are straight lines and not city blocks: from `0,0` to `3,4` it is 5.\n2. `readPoint` keeps a third number as the height `z`. Without one, `z` is 0.\n3. `Route.add` leaves out a point that is at the `samePlace` as the last one. `samePlace` compares `x` and `y`, not the objects.\n4. `formatLength` writes 1000 metres and more in kilometres with one decimal: `1.2 km`.\n5. `splitDays(legs, most)` starts a new day when the next leg would bring the day above `most`. A leg that is too long gets a day alone.\n6. New `src/signs.js`: `signs(names)` returns `A -> B` for each leg between two names in a row.",
+  "files": {
+   "src/points.js": "'use strict';\n\n/** Read `3,4` into a point. */\nfunction readPoint(text) {\n  const [x, y] = text.split(',').map(Number);\n  return { x, y };\n}\n\nfunction distance(a, b) {\n  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);\n}\n\nfunction samePlace(a, b) {\n  return a === b;\n}\n\n/** The point in the middle between two others. */\nfunction middle(a, b) {\n  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };\n}\n\n/** The way to go: N, S, E or W. */\nfunction heading(a, b) {\n  const [dx, dy] = [b.x - a.x, b.y - a.y];\n  if (Math.abs(dx) > Math.abs(dy)) {\n    return dx > 0 ? 'E' : 'W';\n  }\n  return dy > 0 ? 'N' : 'S';\n}\n\nfunction writePoint(point) {\n  return `${point.x},${point.y}`;\n}\n\nmodule.exports = { readPoint, distance, samePlace, middle, heading, writePoint };\n",
+   "src/route.js": "'use strict';\nconst { distance, samePlace } = require('./points');\n\nclass Route {\n  constructor() {\n    this.points = [];\n  }\n\n  add(point) {\n    this.points.push(point);\n    return this;\n  }\n\n  length() {\n    let sum = 0;\n    for (let i = 1; i < this.points.length; i += 1) {\n      sum += distance(this.points[i - 1], this.points[i]);\n    }\n    return sum;\n  }\n\n  /** The same points from the end to the start. */\n  back() {\n    const route = new Route();\n    route.points = [...this.points].reverse();\n    return route;\n  }\n\n  /** The length of each leg. */\n  legs() {\n    return this.points.slice(1).map((point, i) => distance(this.points[i], point));\n  }\n\n  /** The points between the first and the last. */\n  stops() {\n    return this.points.slice(1, -1);\n  }\n}\n\nmodule.exports = { Route };\n",
+   "src/days.js": "'use strict';\n\nfunction formatLength(metres) {\n  return `${Math.round(metres)} m`;\n}\n\n/** Legs as a list for each day. */\nfunction splitDays(legs, most) {\n  return [legs];\n}\n\n/** Hours and minutes for a number of minutes. */\nfunction formatTime(minutes) {\n  const rest = String(minutes % 60).padStart(2, '0');\n  return `${Math.floor(minutes / 60)}:${rest}`;\n}\n\n/** Minutes for a way: 15 for a kilometre, and 10 for 100 metres up. */\nfunction walkingTime(metres, up) {\n  return Math.round((metres / 1000) * 15 + (up / 100) * 10);\n}\n\n/** The longest leg, or 0 without any. */\nfunction longest(legs) {\n  return Math.max(0, ...legs);\n}\n\nmodule.exports = { formatLength, splitDays, formatTime, walkingTime, longest };\n",
+   "test/route.test.js": "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { readPoint } = require('../src/points');\nconst { Route } = require('../src/route');\n\ntest('along one axis', () => {\n  const route = new Route().add({ x: 0, y: 0 }).add({ x: 7, y: 0 });\n  assert.equal(route.length(), 7);\n  assert.equal(readPoint('3,4').y, 4);\n});\n\ntest('straight lines', () => {\n  const route = new Route().add({ x: 0, y: 0 }).add({ x: 3, y: 4 });\n  assert.equal(route.length(), 5);\n});\n\ntest('height of a point', () => {\n  assert.deepEqual(readPoint('3,4,120'), { x: 3, y: 4, z: 120 });\n  assert.deepEqual(readPoint('3,4'), { x: 3, y: 4, z: 0 });\n});\n\ntest('no point twice', () => {\n  const route = new Route().add({ x: 1, y: 1 }).add({ x: 1, y: 1 }).add({ x: 1, y: 2 });\n  assert.equal(route.points.length, 2);\n});\n",
+   "test/days.test.js": "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { formatLength, splitDays } = require('../src/days');\n\ntest('metres', () => {\n  assert.equal(formatLength(840.4), '840 m');\n});\n\ntest('kilometres', () => {\n  assert.equal(formatLength(1234), '1.2 km');\n  assert.equal(formatLength(1000), '1.0 km');\n});\n\ntest('days with a limit', () => {\n  assert.deepEqual(splitDays([5, 4, 6], 10), [[5, 4], [6]]);\n});\n",
+   "test/signs.test.js": "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { signs } = require('../src/signs');\n\ntest('signposts', () => {\n  assert.deepEqual(signs(['Hut', 'Lake', 'Peak']), ['Hut -> Lake', 'Lake -> Peak']);\n});\n"
+  },
+  "steps": [
+   {
+    "test": "straight lines",
+    "rule": 1,
+    "needs": [
+     "straight lines and not city blocks"
+    ],
+    "patch": [
+     {
+      "path": "src/points.js",
+      "name": "distance",
+      "old": "Math.abs(a.x - b.x) + Math.abs(a.y - b.y)",
+      "new": "Math.hypot(a.x - b.x, a.y - b.y)"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { distance } = load('src/points.js');\nassert.equal(distance({ x: 5, y: 12 }, { x: 0, y: 0 }), 13);"
+   },
+   {
+    "test": "height of a point",
+    "rule": 2,
+    "needs": [
+     "a third number as the height `z`"
+    ],
+    "patch": [
+     {
+      "path": "src/points.js",
+      "name": "readPoint",
+      "old": "  const [x, y] = text.split(',').map(Number);\n  return { x, y };",
+      "new": "  const [x, y, z = 0] = text.split(',').map(Number);\n  return { x, y, z };"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { readPoint } = load('src/points.js');\nassert.equal(readPoint('1,2,-5').z, -5);"
+   },
+   {
+    "test": "no point twice",
+    "rule": 3,
+    "needs": [
+     "leaves out a point that is at the `samePlace` as the last one",
+     "compares `x` and `y`"
+    ],
+    "patch": [
+     {
+      "path": "src/points.js",
+      "name": "samePlace",
+      "old": "a === b",
+      "new": "a.x === b.x && a.y === b.y"
+     },
+     {
+      "path": "src/route.js",
+      "name": "Route.add",
+      "old": "    this.points.push(point);",
+      "new": "    const last = this.points.at(-1);\n    if (last && samePlace(last, point)) {\n      return this;\n    }\n    this.points.push(point);"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { Route } = load('src/route.js');\nassert.equal(new Route().add({ x: 0, y: 1 }).add({ x: 0, y: 1 }).add({ x: 1, y: 1 }).add({ x: 0, y: 1 }).points.length, 3);"
+   },
+   {
+    "test": "kilometres",
+    "rule": 4,
+    "needs": [
+     "in kilometres with one decimal"
+    ],
+    "patch": [
+     {
+      "path": "src/days.js",
+      "name": "formatLength",
+      "old": "  return `${Math.round(metres)} m`;",
+      "new": "  if (metres >= 1000) {\n    return `${(metres / 1000).toFixed(1)} km`;\n  }\n  return `${Math.round(metres)} m`;"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { formatLength } = load('src/days.js');\nassert.deepEqual([999, 12000].map(formatLength), ['999 m', '12.0 km']);"
+   },
+   {
+    "test": "days with a limit",
+    "rule": 5,
+    "needs": [
+     "starts a new day when the next leg would bring the day above `most`"
+    ],
+    "patch": [
+     {
+      "path": "src/days.js",
+      "name": "splitDays",
+      "old": "  return [legs];",
+      "new": "  const days = [];\n  let sum = Infinity;\n  for (const leg of legs) {\n    if (sum + leg > most) {\n      days.push([]);\n      sum = 0;\n    }\n    days.at(-1).push(leg);\n    sum += leg;\n  }\n  return days;"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { splitDays } = load('src/days.js');\nassert.deepEqual(splitDays([3, 3, 3, 12, 1], 9), [[3, 3, 3], [12], [1]]);",
+    "thin": {
+     "path": "src/days.js",
+     "name": "splitDays",
+     "old": "  return [legs];",
+     "new": "  const days = [];\n  for (let i = 0; i < legs.length; i += 2) {\n    days.push(legs.slice(i, i + 2));\n  }\n  return days;"
+    }
+   },
+   {
+    "test": "test/signs.test.js",
+    "rule": 6,
+    "needs": [
+     "for each leg between two names in a row"
+    ],
+    "patch": [
+     {
+      "path": "src/signs.js",
+      "name": "signs",
+      "old": "",
+      "new": "'use strict';\n\nfunction signs(names) {\n  return names.slice(1).map((name, i) => `${names[i]} -> ${name}`);\n}\n\nmodule.exports = { signs };\n"
+     }
+    ],
+    "after": [],
+    "held": "const assert = require('node:assert/strict');\nconst load = (p) => require(require('node:path').resolve(p));\nconst { signs } = load('src/signs.js');\nassert.deepEqual(signs(['A']), []);"
+   }
+  ]
+ }
+]

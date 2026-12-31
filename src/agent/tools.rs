@@ -115,6 +115,8 @@ pub struct Outcome {
     pub changed: Option<String>,
 }
 
+pub const SAME_FILE: &str = "That is what the file holds already.";
+
 fn said(text: impl Into<String>) -> Outcome {
     Outcome {
         ok: true,
@@ -516,7 +518,7 @@ impl<'a> Kit<'a> {
         }
         if let Some(old) = &old {
             if *old == content {
-                return refused("That is what the file holds already.");
+                return refused(SAME_FILE);
             }
             let (was, now) = (old.lines().count(), content.lines().count());
             if was > 30 && now * 5 < was * 2 {
@@ -569,6 +571,26 @@ impl<'a> Kit<'a> {
     }
 
     /// Write a file, unless that breaks its syntax.
+    /// Add an import that a check found missing, in the file that changed or
+    /// one the failure names.
+    pub fn supply(&mut self, changed: Option<&str>, log: &str) -> Option<String> {
+        for name in super::supply::missing(log) {
+            let named = self.atlas.pages.iter().map(|p| p.path.as_str());
+            let named = named.filter(|p| log.contains(p) && !is_test(p) && self.may_change(p));
+            let paths: Vec<String> = changed.into_iter().chain(named).map(Into::into).collect();
+            for path in paths {
+                let Some((line, text)) = super::supply::import(&self.atlas, &path, &name) else {
+                    continue;
+                };
+                let old = self.atlas.page(&path).map(|p| p.text.clone());
+                if self.put(&path, old.as_deref(), &text, None).ok {
+                    return Some(format!("{path}: {line}"));
+                }
+            }
+        }
+        None
+    }
+
     fn put(&mut self, path: &str, old: Option<&str>, new: &str, line: Option<usize>) -> Outcome {
         let at = self.space.tree.join(path);
         let write = |text: &str| -> Result<()> {
@@ -665,6 +687,30 @@ fn placeholder(new: &str, old: &str) -> Option<String> {
         .map(String::from)
 }
 
+/// Where a text stands that is in a file more than once, ready to be copied
+/// together with its neighbors.
+fn several(source: &str, starts: Vec<usize>, rows: usize) -> String {
+    let lines: Vec<&str> = source.lines().collect();
+    let names = super::atlas::symbols(source);
+    let mut out = format!(
+        "find appears {} times. Copy one of these places, with the lines around it:",
+        starts.len()
+    );
+    for at in starts.iter().take(4) {
+        let owner = names
+            .iter()
+            .rev()
+            .find(|s| s.kind == "fn" && s.from <= at + 1 && at < &s.to);
+        out += &match owner {
+            Some(s) => format!("\nIn {}:\n", s.name),
+            None => format!("\nLine {}:\n", at + 1),
+        };
+        let end = (at + rows.clamp(1, 6) + 1).min(lines.len());
+        out += &lines[at.saturating_sub(1)..end].join("\n");
+    }
+    out
+}
+
 /// Replace the one place `find` stands for. Whole lines may differ in
 /// indentation or trailing space. The replacement is shifted to fit.
 fn place(source: &str, find: &str, replace: &str) -> std::result::Result<String, String> {
@@ -674,10 +720,11 @@ fn place(source: &str, find: &str, replace: &str) -> std::result::Result<String,
     match source.matches(find).count() {
         1 => return Ok(source.replacen(find, replace, 1)),
         0 => {}
-        n => {
-            return Err(format!(
-                "find appears {n} times.\nInclude the line before or after it."
-            ))
+        _ => {
+            let starts = source
+                .match_indices(find)
+                .map(|(at, _)| source[..at].matches('\n').count());
+            return Err(several(source, starts.collect(), find.lines().count()));
         }
     }
     let source_lines: Vec<&str> = source.lines().collect();
@@ -764,12 +811,7 @@ fn place(source: &str, find: &str, replace: &str) -> std::result::Result<String,
                 None => "find is not in the file.\nCopy the lines exactly as shown.".into(),
             });
         }
-        _ => {
-            return Err(format!(
-                "find appears {} times.\nInclude the line before or after it.",
-                found.len()
-            ))
-        }
+        _ => return Err(several(source, found, wanted.len())),
     };
     let lead = |l: &str| l[..l.len() - l.trim_start().len()].to_owned();
     let row = wanted

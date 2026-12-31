@@ -110,7 +110,7 @@ def render(rows, suite, *, initial=None):
         attribution = (f'<footer><p>CRUXEval by Meta · {len(cases)} Python output problems, with a custom '
                        'prompt and literal checker. This is not an official leaderboard score.</p>'
                        f'<pre>{escape(license_text)}</pre></footer>')
-    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks", "crucible": "Harder multi-step tasks", "rewrites": "Rewritten harder tasks", "restated": "Restated harder tasks", "fourth": "Fourth wording of the harder tasks"}.get(suite, suite.title())
+    name = {"crux-full": "CRUXEval-O development retest", "crux": "CRUXEval-O sample", "gauntlet": "Multi-step tasks", "crucible": "Harder multi-step tasks", "rewrites": "Rewritten harder tasks", "restated": "Restated harder tasks", "fourth": "Fourth wording of the harder tasks", "forge": "Long code and planning"}.get(suite, suite.title())
     return (HEAD + f'<main><header>{icon}<b>SwitchBlade</b> / Local evaluation</header>'
             f'<h1>{len(cases)} tasks · {escape(name)}</h1>'
             f'<section class="cols">{"".join(summaries)}</section>{versions}'
@@ -143,7 +143,7 @@ details[open] summary span:first-child:before{content:"− "}summary span:last-c
 FILTERS = """
 <nav aria-label="Filter questions">
 <select id="group" aria-label="Category"><option value="">All categories</option><option value="code">Coding</option>
-<option value="reasoning">Reasoning</option><option value="general">General</option></select>
+<option value="reasoning">Reasoning</option><option value="general">General</option><option value="planning">Planning</option></select>
 <select id="grade" aria-label="Outcome"><option value="">All results</option><option value="gain">Gains</option>
 <option value="loss">Losses</option><option value="pass">Passed</option><option value="miss">Missed</option></select>
 <select id="path" aria-label="Execution"><option value="">All paths</option><option>Local</option><option>Model</option></select>
@@ -171,7 +171,7 @@ filterTasks();
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "restated", "fourth", "crux", "crux-full"), required=True)
+    parser.add_argument("--suite", choices=("original", "replication", "independent", "gauntlet", "crucible", "rewrites", "restated", "fourth", "forge", "crux", "crux-full"), required=True)
     parser.add_argument("--initial", type=Path, help="First complete run, for crux-full only")
     parser.add_argument("--output", type=Path, required=True, help="New HTML file including all answers")
     args = parser.parse_args()

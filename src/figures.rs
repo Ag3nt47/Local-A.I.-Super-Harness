@@ -536,6 +536,12 @@ pub(super) fn solve(task: &str) -> Option<String> {
     if !any(&replies) || !any(&cues) {
         return None;
     }
+    // "10 litres are drawn off and replaced with water": what is replaced is
+    // the 10 litres, so as much goes in.
+    let task = &*re!(
+        r"(?i)\b((?:\d+(?:\.\d+)?|[a-z]+) (?:lit(?:re|er)s?|gallons?|ml|millilit(?:re|er)s?|pints?|quarts?))((?: of the [a-z]+)? (?:is|are|was|were) (?:removed|drawn off|drained(?: off| away)?|taken out|poured (?:out|away|off)|withdrawn|siphoned off) and (?:then )?replaced (?:with|by) )((?:plain |pure |fresh |clean )?water)([,;.])"
+    )
+    .replace_all(task, "$1$2$1 of $3$4");
     let page = page::Page::read(task)?;
     let answer = data(&page).or_else(|| clauses(task))?;
     // The readers pick out what they know; nothing else may be there.

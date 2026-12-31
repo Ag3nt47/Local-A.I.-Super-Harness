@@ -25,6 +25,8 @@ mod python;
 mod read;
 #[path = "programs/sentence.rs"]
 mod sentence;
+#[path = "programs/settled.rs"]
+mod settled;
 
 use read::{conditional, derived, staged};
 
@@ -790,7 +792,16 @@ fn sql(ask: &Ask) -> Option<String> {
 const CONSOLE: &str = "globalThis.String = new Proxy(String, { apply(f, me, a) {\
  const x = a[0];\
  if (a.length === 3 && Array.isArray(a[2]) && (Object.is(x, -0) || typeof x === 'bigint')) return '\\u0001';\
- return Reflect.apply(f, me, a); } });\n";
+ if (a.length === 3 && a[1] === 0 && Array.isArray(a[2]) && a[2].length > 1 && typeof x === 'string' && /%[sdifoOjc%]/.test(x)) return '\\u0001';\
+return Reflect.apply(f, me, a); } });\n";
+
+/// Hands on a value that JSON text can show as it is. A `Set`, a promise or
+/// `NaN` would turn into `{}` or `null`, which reads like a real value.
+const PLAIN: &str = "v => { JSON.stringify(v, function (k) {\
+const x = this[k], t = typeof x;\
+if (t === 'object' ? !x || Array.isArray(x) || [Object.prototype, null].includes(Object.getPrototypeOf(x))\
+ : t === 'number' ? Number.isFinite(x) && !Object.is(x, -0) : t === 'string' || t === 'boolean') return x;\
+throw new TypeError(t); }); return v; }";
 
 /// The functions a JavaScript program defines at its top level.
 fn functions(code: &str) -> Vec<&str> {
@@ -821,11 +832,36 @@ fn idle(code: &str) -> bool {
     })
 }
 
+/// The source that makes the guest do in `mode` what Node does with this
+/// program, or `None` where the two could differ. `mode` is that of
+/// [`vm::javascript`].
+fn as_node(code: &str, mode: i32) -> Option<String> {
+    if re!(r"\b(?:Date|random|Intl|setTimeout|setInterval|fetch|document|window|navigator|process|require|import|eval|Function)\b").is_match(code) {
+        return None;
+    }
+    if mode == 0 {
+        return Some(code.to_owned());
+    }
+    // The guard below stands in for `String`, which a program could
+    // notice only by comparing a constructor with it.
+    if re!(r#"[.\['"]constructor\b"#).is_match(code) {
+        return None;
+    }
+    if mode == 2 {
+        return Some(code.to_owned());
+    }
+    // A format string in the first argument is expanded by Node. The guard
+    // sees one that is held in a variable.
+    if re!(r#"console\.log\(\s*['"`][^'"`\n]*%[sdifoOjc]"#).is_match(code) {
+        return None;
+    }
+    Some(format!("{CONSOLE}{code}"))
+}
+
 fn javascript(ask: &Ask) -> Option<String> {
     let (f, code) = (ask.f.as_str(), ask.code);
-    if re!(r"\b(?:Date|random|Intl|setTimeout|setInterval|fetch|document|window|navigator|process|require|import|eval|Function)\b").is_match(code)
-        || f.contains("last log")
-    {
+    let mut src = as_node(code, 0)?;
+    if f.contains("last log") {
         return None;
     }
     let form = Form::read(&ask.form);
@@ -847,23 +883,16 @@ fn javascript(ask: &Ask) -> Option<String> {
         && !matches!(form, Form::Array | Form::Object | Form::Json)
     {
         // The same words could ask for a variable or for the console.
-        // The guard below stands in for `String`, which a program could
-        // notice only by comparing a constructor with it.
-        if named.is_some() || re!(r#"[.\['"]constructor\b"#).is_match(code) {
+        if named.is_some() {
             return None;
         }
         if (f.contains("no spaces") || f.contains("together")) && f.contains("letters") {
-            let result = vm::javascript(code, 2)?;
+            let result = vm::javascript(&as_node(code, 2)?, 2)?;
             return result.chars().all(|c| c.is_alphabetic()).then_some(result);
         }
-        // A format string in the first argument is expanded by Node.
-        if re!(r#"console\.log\(\s*['"`][^'"`\n]*%[sdifoOjc]"#).is_match(code) {
-            return None;
-        }
-        let result = vm::javascript(&format!("{CONSOLE}{code}"), 1)?;
+        let result = vm::javascript(&as_node(code, 1)?, 1)?;
         return form.shows(&ask.form, &result).then_some(result);
     }
-    let mut src = code.to_owned();
     let mut pointed = named.is_some();
     if let Some(name) = named {
         src.push_str(&format!("\n;{name}"));
@@ -916,6 +945,224 @@ fn javascript(ask: &Ask) -> Option<String> {
         .then(|| text.clone()),
         _ => None,
     }
+}
+
+/// The program a question holds.
+#[allow(dead_code)] // Used by the assisted lanes.
+#[derive(Clone, Debug)]
+pub(super) struct Held {
+    /// `python`, `javascript` or `sqlite`.
+    pub(super) lang: &'static str,
+    /// The words around the program.
+    pub(super) prose: String,
+    pub(super) code: String,
+    /// The lettered candidates, only when the code has a `___` gap.
+    pub(super) options: Vec<(char, String)>,
+}
+
+/// What to show of a program that has run.
+#[allow(dead_code)] // Used by the assisted lanes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Show {
+    /// What it prints, or the rows of a query.
+    Output,
+    /// An expression, returned as JSON text.
+    Value(String),
+}
+
+/// The program in a question, whatever is asked about it.
+#[allow(dead_code)] // Used by the assisted lanes.
+pub(super) fn held(task: &str) -> Option<Held> {
+    let locate::Found { lang, prose, code } = locate::find(task)?;
+    let (code, options) = parted(&code);
+    if locate::scattered(task)
+        || code.is_empty()
+        || code.contains("```")
+        || code.contains("__sb")
+        || code.contains('\0')
+        || rival(&prose, code)
+    {
+        return None;
+    }
+    Some(Held {
+        lang,
+        prose,
+        code: code.to_owned(),
+        options,
+    })
+}
+
+/// Whether the words hold a second program that writes something: a call
+/// that prints, or a query, and is not in `code`. One that the words put in
+/// place of a part of the program is an edit of it.
+fn rival(prose: &str, code: &str) -> bool {
+    if re!(r"(?i)\b(?:if|suppose|imagine|assum\w+|instead|replac\w+|chang\w+|swap\w*|were|became|becomes|turn\w*|add\w*|edit\w*|rewrit\w+)\b").is_match(prose) {
+        return false;
+    }
+    let close = |text: &str| text.split_whitespace().collect::<String>();
+    let code = close(code);
+    let calls = re!(r"\b(?:print|console\.log)\(([^()]*(?:\([^()]*\)[^()]*)*)\)");
+    let query = re!(r"(?i)`((?:select|with|values)\s[^`]+)`");
+    calls
+        .captures_iter(prose)
+        .filter(|c| c[1].contains(|c: char| c.is_alphanumeric()))
+        .map(|c| close(&c[0]))
+        .chain(query.captures_iter(prose).map(|c| close(&c[1])))
+        .any(|text| !code.contains(text.trim_end_matches(';')))
+}
+
+/// The text between two backticks that enclose all of it.
+fn unticked(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix('`')?.strip_suffix('`')?;
+    (!inner.is_empty() && !inner.contains('`')).then(|| inner.trim())
+}
+
+/// The program and the candidates that `locate::find` put below it as
+/// `X) text` lines. Their labels differ, so a repeated one is program text.
+fn parted(code: &str) -> (&str, Vec<(char, String)>) {
+    let mut options = Vec::new();
+    let mut rest = code;
+    while let Some((before, line)) = rest.rsplit_once('\n') {
+        let Some(c) = re!(r"^([A-Za-z0-9])\) (\S.*)$").captures(line) else {
+            break;
+        };
+        let Some(label) = c[1].chars().next() else {
+            break;
+        };
+        if options.iter().any(|(seen, _)| *seen == label) {
+            break;
+        }
+        options.push((label, c[2].to_owned()));
+        rest = before;
+    }
+    if options.len() < 2 || !rest.contains("___") {
+        return (code, Vec::new());
+    }
+    options.reverse();
+    if let Some(bare) = options
+        .iter()
+        .map(|(label, text)| Some((*label, unticked(text)?.to_owned())))
+        .collect()
+    {
+        options = bare;
+    }
+    // A heading over the candidates is no code.
+    let heading = re!(r"(?i)\n\s*(?:the\s+)?(?:options|choices|candidates|answers)\s*:?\s*$");
+    let end = heading.find(rest).map_or(rest.len(), |m| m.start());
+    (rest[..end].trim_end(), options)
+}
+
+#[allow(dead_code)] // Used by the assisted lanes.
+impl Held {
+    /// What the question asks to see. `None` when that is unclear. For an
+    /// edited program ask again, since its last line may differ.
+    pub(super) fn subject(&self) -> Option<Show> {
+        let js = match self.lang {
+            "python" => false,
+            "javascript" => true,
+            _ => return Some(Show::Output),
+        };
+        if self.writes(js) {
+            return Some(Show::Output);
+        }
+        if let Some((_, last)) = ending(&self.code, js) {
+            // A last call that only changes something is not what to look at.
+            let changes = if js {
+                re!(r"\.(?:forEach|push|unshift|set|add|delete|clear)\(").is_match(last)
+                    && !closes(&self.prose)
+            } else {
+                python::changes(last)
+            };
+            if !changes {
+                return Some(Show::Value(last.to_owned()));
+            }
+        }
+        let named = self.named(js);
+        let (last, others) = named.split_first()?;
+        // Of several, the one that is finished last is the likely result,
+        // unless the question points at another.
+        let request = read::split(&self.prose).request;
+        (others.is_empty()
+            || account::mentions(&request, last)
+                && asked(&request, &named).is_none_or(|name| name == *last))
+        .then(|| Show::Value((*last).to_owned()))
+    }
+
+    /// Whether the program has a statement that writes something out.
+    /// Strings and comments hold none.
+    fn writes(&self, js: bool) -> bool {
+        let call = if js {
+            re!(r"\bconsole\s*\.\s*log\b")
+        } else {
+            re!(r"\bprint\s*\(")
+        };
+        call.is_match(&settled::bare(&self.code, js))
+    }
+
+    /// The top-level variables that the words name, the last one finished
+    /// first. A name that is also a plain word counts only where the words
+    /// mark it as a name.
+    fn named(&self, js: bool) -> Vec<&str> {
+        let mut names = settled::settled(&self.code, js);
+        if js {
+            let made = functions(&self.code);
+            names.retain(|name| !made.contains(name));
+        }
+        let marked = asked(&self.prose, &names);
+        names.retain(|name| {
+            account::mentions(&self.prose, name)
+                && (!account::common(name)
+                    || marked == Some(name)
+                    || self.prose.contains(&format!("`{name}`")))
+        });
+        names
+    }
+
+    /// Run `code`, which is this program or an edited copy of it. Blocks as
+    /// [`vm::patient`] does.
+    pub(super) fn run(&self, code: &str, show: &Show) -> Result<String, vm::Fault> {
+        use vm::{Language, Output, EXACT};
+        let node = |code: &str, mode: i32| {
+            let source = as_node(code, mode).ok_or(vm::Fault::NoAnswer)?;
+            vm::patient(Language::JavaScript, &source, mode)
+        };
+        // A closing expression that is shown must not take effect twice. A
+        // comment may end it, so what follows starts on a new line.
+        let before = |expr: &str, js: bool| match ending(code, js) {
+            Some((before, last)) if last == expr => before.to_owned(),
+            _ => format!("{code}\n"),
+        };
+        match (self.lang, show) {
+            ("python", Show::Output) => {
+                vm::patient(Language::Python, code, Output::Printed as i32 | EXACT)
+            }
+            ("python", Show::Value(expr)) => vm::patient(
+                Language::Python,
+                // The program may have a `json` of its own, and a tuple may
+                // stand without brackets.
+                &format!(
+                    "{}import json as __sb_json\n__sb_json.dumps(({expr}\n))",
+                    before(expr, false)
+                ),
+                Output::Value as i32 | EXACT,
+            ),
+            ("javascript", Show::Output) => node(code, 1),
+            ("javascript", Show::Value(expr)) => {
+                node(&format!("{};({PLAIN})({expr}\n)", before(expr, true)), 0)
+            }
+            _ => vm::patient(Language::Sqlite, code, 0),
+        }
+    }
+}
+
+/// The bare expression a program ends with, and the text before it.
+fn ending(code: &str, js: bool) -> Option<(&str, &str)> {
+    let (before, last) = locate::closing(code, js)?;
+    let end = js
+        .then(|| re!(r#"[;\s]*//[^'"`\n]*$"#).find(last))
+        .flatten()
+        .map_or(last.len(), |comment| comment.start());
+    Some((before, &last[..end]))
 }
 
 #[cfg(test)]

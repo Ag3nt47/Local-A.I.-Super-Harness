@@ -4,9 +4,14 @@
 use super::Result;
 use serde_json::{json, Value};
 use std::{
-    sync::atomic::{AtomicU64, AtomicU8, Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
     time::{Duration, Instant},
 };
+
+mod pieces;
+
+/// What a run is told when a reply did not come in time.
+pub(crate) const OVER: &str = "The time for this run is over.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -34,6 +39,11 @@ const JSON_SCHEMA: u8 = 0;
 const JSON_OBJECT: u8 = 1;
 const UNHELD: u8 = 2;
 
+/// What whole replies told about `muses`.
+const UNKNOWN: u8 = 0;
+const NEVER: u8 = 1;
+const MUSES: u8 = 2;
+
 pub struct Backend {
     pub kind: Kind,
     pub model: String,
@@ -50,7 +60,16 @@ pub struct Backend {
     hold: AtomicU8,
     /// Characters per token in thousandths, learned from replies.
     ratio: AtomicU64,
+    /// The server refused to send a reply in pieces.
+    whole: AtomicBool,
+    /// A reply has come, so it is known whether the server counts tokens.
+    heard: AtomicBool,
+    /// Whether the text of this model begins with thoughts that no tag opens.
+    muses: AtomicU8,
 }
+
+/// Tells from the text so far whether a reply is complete.
+pub type Stop = fn(&str) -> bool;
 
 pub struct Ask<'a> {
     /// The same for every request of a role, so the server can keep it.
@@ -61,6 +80,10 @@ pub struct Ask<'a> {
     pub temperature: f64,
     pub seed: u64,
     pub room: usize,
+    /// When not to wait for the end of the reply.
+    pub stop: Option<Stop>,
+    /// When to stop reading. Where neither is set the reply comes as a whole.
+    pub until: Option<Instant>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -70,16 +93,67 @@ pub struct Reply {
     pub cached_tokens: usize,
     pub output_tokens: usize,
     pub ms: u64,
+    /// Until the first piece of the reply came. 0 where nobody looked.
+    pub first_ms: u64,
     /// The server was asked to enforce the schema.
     pub held: bool,
-    /// The reply ended at the output limit.
+    /// The output limit, the time or the server ended the reply, or it went in
+    /// circles. Its last block may be half.
     pub cut: bool,
+    /// Nobody waited for the model to end the reply.
+    pub stopped: bool,
     /// The server saw far fewer tokens than were sent.
     pub truncated: bool,
 }
 
 fn number(value: &Value, path: &str) -> Option<usize> {
     value.pointer(path)?.as_u64().map(|n| n as usize)
+}
+
+/// What a server says went wrong, if anything did.
+fn fault(raw: &Value) -> Option<String> {
+    let error = &raw["error"];
+    let why = error["message"].as_str().or(error.as_str());
+    (error.is_string() || error.is_object()).then(|| why.unwrap_or("").to_owned())
+}
+
+/// Tokens as the server counted them. 0 where it did not say.
+#[derive(Default)]
+struct Counts {
+    prompt: usize,
+    cached: usize,
+    output: usize,
+}
+
+impl Counts {
+    /// Take over what a piece of a reply says. Most pieces say nothing.
+    fn update(&mut self, raw: &Value) {
+        let find = |paths: &[&str]| paths.iter().find_map(|p| number(raw, p));
+        let set =
+            |to: &mut usize, seen: Option<usize>| *to = seen.filter(|n| *n > 0).unwrap_or(*to);
+        // llama.cpp tells what it read apart from what it had kept.
+        let read = number(raw, "/timings/prompt_n").zip(number(raw, "/timings/cache_n"));
+        set(
+            &mut self.prompt,
+            find(&["/usage/prompt_tokens", "/prompt_eval_count"])
+                .or(read.map(|(new, old)| new + old)),
+        );
+        set(
+            &mut self.cached,
+            find(&[
+                "/usage/prompt_tokens_details/cached_tokens",
+                "/timings/cache_n",
+            ]),
+        );
+        set(
+            &mut self.output,
+            find(&[
+                "/usage/completion_tokens",
+                "/eval_count",
+                "/timings/predicted_n",
+            ]),
+        );
+    }
 }
 
 impl Backend {
@@ -117,6 +191,9 @@ impl Backend {
             client,
             hold: AtomicU8::new(JSON_SCHEMA),
             ratio: AtomicU64::new(3200),
+            whole: AtomicBool::new(false),
+            heard: AtomicBool::new(false),
+            muses: AtomicU8::new(UNKNOWN),
         };
         out.handshake(want).await?;
         Ok(out)
@@ -246,6 +323,20 @@ impl Backend {
         truncated
     }
 
+    /// Some chat templates open the thoughts in the prompt, so that a reply
+    /// holds only their end. Only a whole reply can show that there is none.
+    fn notice(&self, reply: &Reply) {
+        if let Some((before, _)) = reply.text.split_once("</think>") {
+            if !before.contains("<think>") {
+                self.muses.store(MUSES, Ordering::Relaxed);
+            }
+        } else if !reply.cut && !reply.stopped && !reply.text.is_empty() {
+            let _ =
+                self.muses
+                    .compare_exchange(UNKNOWN, NEVER, Ordering::Relaxed, Ordering::Relaxed);
+        }
+    }
+
     pub async fn ask(&self, ask: &Ask<'_>) -> Result<Reply> {
         let need = self.tokens(ask.system) + self.tokens(ask.user) + ask.room;
         if need > self.window {
@@ -255,46 +346,95 @@ impl Backend {
             )
             .into());
         }
+        let pieces = ask.stop.is_some() || ask.until.is_some();
+        // Set when the server refused to send this reply in pieces.
+        let mut refused = false;
         loop {
             let hold = self.hold.load(Ordering::Relaxed);
+            // The window is a guess here, and only a count of the prompt can
+            // show that the guess is wrong. Whole replies are likelier to
+            // bring one.
+            let first = !self.known && !self.heard.load(Ordering::Relaxed);
+            let stream = pieces && !refused && !first && !self.whole.load(Ordering::Relaxed);
             let start = Instant::now();
-            let (url, body) = self.request(ask, hold);
-            let request = self.client.post(url).json(&body);
-            let request = match &self.key {
-                Some(key) => request.bearer_auth(key),
-                None => request,
-            };
-            let response = request.send().await?;
-            let status = response.status();
-            let raw: Value = response.json().await.unwrap_or_default();
-            if !status.is_success() || raw["error"].is_string() || raw["error"].is_object() {
-                // An older server may not know this way of holding a reply.
-                if ask.schema.is_some() && hold < UNHELD && status.as_u16() < 502 {
-                    self.hold.store(hold + 1, Ordering::Relaxed);
-                    continue;
+            let (status, why) = match self.send(ask, hold, stream).await? {
+                Ok(mut reply) => {
+                    if refused {
+                        self.whole.store(true, Ordering::Relaxed);
+                    }
+                    self.heard.store(true, Ordering::Relaxed);
+                    if ask.schema.is_none() {
+                        self.notice(&reply);
+                    }
+                    reply.ms = start.elapsed().as_millis() as u64;
+                    reply.held = ask.schema.is_some() && hold < UNHELD;
+                    reply.truncated =
+                        self.learn(ask.system.len() + ask.user.len(), reply.prompt_tokens);
+                    return Ok(reply);
                 }
-                let why = raw["error"]["message"].as_str().or(raw["error"].as_str());
-                return Err(
-                    format!("The model server refused: {status} {}", why.unwrap_or("")).into(),
-                );
+                Err(refusal) => refusal,
+            };
+            // An older server may not know this way of sending a reply.
+            if stream && status.as_u16() < 502 {
+                refused = true;
+                continue;
             }
-            let ms = start.elapsed().as_millis() as u64;
-            let mut reply = self.read(&raw)?;
-            reply.ms = ms;
-            reply.held = ask.schema.is_some() && hold < UNHELD;
-            reply.truncated = self.learn(ask.system.len() + ask.user.len(), reply.prompt_tokens);
-            return Ok(reply);
+            // Or this way of holding it.
+            if ask.schema.is_some() && hold < UNHELD && status.as_u16() < 502 {
+                self.hold.store(hold + 1, Ordering::Relaxed);
+                refused = false;
+                continue;
+            }
+            return Err(format!("The model server refused: {status} {why}").into());
         }
     }
 
-    fn request(&self, ask: &Ask<'_>, hold: u8) -> (String, Value) {
+    /// Send a request once. The inner error is what the server had against it.
+    async fn send(
+        &self,
+        ask: &Ask<'_>,
+        hold: u8,
+        stream: bool,
+    ) -> Result<std::result::Result<Reply, (reqwest::StatusCode, String)>> {
+        // Without pieces nothing could be kept, so whoever asks sets the limit.
+        let until = ask.until.filter(|_| stream);
+        if until.is_some_and(|at| Instant::now() >= at) {
+            return Err(OVER.into());
+        }
+        let start = Instant::now();
+        let (url, body) = self.request(ask, hold, stream);
+        let request = self.client.post(url).json(&body);
+        let request = match &self.key {
+            Some(key) => request.bearer_auth(key),
+            None => request,
+        };
+        let response = pieces::by(until, request.send()).await??;
+        let status = response.status();
+        // Some servers send the whole reply whatever they were asked for.
+        let kind = response.headers().get(reqwest::header::CONTENT_TYPE);
+        let whole = kind.is_some_and(|k| k.as_bytes().starts_with(b"application/json"));
+        if stream && status.is_success() && !whole {
+            let reply = self.listen(response, ask, start).await?;
+            return Ok(reply.map_err(|why| (status, why)));
+        }
+        let raw: Value = pieces::by(until, response.json())
+            .await?
+            .unwrap_or_default();
+        let why = fault(&raw);
+        if !status.is_success() || why.is_some() {
+            return Ok(Err((status, why.unwrap_or_default())));
+        }
+        self.read(&raw).map(Ok)
+    }
+
+    fn request(&self, ask: &Ask<'_>, hold: u8, stream: bool) -> (String, Value) {
         let messages = json!([
             {"role":"system","content":ask.system},
             {"role":"user","content":ask.user}
         ]);
         if self.kind == Kind::Ollama {
             let mut body = json!({
-                "model":self.model, "messages":messages, "stream":false, "keep_alive":"15m",
+                "model":self.model, "messages":messages, "stream":stream, "keep_alive":"15m",
                 "options":{"num_ctx":self.window,"num_predict":ask.room,"temperature":ask.temperature,"seed":ask.seed}
             });
             if let Some(schema) = ask.schema.filter(|_| hold < UNHELD) {
@@ -307,11 +447,18 @@ impl Backend {
             return (format!("{}/api/chat", self.root), body);
         }
         let mut body = json!({
-            "model":self.model, "messages":messages, "stream":false,
+            "model":self.model, "messages":messages, "stream":stream,
             "max_tokens":ask.room, "temperature":ask.temperature, "seed":ask.seed
         });
         if self.kind == Kind::LlamaCpp {
             body["cache_prompt"] = json!(true);
+        }
+        if stream {
+            body["stream_options"] = json!({"include_usage":true});
+            // The usage comes at the very end, which is often not waited for.
+            if self.kind == Kind::LlamaCpp {
+                body["timings_per_token"] = json!(true);
+            }
         }
         if let Some(schema) = ask.schema {
             match hold {
@@ -328,13 +475,16 @@ impl Backend {
     }
 
     fn read(&self, raw: &Value) -> Result<Reply> {
-        let find = |paths: &[&str]| paths.iter().find_map(|p| number(raw, p)).unwrap_or(0);
+        let mut counts = Counts::default();
+        counts.update(raw);
         let text = ["/message/content", "/choices/0/message/content"]
             .iter()
             .find_map(|p| raw.pointer(p)?.as_str())
             .or_else(|| {
-                raw.pointer("/choices/0/message/reasoning_content")?
+                let message = raw.pointer("/choices/0/message")?;
+                message["reasoning_content"]
                     .as_str()
+                    .or(message["reasoning"].as_str())
             })
             .ok_or("The server sent no text.")?;
         let ended = ["/done_reason", "/choices/0/finish_reason"]
@@ -342,12 +492,9 @@ impl Backend {
             .find_map(|p| raw.pointer(p)?.as_str());
         Ok(Reply {
             text: text.into(),
-            prompt_tokens: find(&["/usage/prompt_tokens", "/prompt_eval_count"]),
-            cached_tokens: find(&[
-                "/usage/prompt_tokens_details/cached_tokens",
-                "/timings/cache_n",
-            ]),
-            output_tokens: find(&["/usage/completion_tokens", "/eval_count"]),
+            prompt_tokens: counts.prompt,
+            cached_tokens: counts.cached,
+            output_tokens: counts.output,
             cut: ended == Some("length"),
             ..Reply::default()
         })
@@ -383,12 +530,13 @@ pub fn llama_server(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use axum::{body::Body, response::IntoResponse, response::Response};
     use axum::{
         extract::State,
         routing::{get, post},
         Json, Router,
     };
-    use std::sync::{Arc, Mutex};
+    use std::sync::{atomic::AtomicUsize, Arc, Mutex};
 
     pub(crate) type Script = Arc<Mutex<Vec<String>>>;
 
@@ -413,7 +561,124 @@ pub(crate) mod tests {
         (base, seen)
     }
 
-    fn ask<'a>(user: &'a str, schema: Option<&'a Value>) -> Ask<'a> {
+    /// What a server with a reply in pieces has noticed.
+    #[derive(Clone, Default)]
+    pub(crate) struct Watched {
+        pub(crate) seen: Script,
+        /// Pieces that were sent.
+        pub(crate) sent: Arc<AtomicUsize>,
+        /// Replies that nobody waited for.
+        pub(crate) left: Arc<AtomicUsize>,
+    }
+
+    impl Watched {
+        pub(crate) fn sent(&self) -> usize {
+            self.sent.load(Ordering::SeqCst)
+        }
+
+        /// Whether a client left within a second. A server notices it late.
+        pub(crate) async fn was_left(&self) -> bool {
+            for _ in 0..100 {
+                if self.left.load(Ordering::SeqCst) > 0 {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            false
+        }
+
+        /// Send these pieces one by one, with a pause before each.
+        pub(crate) fn drip(&self, kind: &'static str, pieces: Vec<Vec<u8>>, gap: u64) -> Response {
+            struct Rest(std::vec::IntoIter<Vec<u8>>, Watched);
+            impl Drop for Rest {
+                fn drop(&mut self) {
+                    let left = usize::from(self.0.len() > 0);
+                    self.1.left.fetch_add(left, Ordering::SeqCst);
+                }
+            }
+            let rest = Rest(pieces.into_iter(), self.clone());
+            let body = futures_util::stream::unfold(rest, move |mut rest| async move {
+                tokio::time::sleep(Duration::from_millis(gap)).await;
+                let piece = rest.0.next()?;
+                rest.1.sent.fetch_add(1, Ordering::SeqCst);
+                Some((Ok::<_, std::io::Error>(piece), rest))
+            });
+            ([("content-type", kind)], Body::from_stream(body)).into_response()
+        }
+    }
+
+    /// A text as a server of the OpenAI form sends it, a few characters at a time.
+    pub(crate) fn events(text: &str, usage: Option<usize>) -> Vec<Vec<u8>> {
+        let event = |v: Value| format!("data: {v}\n\n").into_bytes();
+        let letters: Vec<char> = text.chars().collect();
+        let mut out = vec![event(
+            json!({"choices":[{"delta":{"role":"assistant"},"finish_reason":null}]}),
+        )];
+        out.extend(letters.chunks(5).map(|c| {
+            event(json!({"choices":[{"delta":{"content":c.iter().collect::<String>()},"finish_reason":null}]}))
+        }));
+        out.push(event(
+            json!({"choices":[{"delta":{},"finish_reason":"stop"}]}),
+        ));
+        if let Some(prompt) = usage {
+            out.push(event(
+                json!({"choices":[],"usage":{"prompt_tokens":prompt,"completion_tokens":77}}),
+            ));
+        }
+        out.push(b"data: [DONE]\n\n".to_vec());
+        out
+    }
+
+    /// Like `scripted`, but a reply comes in pieces where a request allows it.
+    pub(crate) async fn dripping(
+        replies: &[&str],
+        gap: u64,
+        window: Option<usize>,
+    ) -> (String, Watched) {
+        let left: Script = Arc::new(Mutex::new(
+            replies.iter().rev().map(|r| r.to_string()).collect(),
+        ));
+        let watched = Watched::default();
+        let log = watched.clone();
+        let base = serve(window, move |body| {
+            log.seen.lock().unwrap().push(body.to_string());
+            let text = left.lock().unwrap().pop().unwrap_or_else(|| "{}".into());
+            if body["stream"] == true {
+                return log.drip("text/event-stream", events(&text, None), gap);
+            }
+            Json(json!({"choices":[{"message":{"content":text},"finish_reason":"stop"}]}))
+                .into_response()
+        })
+        .await;
+        (base, watched)
+    }
+
+    /// A server that answers a request as it is told. It tells its window if
+    /// it has one.
+    pub(crate) async fn serve(
+        window: Option<usize>,
+        answer: impl Fn(&Value) -> Response + Clone + Send + Sync + 'static,
+    ) -> String {
+        let mut app = Router::new()
+            .route(
+                "/v1/models",
+                get(|| async { Json(json!({"data":[{"id":"m"}]})) }),
+            )
+            .route(
+                "/v1/chat/completions",
+                post(move |Json(body): Json<Value>| async move { answer(&body) }),
+            );
+        if let Some(window) = window {
+            let props = json!({"default_generation_settings":{"n_ctx":window},"total_slots":2});
+            app = app.route("/props", get(move || async move { Json(props) }));
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+
+    pub(super) fn ask<'a>(user: &'a str, schema: Option<&'a Value>) -> Ask<'a> {
         Ask {
             system: "s",
             user,
@@ -421,6 +686,8 @@ pub(crate) mod tests {
             temperature: 0.0,
             seed: 1,
             room: 100,
+            stop: None,
+            until: None,
         }
     }
 

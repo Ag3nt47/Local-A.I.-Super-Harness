@@ -2,13 +2,20 @@ mod metrics;
 mod patch;
 mod pipe;
 mod proxy;
+mod relay;
 mod update;
 mod work;
 
 use clap::{Parser, Subcommand};
-use lash::{harness, retrieval::Index};
+use lash::{
+    harness::{self, assist::Lanes},
+    retrieval::Index,
+};
 use serde_json::json;
 use std::{env, path::PathBuf, sync::Arc, time::Instant};
+
+/// The lanes that are on unless `--assist` names others.
+const ASSIST: &str = "form";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -45,6 +52,13 @@ struct Args {
     /// Ask the model when a tool's answer is longer than the request's max_tokens
     #[arg(long, global = true)]
     strict_limit: bool,
+    /// Better uses of the one model call: form, own or both with a comma
+    /// between, or all or off alone
+    #[arg(long, global = true, value_name = "LIST", default_value = ASSIST, value_parser = Lanes::read)]
+    assist: Lanes,
+    /// Let a lane that needs room raise a request's token limit up to N
+    #[arg(long, global = true, value_name = "N", default_value_t = 0)]
+    work_tokens: u32,
 }
 
 // Parsed once per run, so its size does not matter.
@@ -93,6 +107,8 @@ enum Command {
     Pace,
     /// Answer questions from another program: one JSON object per line
     Engine,
+    /// Offer the exact tools and the sandbox to any MCP client
+    Mcp,
     /// Find and install the newest release
     Update(update::Options),
     #[command(flatten)]
@@ -114,6 +130,11 @@ async fn main() -> Result<()> {
         harness::warm();
         // The process ends with its input, even while patterns are prepared.
         pipe::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
+        std::process::exit(0);
+    }
+    if matches!(args.command, Command::Mcp) {
+        harness::warm();
+        lash::mcp::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
         std::process::exit(0);
     }
     if let Command::Update(options) = &args.command {
@@ -199,6 +220,8 @@ async fn main() -> Result<()> {
     state.budget = args.context_chars.min(8192);
     state.lean = args.lean;
     state.strict_limit = args.strict_limit;
+    state.lanes = args.assist;
+    state.work_tokens = args.work_tokens;
     if let Some(path) = args.skills {
         if path.metadata()?.len() > 65536 {
             return Err("Skills file exceeds 64 KiB".into());
@@ -290,6 +313,13 @@ async fn ask(state: &proxy::Server, model: &str, task: &str, show_id: bool) -> R
     let data: serde_json::Value = serde_json::from_slice(&bytes)?;
     if !status.is_success() {
         return Err(format!("{status}: {}", data["error"]["message"]).into());
+    }
+    if response
+        .headers
+        .get(relay::ANSWER)
+        .is_some_and(|by| by == "computed" || by == "checked")
+    {
+        eprintln!("Computed from the model's reading of the question. Check it.");
     }
     Ok(data["choices"][0]["message"]["content"]
         .as_str()

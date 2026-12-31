@@ -1,4 +1,4 @@
-use super::solve;
+use super::{held, solve, Show};
 
 fn answer(task: &str, expected: &str) {
     assert_eq!(
@@ -668,6 +668,476 @@ fn harmless_remarks_leave_the_question_as_it_is() {
                 Some(expected),
                 "{task}"
             );
+        }
+    }
+}
+
+#[test]
+fn a_question_gives_up_its_program() {
+    let python = held("In Python, what does this print? Give only the number.\n```python\nboats = [4, 9]\nprint(max(boats))\n```").unwrap();
+    assert_eq!(python.lang, "python");
+    assert_eq!(python.code, "boats = [4, 9]\nprint(max(boats))");
+    assert!(python.prose.contains("what does this print?"));
+    assert!(python.options.is_empty());
+    assert_eq!(python.subject(), Some(Show::Output));
+
+    let javascript = held("Give the value of crates in JavaScript as JSON.\n```js\nconst crates = [2, 5].map(n => n * 3);\n```").unwrap();
+    assert_eq!(javascript.lang, "javascript");
+    assert_eq!(javascript.code, "const crates = [2, 5].map(n => n * 3);");
+    assert!(javascript.prose.contains("value of crates"));
+    assert_eq!(javascript.subject(), Some(Show::Value("crates".into())));
+
+    let sql =
+        held("Which number does this SQLite query return?\n```sql\nSELECT 6 + 5;\n```").unwrap();
+    assert_eq!(sql.lang, "sqlite");
+    assert_eq!(sql.code, "SELECT 6 + 5;");
+    assert!(sql.prose.contains("Which number"));
+    assert_eq!(sql.subject(), Some(Show::Output));
+
+    // Candidates keep their order, and a heading over them is not code.
+    let options = [
+        ('C', "n % 2".to_owned()),
+        ('A', "n > 2".to_owned()),
+        ('B', "n < 2".to_owned()),
+    ];
+    for task in [
+        "Which Python condition keeps the odd numbers? Letter only.\n```python\ndef odd(row):\n    return [n for n in row if ___]\n```\nC) n % 2\nA) n > 2\nB) n < 2",
+        "Which Python condition keeps the odd numbers? Letter only.\n```python\ndef odd(row):\n    return [n for n in row if ___]\nOptions:\nC) n % 2\nA) n > 2\nB) n < 2\n```",
+    ] {
+        let gap = held(task).unwrap();
+        assert_eq!(gap.code, "def odd(row):\n    return [n for n in row if ___]");
+        assert_eq!(gap.options, options);
+    }
+
+    assert!(held("How many boats are in the harbour?").is_none());
+    assert!(
+        held("What does this Python code print?\n```python\n__sb = 1\nprint(__sb)\n```").is_none()
+    );
+}
+
+#[test]
+fn the_held_program_runs() {
+    let value = |expr: &str| Show::Value(expr.to_owned());
+    let run = |task: &str, show: &Show| {
+        let program = held(task).unwrap();
+        program.run(&program.code, show)
+    };
+    let python = "What does this Python code print?\n```python\nsails = {'red': 2}\nsails['blue'] = 7\nprint(sum(sails.values()))\n```";
+    assert_eq!(run(python, &Show::Output).as_deref(), Ok("9"));
+    // The value stands apart from what the program prints.
+    assert_eq!(
+        run(python, &value("sails")).as_deref(),
+        Ok(r#"{"red": 2, "blue": 7}"#)
+    );
+    let javascript = "What does this JavaScript log?\n```js\nconst sails = ['b', 'a'].sort();\nconsole.log(sails.join('-'));\n```";
+    assert_eq!(run(javascript, &Show::Output).as_deref(), Ok("a-b"));
+    assert_eq!(
+        run(javascript, &value("sails")).as_deref(),
+        Ok(r#"["a","b"]"#)
+    );
+    let sql = "What does this SQLite query return?\n```sql\nWITH t(x) AS (VALUES (4),(1)) SELECT x FROM t ORDER BY x;\n```";
+    assert_eq!(run(sql, &Show::Output).as_deref(), Ok("[1,4]"));
+
+    // An edited copy runs in place of the program, and a failure is told.
+    let program = held(python).unwrap();
+    assert_eq!(program.run("print(3)", &Show::Output).as_deref(), Ok("3"));
+    assert_eq!(
+        program.run("print(1 / 0)", &Show::Output),
+        Err(super::vm::Fault::NoAnswer)
+    );
+}
+
+#[test]
+fn a_question_with_two_programs_gives_up_none() {
+    for task in [
+        "What does this Python code print?\n```python\nprint(3)\n```\nAnd this?\n```python\nprint(4)\n```",
+        "What does this Python code print?\nkites = [3, 1]\n```python\nprint(sum(kites))\n```",
+        "What does this print in JavaScript?\n```js\nconsole.log(kites);\n```\nIt comes after:\nconst kites = 4;",
+    ] {
+        assert!(held(task).is_none(), "{task}");
+    }
+    // Words around the fence and a sample of the reply are no program.
+    let task = "Kites are counted.\n```python\nprint([3, 1])\n```\nReply like this:\n[8, 9]";
+    assert!(held(&format!("In Python, what is printed?\n{task}")).is_some());
+}
+
+#[test]
+fn candidates_lose_the_backticks_around_them() {
+    let gap = held("Which Python call gives the longest kite? Letter only.\n```python\ndef pick(kites):\n    return ___\n```\nA) `max(kites)`\nB) `min(kites)`").unwrap();
+    assert_eq!(
+        gap.options,
+        [
+            ('A', "max(kites)".to_owned()),
+            ('B', "min(kites)".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn the_subject_is_what_the_question_asks_for() {
+    let value = |expr: &str| Some(Show::Value(expr.to_owned()));
+    for (words, lang, code, expected) in [
+        // What the program writes comes first.
+        (
+            "What is written?",
+            "python",
+            "geese = 4\nprint(geese + 1)",
+            Some(Show::Output),
+        ),
+        (
+            "What appears?",
+            "js",
+            "const geese = 4;\nconsole.log(geese);",
+            Some(Show::Output),
+        ),
+        (
+            "Which rows come back?",
+            "sql",
+            "SELECT 4 AS geese;",
+            Some(Show::Output),
+        ),
+        // Then a closing expression.
+        (
+            "What is the result?",
+            "python",
+            "geese = [4, 9]\nmax(geese) - min(geese)",
+            value("max(geese) - min(geese)"),
+        ),
+        (
+            "What is the result?",
+            "js",
+            "const geese = [4, 9];\ngeese.map(g => g % 4); // rest",
+            value("geese.map(g => g % 4)"),
+        ),
+        // Then the one variable that is named.
+        (
+            "What does flock hold at the end?",
+            "python",
+            "geese = [4, 9]\nflock = [g * 2 for g in geese]",
+            value("flock"),
+        ),
+        (
+            "What does flock hold at the end?",
+            "js",
+            "const geese = [4, 9];\nconst flock = geese.map(g => g * 2);",
+            value("flock"),
+        ),
+        // A print in a comment writes nothing, and a last call that only
+        // changes a list has no value.
+        (
+            "What does flock hold at the end?",
+            "python",
+            "flock = [4]\n# print(flock)\nflock.append(9)",
+            value("flock"),
+        ),
+        // Of several, the last one, if the question itself names it.
+        (
+            "The flock comes from geese. What does flock hold?",
+            "python",
+            "geese = [4, 9]\nflock = geese[::-1]",
+            value("flock"),
+        ),
+        (
+            "The flock comes from geese. What does geese hold?",
+            "python",
+            "geese = [4, 9]\nflock = geese[::-1]",
+            None,
+        ),
+        // Nothing is named.
+        (
+            "What is left at the end?",
+            "python",
+            "geese = [4, 9]\nflock = geese[::-1]",
+            None,
+        ),
+        // "total" may be a word of the question.
+        (
+            "What total do we get?",
+            "js",
+            "const geese = [4, 9];\nconst total = geese.length;",
+            None,
+        ),
+    ] {
+        let task = format!("{words}\n```{lang}\n{code}\n```");
+        assert_eq!(held(&task).unwrap().subject(), expected, "{task}");
+    }
+}
+
+#[test]
+fn a_shown_expression_takes_effect_once() {
+    for (task, expected) in [
+        (
+            "What is the result?\n```python\nrope = [5, 6, 7]\nrope.pop() + len(rope) # knots\n```",
+            "9",
+        ),
+        (
+            "What is the result?\n```js\nconst rope = [5, 6, 7];\nrope.pop() + rope.length; // knots\n```",
+            "9",
+        ),
+    ] {
+        let program = held(task).unwrap();
+        let show = program.subject().unwrap();
+        assert_eq!(
+            program.run(&program.code, &show).as_deref(),
+            Ok(expected),
+            "{task}"
+        );
+    }
+}
+
+#[test]
+fn javascript_keeps_its_refusals() {
+    let program = held("What does this log?\n```js\nconsole.log(5);\n```").unwrap();
+    let run = |code: &str, show: &Show| program.run(code, show);
+    let refused = Err(super::vm::Fault::NoAnswer);
+    for code in [
+        "console.log(typeof Date);",
+        "console.log(-0);",
+        "console.log(12n);",
+        "console.log('%s knots', 3);",
+        "const knot = 'a';\nconsole.log(knot.constructor === String);",
+    ] {
+        assert_eq!(run(code, &Show::Output), refused, "{code}");
+    }
+    let knot = Show::Value("knot".to_owned());
+    assert_eq!(run("const knot = typeof Date;", &knot), refused);
+    assert_eq!(run("const knot = [3, 1];", &knot).as_deref(), Ok("[3,1]"));
+    assert_eq!(run("console.log(5);", &Show::Output).as_deref(), Ok("5"));
+}
+
+#[test]
+fn the_variable_that_is_finished_last_is_shown() {
+    let value = |expr: &str| Some(Show::Value(expr.to_owned()));
+    for (words, lang, code, expected) in [
+        (
+            "What does flock hold after the loop over geese?",
+            "python",
+            "flock = 0\ngeese = [4, 9]\nfor g in geese:\n    flock += g",
+            value("flock"),
+        ),
+        (
+            "What does flock hold after the loop over geese?",
+            "python",
+            "flock = []\ngeese = [4, 9]\nwhile geese:\n    flock.append(geese.pop())",
+            value("flock"),
+        ),
+        (
+            "What does flock hold after the loop over geese?",
+            "js",
+            "let flock = 0;\nconst geese = [4, 9];\nfor (const g of geese) {\n  flock += g;\n}",
+            value("flock"),
+        ),
+        (
+            "What is flock once geese is doubled?",
+            "js",
+            "let flock = 0;\nlet geese = [4, 9];\nflock = geese.length * 2;",
+            value("flock"),
+        ),
+        (
+            "What does flock hold after the pass over geese?",
+            "js",
+            "const flock = [];\nconst geese = [4, 9];\ngeese.forEach(g => { flock.push(g % 4); });",
+            value("flock"),
+        ),
+        (
+            "What does flock hold after the loop over geese?",
+            "js",
+            "let geese = [4, 9], flock;\nfor (const g of geese) flock = g;",
+            value("flock"),
+        ),
+        // Sorting inside an assignment does not finish the sorted list.
+        (
+            "Sorting geese gives flock. What does flock hold?",
+            "js",
+            "const geese = [9, 4];\nconst flock = geese.sort();",
+            value("flock"),
+        ),
+        // The body of a function does not run where it stands.
+        (
+            "What does geese hold once flock is known?",
+            "python",
+            "flock = 3\ngeese = [4, 9]\ndef grow(n):\n    flock = n\n    return flock",
+            value("geese"),
+        ),
+        (
+            "What does geese hold once flock is known?",
+            "js",
+            "let flock = 3;\nconst geese = [4, 9];\nfunction grow(n) {\n  flock = n;\n}",
+            value("geese"),
+        ),
+        // The question points at one that is not finished last.
+        (
+            "What does geese hold after flock is counted?",
+            "python",
+            "geese = [4, 9]\nflock = 0\nfor g in geese:\n    flock += 1",
+            None,
+        ),
+    ] {
+        let task = format!("{words}\n```{lang}\n{code}\n```");
+        assert_eq!(held(&task).unwrap().subject(), expected, "{task}");
+    }
+}
+
+#[test]
+fn a_slash_or_a_quote_in_a_literal_hides_no_output() {
+    for (lang, code, writes) in [
+        (
+            "js",
+            "const pond = `http://pond`; console.log(pond);\nconst flock = 3;",
+            true,
+        ),
+        (
+            "js",
+            "const flock = \"it's\".split(/'/).length; console.log('a');",
+            true,
+        ),
+        (
+            "js",
+            "const flock = 'a//b'.split(/\\/\\//); console.log(flock);",
+            true,
+        ),
+        (
+            "js",
+            "const flock = `${`a` + `//`}`; console.log(flock);",
+            true,
+        ),
+        (
+            "js",
+            "const geese = 8, flock = geese / 2 / 2; // console.log(flock)",
+            false,
+        ),
+        ("js", "const flock = `console.log(3)`;", false),
+        ("python", "geese = '#'; print(geese)\nflock = 3", true),
+        ("python", "flock = 'print(3)'", false),
+        ("python", "flock = \"\"\"\nprint('3')\n\"\"\"", false),
+    ] {
+        let task = format!("What does flock hold at the end?\n```{lang}\n{code}\n```");
+        let expected = if writes {
+            Show::Output
+        } else {
+            Show::Value("flock".to_owned())
+        };
+        assert_eq!(held(&task).unwrap().subject(), Some(expected), "{task}");
+    }
+}
+
+#[test]
+fn a_second_program_inside_the_words_gives_up_none() {
+    let task = |words: &str| {
+        format!(
+            "What does this Python code print?\n```python\nkites = 3\nprint(kites)\n```\n{words}"
+        )
+    };
+    for words in [
+        "Here is a second version: print(4)",
+        "`print(4)`",
+        "And what about `print(max(kites, 8))` here?",
+    ] {
+        assert!(held(&task(words)).is_none(), "{words}");
+    }
+    // A call of the program itself, no call at all, or an edit.
+    for words in [
+        "The last call is `print( kites )`.",
+        "Give what print() writes.",
+        "What would it be if the last line were `print(kites * 2)`?",
+    ] {
+        assert!(held(&task(words)).is_some(), "{words}");
+    }
+    let query =
+        "What does this SQLite query return?\n```sql\nSELECT 3;\n```\nAnd this one: `SELECT 4;`";
+    assert!(held(query).is_none());
+}
+
+#[test]
+fn a_value_that_json_cannot_show_is_no_answer() {
+    let run = |lang: &str, code: &str| {
+        let program = held(&format!("What is the result?\n```{lang}\n{code}\n```")).unwrap();
+        program.run(&program.code, &program.subject().unwrap())
+    };
+    for code in [
+        "const kites = new Set([1, 2]);\nkites",
+        "const kites = new Map([[1, 2]]);\n[kites]",
+        "const kites = async () => 3;\nkites()",
+        "const kites = [NaN];\nkites",
+        "const kites = [3, undefined];\nkites",
+        "const kites = [1, , 2];\nkites",
+        "const kites = { far: -0 };\nkites",
+        "const kites = { fly() {} };\nkites",
+    ] {
+        assert_eq!(run("js", code), Err(super::vm::Fault::NoAnswer), "{code}");
+    }
+    for (lang, code, expected) in [
+        ("js", "const kites = {};\nkites", "{}"),
+        (
+            "js",
+            "const kites = { far: [1.5, null, true, 'x'] };\nkites",
+            r#"{"far":[1.5,null,true,"x"]}"#,
+        ),
+        // A tuple without brackets, and a program with a `json` of its own.
+        (
+            "python",
+            "kites = [4, 9, 2]\nmax(kites), min(kites)",
+            "[9, 2]",
+        ),
+        ("python", "kites = [4, 9]\nmax(kites) # last", "9"),
+        ("python", "json = [3]\njson", "[3]"),
+    ] {
+        assert_eq!(run(lang, code).as_deref(), Ok(expected), "{code}");
+    }
+}
+
+#[test]
+fn a_format_string_in_a_variable_is_declined() {
+    let ask = |code: &str| {
+        solve(&format!(
+            "What does this JavaScript code print? Output only.\n```js\n{code}\n```"
+        ))
+        .map(|p| p.1)
+    };
+    assert_eq!(ask("const f = '%d';\nconsole.log(f, 3);"), None);
+    assert_eq!(ask("const f = '5%% of';\nconsole.log(f, 3);"), None);
+    let whole = "What does this JavaScript code print? Output only.\n```js\nconst f = '%d';\nconsole.log(f, 3);\n```";
+    assert_eq!(crate::harness::plan(whole).answer, None);
+    // Without a second argument, or behind the first, Node prints it as it is.
+    assert_eq!(
+        ask("const f = 'a%d';\nconsole.log(f);").as_deref(),
+        Some("a%d")
+    );
+    assert_eq!(
+        ask("const f = 'a%d';\nconsole.log(3, f);").as_deref(),
+        Some("3 a%d")
+    );
+}
+
+#[test]
+fn a_broken_text_is_read_without_harm() {
+    for js in [true, false] {
+        for part in [
+            "'\\é",
+            "`${é",
+            "`${`${",
+            "/[é/",
+            "/*é",
+            "é//",
+            "\"\"\"é",
+            "x = '\\",
+            "}`)]é",
+            "{(é",
+            "\\é'",
+            "=> {é",
+            "class é {",
+            "let é = 1, b",
+            "a = b = ('é",
+            "`\\",
+        ] {
+            for code in [
+                part.to_owned(),
+                format!("{part}\n{part}{part}"),
+                format!("n = 1;{part} n = 2"),
+            ] {
+                assert_eq!(super::settled::bare(&code, js).len(), code.len(), "{code}");
+                super::settled::settled(&code, js);
+            }
         }
     }
 }

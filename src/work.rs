@@ -3,7 +3,7 @@ use clap::{Args, Subcommand};
 use lash::agent::{
     atlas::Atlas,
     backend, bus, cases,
-    engine::{self, Job, Verdict},
+    engine::{self, Job, Retry, Verdict},
     home,
     memory::Memory,
     profile, record,
@@ -52,6 +52,18 @@ pub struct Setup {
     /// Print only the result
     #[arg(long)]
     quiet: bool,
+    /// After a change that failed: take it back and ask anew, or have it corrected
+    #[arg(long, value_parser = ["fresh", "repair"])]
+    retry: Option<String>,
+    /// Parts of the loop to leave out, to see what each is worth
+    #[arg(long, hide = true, value_delimiter = ',', value_name = "PART")]
+    without: Vec<String>,
+    /// End the run after so many units: a reply costs 100 and its tokens
+    #[arg(long, hide = true)]
+    units: Option<usize>,
+    /// Vary the replies of a run in a way that can be repeated
+    #[arg(long, hide = true, default_value_t = 0)]
+    seed: u32,
 }
 
 #[derive(Subcommand)]
@@ -203,6 +215,14 @@ impl Setup {
             strict: self.strict,
             skip_profile: self.skip_profile,
             quiet: self.quiet,
+            retry: match self.retry.as_deref() {
+                Some("fresh") => Retry::Fresh,
+                Some("repair") => Retry::Repair,
+                _ => Retry::default(),
+            },
+            without: self.without,
+            units: self.units,
+            seed: self.seed.into(),
             ..Job::default()
         }
     }
@@ -377,7 +397,7 @@ pub async fn run(command: Command, base: &str, project: Option<&Path>) -> Result
             let space = boxed(Space::open(project, &dir, &[]))?;
             print!(
                 "{}",
-                Atlas::scan(&space.tree, &boxed(space.files())?).map(&about, 12_000)
+                Atlas::scan(&space.tree, &boxed(space.files())?).map(&about, 12_000, |_| true)
             );
             std::fs::remove_dir_all(dir)?;
         }

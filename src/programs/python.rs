@@ -131,6 +131,12 @@ pub(super) fn assigned(code: &str) -> Vec<&str> {
     names
 }
 
+/// Whether an expression only changes a list or a dictionary.
+pub(super) fn changes(expr: &str) -> bool {
+    re!(r"\.(?:append|appendleft|extend|insert|sort|reverse|update|add|remove|discard|clear|rotate)\(")
+        .is_match(expr)
+}
+
 /// The functions the program defines at the top level.
 pub(super) fn defined(code: &str) -> Vec<&str> {
     re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(")
@@ -267,11 +273,7 @@ pub(super) fn solve(ask: &super::Ask) -> Option<String> {
     if !prints {
         // A program that ends in a bare expression, where the words say so.
         // A last call that only changes a list or a dictionary has no value.
-        let changes = re!(
-            r"\.(?:append|appendleft|extend|insert|sort|reverse|update|add|remove|discard|clear|rotate)\("
-        );
-        let closing =
-            super::locate::closing(code, false).filter(|(_, last)| !changes.is_match(last));
+        let closing = super::locate::closing(code, false).filter(|(_, last)| !changes(last));
         if let Some((before, last)) = closing {
             return (super::closes(ask.prose) || ask.whole)
                 .then(|| valued(before, last, form, &ask.form))?;

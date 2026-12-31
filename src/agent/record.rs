@@ -158,6 +158,16 @@ pub fn tell(e: &Value, full: bool) -> Option<String> {
             if n("steps") == 1 { "" } else { "s" }
         ),
         "step" => format!("Step {}: {}", n("step"), short(s("goal"), 100)),
+        "visit" => format!(
+            "  visit {} to step {}{}",
+            n("visit"),
+            n("step"),
+            if s("lead").is_empty() {
+                String::new()
+            } else {
+                format!(", {} first", s("lead"))
+            }
+        ),
         "attempt" => format!(
             "  attempt {} with {}{}",
             n("attempt"),
@@ -188,6 +198,10 @@ pub fn tell(e: &Value, full: bool) -> Option<String> {
             if e["ok"] == true { "passed" } else { "failed" },
             short(s("cause"), 100)
         ),
+        "probe" => format!("    watched {}: {}", s("test"), short(s("calls"), 90)),
+        "supplied" => format!("    added a missing import: {}", s("import")),
+        "kept" => format!("    kept: {} tests still fail", n("failing")),
+        "round" => format!("Round {}: {} open steps", n("round"), n("open")),
         "stuck" => format!("    stuck: {}", s("why")),
         "review" => format!("  review: {}", short(s("why"), 120)),
         "recipe" => format!(
@@ -201,6 +215,7 @@ pub fn tell(e: &Value, full: bool) -> Option<String> {
         "escalate" => format!("  handing this step to {}", s("model")),
         "step_done" => format!("  step {} done", n("step")),
         "step_failed" => format!("  step {} not solved", n("step")),
+        "parked" => format!("  step {} set aside: {}", n("step"), short(s("why"), 120)),
         "learned" => format!("  learned: {}", short(s("text"), 120)),
         "error" => format!("    error: {}", short(s("text"), 160)),
         "steered" => format!("  you said: {}", short(s("text"), 100)),
@@ -244,6 +259,32 @@ pub fn blame(events: &[Value]) -> Value {
 mod tests {
     use super::*;
     use crate::agent::space::tests::Scratch;
+
+    #[test]
+    fn a_person_reads_a_line_about_each_visit() {
+        let line = |event: Value| tell(&event, false).unwrap();
+        assert_eq!(
+            line(json!({"kind":"probe","test":"t.T.test_a","calls":"a(1) -> 2\nb(1) -> 3"})),
+            "    watched t.T.test_a: a(1) -> 2…"
+        );
+        assert_eq!(
+            line(json!({"kind":"supplied","import":"a.py: import re"})),
+            "    added a missing import: a.py: import re"
+        );
+        assert_eq!(
+            line(json!({"kind":"visit","step":3,"visit":2,"lead":"Parser.atom"})),
+            "  visit 2 to step 3, Parser.atom first"
+        );
+        assert_eq!(
+            line(json!({"kind":"visit","step":3,"visit":1})),
+            "  visit 1 to step 3"
+        );
+        assert_eq!(
+            line(json!({"kind":"parked","step":3,"why":"no place is left"})),
+            "  step 3 set aside: no place is left"
+        );
+        assert!(tell(&json!({"kind":"prompt","shown":{}}), false).is_none());
+    }
 
     #[tokio::test]
     async fn a_run_can_be_followed_paused_steered_and_stopped() {

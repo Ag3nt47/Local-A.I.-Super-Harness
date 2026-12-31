@@ -141,7 +141,7 @@ A harness earns the name when the whole system is more reliable than the model i
 | Property | State |
 |---|---|
 | Exact tools answer what can be computed, and the model is the fallback | In place on the completed levels, where all 1,200 questions are answered locally. On the fourth wording tools answer 17 of 100 |
-| A tool defers when it is unsure and never guesses | In place. Zero wrong direct answers on the 300 earlier prompts and on 100 questions seen for the first time. Added sentences that change a task are no longer skipped |
+| A tool defers when it is unsure | Partly. The completed levels, 300 earlier prompts and 100 questions seen for the first time had no wrong direct answer, but a targeted search found [329 questions](traps/README.md) that 0.6.2 answers wrongly. They are now a permanent test |
 | Untrusted code runs only in a bounded guest that cannot see the host or an earlier question | In place |
 | At most one model call per chat request | In place and unchanged. `lash work` calls a model more often, within limits |
 | The harness adds little time and is ready before the first question | In place, though reading costs one to two milliseconds more than before |

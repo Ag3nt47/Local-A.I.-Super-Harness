@@ -1,4 +1,4 @@
-use crate::metrics::Trace;
+use crate::{metrics::Trace, relay};
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, State},
@@ -9,16 +9,78 @@ use axum::{
 };
 use futures_util::stream;
 use lash::{
-    harness::{self, Plan},
+    harness::{
+        self,
+        assist::{self, Ask, Lanes, Text},
+        Plan,
+    },
     retrieval::Index,
 };
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::{
     collections::HashMap,
     path::PathBuf,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tokio::sync::{Semaphore, SemaphorePermit};
+
+/// The turn to use the sandbox. It answers one question at a time, and a
+/// second caller would find it busy and get nothing.
+static SLOT: Semaphore = Semaphore::const_new(1);
+
+/// How long a question waits for its turn. Every program has a time limit of
+/// its own, so a turn comes round soon, and waiting for it costs less than a
+/// reply of the model. After that the question goes on without the sandbox.
+/// Debug builds run programs many times slower.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(debug_assertions) { 90 } else { 3 });
+
+async fn turn(slot: &Semaphore, patience: Duration) -> Option<SemaphorePermit<'_>> {
+    tokio::time::timeout(patience, slot.acquire())
+        .await
+        .ok()?
+        .ok()
+}
+
+/// Work of a lane, off the runtime thread. If it may use the `sandbox`, it
+/// waits for its turn with the questions. `None` when it panicked.
+pub async fn aside<T: Send + 'static>(
+    sandbox: bool,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let turn = if sandbox {
+        Some(SLOT.acquire().await.ok()?)
+    } else {
+        None
+    };
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        work()
+    })
+    .await
+    .ok()
+}
+
+/// The token limit a client wrote. `64.0` and `"64"` count too: a lane that
+/// is told of no limit may plan a reply that gets cut. Some servers read a
+/// negative number as no limit.
+fn count(limit: &Value) -> Option<u32> {
+    limit
+        .as_f64()
+        .or_else(|| limit.as_str()?.trim().parse().ok())
+        .filter(|n| *n >= 0.0)
+        .map(|n| n as u32)
+}
+
+/// Whether the tools may start the sandbox for this task. A program without
+/// a word that names its language stands on lines of its own below or above
+/// the request, so a task of one line holds none.
+fn may_hold_program(task: &str) -> bool {
+    harness::may_run_guest(task) || task.len() <= 4096 && task.contains('\n')
+}
+
+/// Finds the lane for a question: `assist::offer`, or a stand-in in tests.
+type Offer = Arc<dyn Fn(&str, Lanes, Option<u32>) -> Option<Ask> + Send + Sync>;
 
 pub struct Server {
     base: String,
@@ -33,6 +95,12 @@ pub struct Server {
     /// Hand a request to the model when a tool's answer is longer than the
     /// request's output limit, counted in bytes.
     pub strict_limit: bool,
+    /// What the one model call may be used for beyond the plain question.
+    pub lanes: Lanes,
+    /// The most tokens a lane may ask for where the client allows fewer.
+    /// Zero keeps every client's limit.
+    pub work_tokens: u32,
+    offer: Offer,
 }
 
 type Shared = Arc<Server>;
@@ -44,7 +112,7 @@ pub fn router(state: Shared) -> Router {
         .with_state(state)
 }
 
-fn error(code: StatusCode, message: &str) -> Response {
+pub fn error(code: StatusCode, message: &str) -> Response {
     (
         code,
         Json(json!({"error":{"message":message,"type":"lash_error"}})),
@@ -121,6 +189,9 @@ impl Server {
             skills: HashMap::new(),
             lean: false,
             strict_limit: false,
+            lanes: Lanes::default(),
+            work_tokens: 0,
+            offer: Arc::new(assist::offer),
         })
     }
 
@@ -164,19 +235,18 @@ impl Server {
     }
 
     async fn plan_request(&self, body: &mut Value) -> Plan {
-        // Never run the interpreter on Tokio's I/O thread. Shed excess work
-        // instead of queuing Python requests behind a slow snippet.
-        static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-        let Some((task, true)) =
-            Self::input(body).filter(|(t, _)| harness::may_run_guest(t.trim()))
-        else {
-            return self.prepare(body);
+        let Some((task, allowed)) = Self::input(body) else {
+            return harness::plan("");
         };
-        let plan = if let Ok(permit) = SLOT.try_acquire() {
-            let owned = task.trim().to_owned();
+        let task = task.trim();
+        let plan = if allowed && may_hold_program(task) {
+            // Never run a program on Tokio's I/O thread. Questions wait for
+            // the sandbox in the order they came, for a bounded time.
+            let owned = task.to_owned();
+            let turn = turn(&SLOT, PATIENCE).await;
             tokio::task::spawn_blocking(move || {
-                let _guard = permit;
-                harness::plan(&owned)
+                let turn = turn;
+                harness::plan_with_guest(&owned, turn.is_some())
             })
             .await
             .unwrap_or_else(|_| harness::plan(""))
@@ -251,6 +321,74 @@ impl Server {
         plan
     }
 
+    /// The question without the hint, when a lane may rewrite the request.
+    /// Anything the client or the owner constrained goes out as it is.
+    fn question<'a>(&self, body: &'a Value, plan: &Plan) -> Option<&'a str> {
+        if !self.lanes.any()
+            || self.lean
+            || self.index.is_some()
+            || self.skills.contains_key(plan.route)
+        {
+            return None;
+        }
+        let (content, true) = Self::input(body)? else {
+            return None;
+        };
+        content
+            .strip_prefix(&plan.hint)
+            .or_else(|| content.strip_suffix(&plan.hint))
+    }
+
+    /// Offer a question that no tool answered to the lanes, and put what the
+    /// first fitting one asks for into the request. Also gives the number of
+    /// characters the message grew by.
+    async fn assist(&self, body: &mut Value, plan: &Plan) -> Option<(Ask, usize)> {
+        let task = self.question(body, plan)?.to_owned();
+        let before = task.chars().count();
+        let limit = ["max_tokens", "max_completion_tokens"]
+            .into_iter()
+            .find(|k| body.get(*k).is_some_and(|v| !v.is_null()));
+        let client = limit.and_then(|k| count(&body[k]));
+        let work = if self.strict_limit {
+            0
+        } else {
+            self.work_tokens
+        };
+        let room = client.map(|n| n.max(work));
+        let (offer, lanes) = (self.offer.clone(), self.lanes);
+        // The lane `form` only reads text. With no other lane on, a question
+        // need not wait behind somebody's program.
+        let sandbox = Lanes {
+            form: false,
+            ..lanes
+        }
+        .any();
+        let mut ask = aside(sandbox, move || offer(&task, lanes, room)).await??;
+        let content = &mut body["messages"][0]["content"];
+        match &mut ask.text {
+            Text::Whole(text) => *content = Value::String(std::mem::take(text)),
+            Text::After(text) => {
+                if let Value::String(message) = content {
+                    if !message.ends_with(text.as_str()) {
+                        message.push_str(text);
+                    }
+                }
+            }
+        }
+        let after = content.as_str().unwrap_or_default().chars().count();
+        if !ask.stop.is_empty() {
+            body["stop"] = json!(ask.stop);
+        }
+        if let Some(tokens) = ask.tokens {
+            match (limit, client) {
+                (None, _) => body["max_tokens"] = json!(tokens),
+                (Some(key), Some(n)) if tokens.min(work) > n => body[key] = json!(tokens.min(work)),
+                _ => (),
+            }
+        }
+        Some((ask, after.saturating_sub(before)))
+    }
+
     pub async fn respond(&self, body: Option<Value>) -> Response {
         let trace = Trace::new(self.log.clone());
         let id = trace.id.clone();
@@ -262,6 +400,9 @@ impl Server {
     }
 
     async fn dispatch(&self, body: Option<Value>, mut trace: Trace) -> Response {
+        let mut finish = None;
+        let mut sse = false;
+        let chat = body.is_some();
         let request = if let Some(mut body) = body {
             if !body["messages"].as_array().is_some_and(|m| !m.is_empty())
                 || !body["model"].as_str().is_some_and(|s| !s.trim().is_empty())
@@ -278,7 +419,7 @@ impl Server {
                 .filter(|m| m["role"] == "user")
                 .and_then(|m| m["content"].as_str())
                 .is_some_and(harness::python_command);
-            let p = self.plan_request(&mut body).await;
+            let mut p = self.plan_request(&mut body).await;
             if local_only && (p.route != "python" || p.answer.is_none()) {
                 trace.routed("python-error", None, 0);
                 trace.finish(422, "local");
@@ -288,11 +429,24 @@ impl Server {
                 );
             }
             trace.routed(p.route, p.location, p.hint.chars().count());
-            if let Some(answer) = p.answer {
+            if let Some(answer) = p.answer.take() {
                 let result = shortcut(&trace.id, &body, answer);
                 trace.first_byte();
                 trace.finish(200, "direct");
-                return result;
+                return relay::labelled(result, "tool");
+            }
+            if let Some((ask, added)) = self.assist(&mut body, &p).await {
+                sse = body["stream"] == true;
+                // The lane `form` only tidies the reply, which is worth less
+                // than seeing it grow, so a stream stays one.
+                let form = ask.lane == "form";
+                trace.routed(if form { p.route } else { ask.lane }, p.location, added);
+                if !(form && sse) {
+                    finish = Some((ask.lane, ask.finish));
+                    if sse {
+                        body["stream"] = json!(false);
+                    }
+                }
             }
             self.client
                 .post(format!("{}/chat/completions", self.base))
@@ -321,6 +475,9 @@ impl Server {
                 );
             }
         };
+        if let Some((lane, finish)) = finish {
+            return relay::finish(lane, finish, response, trace, sse).await;
+        }
         let status = response.status();
         let content_type = response.headers().get(header::CONTENT_TYPE).cloned();
         // Pull only when the client reads. Drop the upstream request on disconnect.
@@ -359,6 +516,9 @@ impl Server {
                 .headers_mut()
                 .insert(header::CONTENT_TYPE, content_type);
         }
+        if chat {
+            result = relay::labelled(result, "model");
+        }
         result
     }
 }
@@ -366,16 +526,8 @@ impl Server {
 fn shortcut(id: &str, body: &Value, answer: String) -> Response {
     let mut out = json!({"id":format!("chatcmpl-{id}"),"created":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),"model":body["model"]});
     if body["stream"] == true {
-        out["object"] = json!("chat.completion.chunk");
-        out["choices"] =
-            json!([{"index":0,"delta":{"role":"assistant","content":answer},"finish_reason":null}]);
-        let start = out.to_string();
-        out["choices"] = json!([{"index":0,"delta":{},"finish_reason":"stop"}]);
-        (
-            [(header::CONTENT_TYPE, "text/event-stream")],
-            format!("data: {start}\n\ndata: {out}\n\ndata: [DONE]\n\n"),
-        )
-            .into_response()
+        let delta = json!({"role":"assistant","content":answer});
+        relay::events(out, delta, json!("stop"), Map::new())
     } else {
         out["object"] = json!("chat.completion");
         out["choices"] = json!([{"index":0,"message":{"role":"assistant","content":answer},"finish_reason":"stop"}]);
@@ -384,6 +536,8 @@ fn shortcut(id: &str, body: &Value, answer: String) -> Response {
     }
 }
 
+#[cfg(test)]
+mod assisted;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,5 +697,68 @@ mod tests {
         assert_eq!(sent["stream"], true);
         assert!(rx.try_recv().is_err());
         handle.abort();
+    }
+
+    // Programs without a word that names their language.
+    const SCRIPT: &str = "What does this print? Reply with the output only.\n\nlet n = 0;\nfor (let i = 0; i < 40; i++) { n += i; }\nconsole.log(n);";
+    const QUERY: &str = "What does this query return? Reply with the number only.\n\nCREATE TABLE jar(size INTEGER);\nINSERT INTO jar VALUES (3), (5), (8);\nSELECT SUM(size) FROM jar;";
+    const SNIPPET: &str = "/python\nprint(sum(range(9)))";
+
+    async fn asked(server: &Server, task: &str) -> (StatusCode, String) {
+        let response = server.respond(Some(request(task))).await;
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let data: Value = serde_json::from_slice(&bytes).unwrap();
+        let answer = data["choices"][0]["message"]["content"].as_str();
+        (status, answer.unwrap_or_default().to_owned())
+    }
+
+    #[tokio::test]
+    async fn concurrent_code_questions_are_all_answered() {
+        // Nothing listens upstream, so a question that is passed on fails.
+        let server = Server::new("http://127.0.0.1:9/v1", None, None).unwrap();
+        let tasks = [(SCRIPT, "780"), (QUERY, "16"), (SNIPPET, "36")];
+        let clients = tasks.iter().cycle().take(12).map(|(task, answer)| {
+            let server = &server;
+            async move {
+                assert_eq!(
+                    asked(server, task).await,
+                    (StatusCode::OK, (*answer).into())
+                )
+            }
+        });
+        // One that never ends holds up the others only until it is stopped.
+        let endless = asked(&server, "/python\nwhile True: pass");
+        let (stopped, _) = tokio::join!(endless, futures_util::future::join_all(clients));
+        assert_eq!(stopped.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn no_program_runs_on_the_runtime_thread() {
+        let server = Server::new("http://127.0.0.1:9/v1", None, None).unwrap();
+        for (task, answer) in [(SCRIPT, "780"), (QUERY, "16")] {
+            assert!(!harness::may_run_guest(task));
+            // Both are polled in turn on one thread, the program first. The
+            // sum can only come back first if that thread was left free.
+            let order = std::sync::Mutex::new(Vec::new());
+            let ask = async |task: &str, answer: &str| {
+                assert_eq!(asked(&server, task).await.1, answer);
+                order.lock().unwrap().push(answer.to_owned());
+            };
+            tokio::join!(ask(task, answer), ask("17 * 23", "391"));
+            assert_eq!(order.into_inner().unwrap(), ["391", answer]);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_wait_for_a_turn_is_bounded() {
+        let slot = Semaphore::new(1);
+        let short = Duration::from_millis(20);
+        let held = turn(&slot, short).await.unwrap();
+        assert!(turn(&slot, short).await.is_none());
+        let (next, ()) = tokio::join!(turn(&slot, Duration::from_secs(60)), async { drop(held) });
+        assert!(next.is_some());
     }
 }
