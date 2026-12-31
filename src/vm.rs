@@ -209,6 +209,15 @@ impl Language {
 /// set, or that handles an error the interpreter raised by itself.
 pub(super) const EXACT: i32 = 4;
 
+/// Added to a Python mode, this lets a program show the order of a set or the
+/// message of any error. Only for a caller that says so next to the output.
+const TOLD: i32 = 8;
+
+/// Run a program whose output will be marked as one that may differ.
+pub(super) fn doubtful(code: &str) -> Option<String> {
+    python(code, Output::Printed as i32 | TOLD)
+}
+
 pub(super) fn evaluate(code: &str, mode: Output) -> Option<String> {
     python(code, mode as i32)
 }

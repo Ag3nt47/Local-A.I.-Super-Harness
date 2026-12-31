@@ -306,6 +306,20 @@ pub(super) fn solve(page: &Page, lower: &str) -> Option<String> {
     {
         return None;
     }
+    // Told in one breath with the changes, the items may be listed anew
+    // after the last of them: "..., the stocks of tin, zinc and iron are".
+    let last = amounts
+        .iter()
+        .zip(&items)
+        .filter(|((i, _, _), _)| i == second_in)
+        .max_by_key(|((_, n, _), _)| n.at);
+    if let Some(((_, n, rest), item)) = last {
+        let from = n.end + rest.find(item.as_str())? + item.len();
+        let tail = page.sentences.get(*second_in)?.text.get(from..)?;
+        if order_in(tail).is_some_and(|again| again != order) {
+            return None;
+        }
+    }
     // The first ratio told is taken as the older one. "Originally it was"
     // beside the second, or "at the end" beside the first, says otherwise.
     let about = |s: usize| -> Option<&str> {

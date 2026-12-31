@@ -454,7 +454,11 @@ fn run(language: Language, code: &str) -> Value {
             return result(&[&output], false);
         }
     }
-    match (language, harness::run_code(language, code)) {
+    let output = match language {
+        Language::Python => harness::run_doubtfully(code),
+        _ => harness::run_code(language, code),
+    };
+    match (language, output) {
         (_, None) => result(&[&cause(language, code)], true),
         (Language::Python, Some(output)) => result(&[&output, UNSURE], false),
         (Language::Sql, Some(rows)) if serde_json::from_str::<Value>(&rows).is_err() => {
@@ -554,7 +558,7 @@ fn undefined(code: &str, goes_on: impl Fn(&[&str]) -> bool) -> Option<&str> {
 }
 
 fn python(code: &str) -> String {
-    let run = |program: &str| harness::run_code(Language::Python, program);
+    let run = harness::run_doubtfully;
     let indented = |code: &str| code.replace('\n', "\n ");
     // This one has to come first, which it cannot do inside another program.
     let code = &code.replace("from __future__ import annotations", "");

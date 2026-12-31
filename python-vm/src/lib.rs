@@ -4,6 +4,7 @@ use monty::MontyRun;
 use monty_types::{CompileOptions, PrintWriter, ResourceTracker};
 use std::cell::RefCell;
 
+mod alike;
 mod compat;
 mod guard;
 mod shims;
@@ -18,50 +19,11 @@ pub extern "C" fn buffer() -> *mut u8 {
     BUFFER.with(|buf| buf.borrow_mut().as_mut_ptr())
 }
 
-/// The interpreter's `zip` and `enumerate` build a whole list at once. That
-/// differs from Python whenever a program can observe how far a shared
-/// iterator has advanced, so those programs get the lazy definitions.
-const LAZY: &str = r#"def zip(*_sb_a):
-    _sb_a = [iter(_sb_i) for _sb_i in _sb_a]
-    while _sb_a:
-        _sb_r = []
-        for _sb_i in _sb_a:
-            try:
-                _sb_r.append(next(_sb_i))
-            except StopIteration:
-                return
-        yield tuple(_sb_r)
-def enumerate(_sb_a, start=0):
-    for _sb_v in _sb_a:
-        yield start, _sb_v
-        start += 1
-"#;
-
-fn lazy(source: String) -> String {
-    let observes = ["iter(", "next(", "yield"]
-        .iter()
-        .any(|word| source.contains(word));
-    let uses = source.contains("zip(") || source.contains("enumerate(");
-    let binds = [
-        "def zip",
-        "def enumerate",
-        "zip =",
-        "enumerate =",
-        "zip=",
-        "enumerate=",
-    ]
-    .iter()
-    .any(|word| source.contains(word));
-    if observes && uses && !binds && !source.contains("_sb_a") {
-        format!("{LAZY}{source}")
-    } else {
-        source
-    }
-}
-
 fn evaluate(code: &str, mode: u32) -> Option<String> {
     // The third bit asks for the checks of an answer that must be exact.
-    let (exact, mode) = (mode & 4 != 0, mode & 3);
+    // With the fourth the host says itself that the output may differ from
+    // Python's, so two checks that would refuse such a program are left out.
+    let (exact, told, mode) = (mode & 4 != 0, mode & 8 != 0, mode & 3);
     let worded = shims::messages(code.to_owned());
     let code = worded.as_str();
     let checked;
@@ -69,13 +31,18 @@ fn evaluate(code: &str, mode: u32) -> Option<String> {
         checked = strict::apply(code)?;
         checked.as_str()
     } else {
+        // The order in which a set is shown or gone through is never Python's.
+        if !told && strict::shows_order(code)? {
+            return None;
+        }
         code
     };
     let mut printed = String::new();
     let runner = MontyRun::new(
-        lazy(shims::apply(shims::wraps(compat::lower(&guard::prepare(
-            code,
-        )?)?))),
+        alike::apply(
+            shims::apply(shims::wraps(compat::lower(&guard::prepare(code)?)?)),
+            exact || told,
+        )?,
         "trace.py",
         vec![],
         CompileOptions::default(),
@@ -98,6 +65,11 @@ fn evaluate(code: &str, mode: u32) -> Option<String> {
             .iter()
             .any(|own| text.contains(own))
     };
+    if alike::shows_class(&printed, code)
+        || mode != 0 && alike::shows_class(&result.py_repr(), code)
+    {
+        return None;
+    }
     if exact && (nested(&printed) || mode != 0 && nested(&result.py_repr())) {
         return None;
     }

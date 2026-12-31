@@ -10,6 +10,9 @@ use std::{
     sync::LazyLock,
 };
 
+#[path = "table_vet.rs"]
+mod vet;
+
 const MAX_ROWS: usize = 512;
 const MAX_COLS: usize = 32;
 const SCALE: i128 = 1_000_000_000;
@@ -80,6 +83,11 @@ type Row = Vec<Cell>;
 struct Table {
     names: Vec<String>,
     rows: Vec<Row>,
+    /// Columns where a number would be shown in another way than the data
+    /// writes it, as 1.10 becomes 1.1.
+    respelled: BTreeSet<String>,
+    /// Columns where one number is written in two ways.
+    mixed: BTreeSet<String>,
 }
 
 fn valid_names(names: &[String]) -> bool {
@@ -137,25 +145,39 @@ fn csv(data: &str) -> Option<Table> {
     if !valid_names(&names) {
         return None;
     }
-    let mut rows = Vec::new();
-    for line in lines {
-        let fields = fields(line)?;
-        if fields.len() != names.len() || rows.len() == MAX_ROWS {
-            return None;
-        }
-        let row = fields
-            .into_iter()
-            .map(|s| {
-                if let Some(n) = decimal(&s) {
-                    Some(Cell::Number(n))
-                } else {
-                    Cell::text(s)
-                }
-            })
-            .collect::<Option<Row>>()?;
-        rows.push(row);
+    let mut lines = lines
+        .map(|line| fields(line).filter(|fields| fields.len() == names.len() && !vet::rule(fields)))
+        .take(MAX_ROWS + 1)
+        .collect::<Option<Vec<_>>>()?;
+    if lines.len() > MAX_ROWS {
+        return None;
     }
-    Some(Table { names, rows })
+    let mut table = Table {
+        rows: vec![Vec::new(); lines.len()],
+        respelled: BTreeSet::new(),
+        mixed: BTreeSet::new(),
+        names,
+    };
+    for (i, name) in table.names.iter().enumerate() {
+        let parts = vet::dotted(name) && lines.iter().any(|line| line[i].contains('.'));
+        let mut written: BTreeMap<i128, String> = BTreeMap::new();
+        for (line, row) in lines.iter_mut().zip(&mut table.rows) {
+            let text = std::mem::take(&mut line[i]);
+            let Some(n) = decimal(&text).filter(|_| !parts) else {
+                row.push(Cell::text(text)?);
+                continue;
+            };
+            if Cell::Number(n).plain() != text {
+                table.respelled.insert(name.clone());
+            }
+            if written.get(&n).is_some_and(|other| *other != text) {
+                table.mixed.insert(name.clone());
+            }
+            written.insert(n, text);
+            row.push(Cell::Number(n));
+        }
+    }
+    Some(table)
 }
 
 // Decode strings with serde_json. Reading scalar tokens directly lets us
@@ -220,7 +242,12 @@ fn json(mut input: &str) -> Option<Table> {
                 .collect::<Option<Row>>()?,
         );
         if input == "]" {
-            return Some(Table { names, rows });
+            return Some(Table {
+                names,
+                rows,
+                respelled: BTreeSet::new(),
+                mixed: BTreeSet::new(),
+            });
         }
         input = input.strip_prefix(',')?.trim_start();
     }
@@ -305,6 +332,12 @@ impl Table {
     fn filter(&mut self, q: &mut Words<'_>, english: bool) -> Option<()> {
         // Later predicates still need the column types if the first excludes every row.
         let sample = self.rows.first()?.clone();
+        let everything = Table {
+            names: Vec::new(),
+            rows: self.rows.clone(),
+            respelled: BTreeSet::new(),
+            mixed: BTreeSet::new(),
+        };
         loop {
             let i = self.column(q.pop()?)?;
             let is = q.eat("is");
@@ -324,6 +357,10 @@ impl Table {
                 return None;
             };
             let value = q.pop()?;
+            // "is not paid" leaves open what becomes of a row without a value.
+            if english && op == "!=" && self.rows.iter().any(|r| vet::absent(&r[i])) {
+                return None;
+            }
             let literal = if value.starts_with(['\'', '"']) {
                 &value[1..value.len() - 1]
             } else {
@@ -356,7 +393,16 @@ impl Table {
             let target = match &sample[i] {
                 Cell::Number(_) => Cell::Number(decimal(literal)?),
                 Cell::Bool(_) => Cell::Bool(literal.parse().ok()?),
-                Cell::Text(_) => Cell::text(literal.to_owned())?,
+                Cell::Text(_) if english && !literal.is_empty() => {
+                    Cell::Text(everything.spelling(i, literal)?)
+                }
+                Cell::Text(_) => {
+                    let quoted = value.starts_with(['\'', '"']);
+                    if !quoted && vet::near(&everything.rows, i, literal) {
+                        return None;
+                    }
+                    Cell::text(literal.to_owned())?
+                }
             };
             if !matches!(target, Cell::Number(_)) && !matches!(op, "=" | "!=") {
                 return None;
@@ -388,15 +434,22 @@ impl Table {
         Some(())
     }
 
-    fn unique(&mut self) {
+    fn unique(&mut self) -> Option<()> {
+        if self.names.iter().any(|name| self.mixed.contains(name)) {
+            return None;
+        }
         let mut seen = BTreeSet::new();
         self.rows.retain(|row| seen.insert(row.clone()));
+        Some(())
     }
 
     // Group order follows the first matching row. No implicit sorting.
     fn aggregate(&mut self, key: Option<usize>, sum: Option<usize>) -> Option<()> {
         let mut names = Vec::new();
         if let Some(k) = key {
+            if self.mixed.contains(&self.names[k]) {
+                return None;
+            }
             names.push(self.names[k].clone());
         }
         names.push(if sum.is_some() { "sum" } else { "count" }.into());
@@ -427,6 +480,11 @@ impl Table {
                 return None;
             };
             *total = total.checked_add(add)?;
+        }
+        // The last column is new and holds computed numbers.
+        if let Some(name) = names.last() {
+            self.respelled.remove(name);
+            self.mixed.remove(name);
         }
         self.names = names;
         self.rows = rows;
@@ -476,6 +534,19 @@ impl Table {
     }
 
     fn sort(&mut self, keys: &[(usize, bool)], limit: Option<usize>, strict: bool) -> Option<()> {
+        for &(i, _) in keys {
+            let texts = self
+                .rows
+                .iter()
+                .filter_map(|row| match &row[i] {
+                    Cell::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            if !vet::sorts_as_text(&texts) || strict && !self.sortable(i) {
+                return None;
+            }
+        }
         let compare = |a: &Row, b: &Row| {
             for &(i, desc) in keys {
                 let order = match (&a[i], &b[i]) {
@@ -532,6 +603,9 @@ fn csv_value(value: &Cell) -> Option<String> {
 
 impl Table {
     fn render(&self, format: Format) -> Option<String> {
+        if self.names.iter().any(|name| self.respelled.contains(name)) {
+            return None;
+        }
         let single = self.names.len() == 1;
         let mut output = Vec::new();
         let (separator, left, right) = match format {
@@ -634,11 +708,11 @@ fn pipeline(mut table: Table, words: &[&str]) -> Option<String> {
                 table.project(&columns)?;
             }
             if unique {
-                table.unique();
+                table.unique()?;
             }
         } else if q.any(&["count distinct", "count unique"]) {
             table.project(&[table.column(q.pop()?)?])?;
-            table.unique();
+            table.unique()?;
             table.aggregate(None, None)?;
         } else if stages.peek().is_none() && q.any(&["json", "list", "csv", "object"]) {
             format = match stage[0].to_ascii_lowercase().as_str() {
@@ -784,6 +858,7 @@ fn contract(table: &Table, q: &mut Words<'_>, scalar: bool) -> Option<Format> {
 }
 
 fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
+    table.plain(words, is_json)?;
     let mut q = Words(words);
     if q.any(&["using", "from", "in", "given"]) {
         q.any(&["this", "the following", "the"]);
@@ -837,7 +912,7 @@ fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
     if q.eat("group by") {
         scalar = false;
         let group = table.column(q.pop()?)?;
-        if !q.any(&separators) {
+        if !table.countable(group) || !q.any(&separators) {
             return None;
         }
         let sum = if q.eat("sum") {
@@ -861,12 +936,15 @@ fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
         q.eat("are there");
         condition(&mut table, &mut q)?;
         if let Some(i) = distinct {
+            if !table.countable(i) {
+                return None;
+            }
             table.project(&[i])?;
-            table.unique();
+            table.unique()?;
         }
         let group = if distinct.is_none() && q.any(&["by", "per"]) {
             scalar = false;
-            Some(table.column(q.pop()?)?)
+            Some(table.column(q.pop()?).filter(|&i| table.countable(i))?)
         } else {
             None
         };
@@ -879,7 +957,7 @@ fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
         condition(&mut table, &mut q)?;
         let group = if q.any(&["by", "per", "for each", "grouped by"]) {
             scalar = false;
-            let key = table.column(q.pop()?)?;
+            let key = table.column(q.pop()?).filter(|&i| table.countable(i))?;
             condition(&mut table, &mut q)?;
             Some(key)
         } else {
@@ -910,6 +988,9 @@ fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
             Some(table.column(q.pop()?)?)
         };
         condition(&mut table, &mut q)?;
+        if !table.countable(key) {
+            return None;
+        }
         let (key, value) = if total || count {
             table.aggregate(Some(key), value)?;
             (0, 1)
@@ -953,7 +1034,11 @@ fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
         condition(&mut table, &mut q)?;
         if total {
             let value = keys.first()?.0;
-            if distinct || value == i || keys.iter().skip(1).any(|&(field, _)| field != i) {
+            if !table.countable(i)
+                || distinct
+                || value == i
+                || keys.iter().skip(1).any(|&(field, _)| field != i)
+            {
                 return None;
             }
             table.aggregate(Some(i), Some(value))?;
@@ -966,11 +1051,11 @@ fn english(mut table: Table, words: &[&str], is_json: bool) -> Option<String> {
             keys = sort_clause(&table, &mut q, i)?;
         }
         if distinct {
-            if sorted || keys.iter().any(|&(field, _)| field != i) {
+            if sorted || !table.countable(i) || keys.iter().any(|&(field, _)| field != i) {
                 return None;
             }
             table.project(&[i])?;
-            table.unique();
+            table.unique()?;
             for key in &mut keys {
                 key.0 = 0;
             }
@@ -1175,31 +1260,31 @@ fn settings(query: &str, data: &str) -> Option<String> {
 fn median(query: &str, mut table: Table) -> Option<String> {
     static QUERY: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?ix-u)^
-        (?:(?:for|in|using)\s+(?:(?:the|this)\s+)?(?:[a-z]+\s+){0,3}(?:report|csv|table),\s*)?
+        (?:(?:for|in|using)\s+(?:(?:the|this)\s+)?(?P<report>(?:[a-z]+\s+){0,3})(?:report|csv|table),\s*)?
         (?:what\s+(?:is|was)|compute|calculate|find|return|give)\s+(?:the\s+)?median\s+
-        (?:of\s+)?(?:(?:[a-z]+\s+){1,3}in\s+)?(?P<field>\w+)
+        (?:of\s+)?(?:(?P<quantity>(?:[a-z]+\s+){1,3})in\s+)?(?P<field>\w+)
         (?:\s+(?:(?:for\s+rows\s+)?where\s+(?P<filter>[-\w\s<>=!]+)
-          |(?:for|among)\s+(?P<group>[-\w]+)\s+[a-z]+s))?
+          |(?:for|among)\s+(?P<group>[-\w]+)\s+(?P<members>[a-z]+s)))?
         (?:[?.,]\s*|\s+|$)
         (?:(?:ignore|ignoring|skip|omit|exclude)\s+(?:rows\s+with\s+)?(?P<missing>missing|blanks?|empty|NA|null)
-        (?:\s+[a-z]+s)?(?:\s*\((?P<marker>[-\w]+)\))?[.,]?\s*)?
+        (?:\s+(?P<lacking>[a-z]+s))?(?:\s*\((?P<marker>[-\w]+)\))?[.,]?\s*)?
         (?:if\s+there\s+are\s+two\s+middle\s+[a-z]+s,\s+average\s+them\.\s*)?
         (?:(?:return|give|output|reply\s+with)\s+(?:just\s+|only\s+)?(?:the\s+)?number(?:\s+only)?\.?)?$").unwrap()
     });
     warmable!(QUERY);
     let caps = QUERY.captures(query)?;
     let i = table.noun(&caps["field"])?;
-    if let Some(group) = caps.name("group") {
-        // Infer categories only when unique across the original data.
-        let target = Cell::text(group.as_str().to_owned())?;
-        let mut candidates =
-            (0..table.names.len()).filter(|&j| j != i && table.rows.iter().any(|r| r[j] == target));
-        let j = candidates.next()?;
-        if candidates.next().is_some() {
-            return None;
-        }
-        table.rows.retain(|r| r[j] == target);
+    // Every word that is passed over must be sure to change nothing.
+    if caps
+        .name("report")
+        .is_some_and(|m| table.mentions(m.as_str()))
+        || caps.name("quantity").is_some_and(|m| {
+            !vet::describes(m.as_str(), &table.names[i]) || table.mentions(m.as_str())
+        })
+    {
+        return None;
     }
+    let mut lacking = None;
     if let Some(missing) = caps.name("missing") {
         let marker = match caps.name("marker") {
             Some(m) if caps["missing"].eq_ignore_ascii_case("missing") => m.as_str(),
@@ -1215,9 +1300,55 @@ fn median(query: &str, mut table: Table) -> Option<String> {
         if decimal(marker).is_some() {
             return None;
         }
-        table
-            .rows
-            .retain(|row| !matches!(&row[i],Cell::Text(s) if s==marker));
+        // The noun says in which column the value is missing.
+        let column = match caps.name("lacking").map(|m| m.as_str()) {
+            Some(noun) if table.noun(noun).is_some() => table.noun(noun),
+            Some(noun) if vet::measures(noun, &table.names[i]) => Some(i),
+            None => None,
+            Some(noun) if ["values", "entries", "cells", "fields"].contains(&noun) => None,
+            Some(_) => return None,
+        };
+        let marked = |cell: &Cell| matches!(cell, Cell::Text(s) if s == marker);
+        table.rows.retain(|row| !marked(&row[column.unwrap_or(i)]));
+        lacking = column.is_none().then_some(marker);
+    }
+    // Text among the numbers is a gap nobody mentioned, or not a row at all.
+    if table
+        .rows
+        .iter()
+        .any(|row| !matches!(row[i], Cell::Number(_)))
+    {
+        return None;
+    }
+    table.plain(&[&caps["field"]], false)?;
+    if let Some(group) = caps.name("group") {
+        // Infer categories only when unique across the original data.
+        let word = group.as_str();
+        let mut candidates = (0..table.names.len()).filter(|&j| {
+            j != i
+                && table.rows.iter().any(
+                    |r| matches!(&r[j], Cell::Text(s) if s.to_lowercase() == word.to_lowercase()),
+                )
+        });
+        let j = candidates.next()?;
+        if candidates.next().is_some() {
+            return None;
+        }
+        // "Second graders" are told by their grade, not by their attempt.
+        let members = vet::single(&caps["members"]).to_lowercase();
+        let named = |column: &String| {
+            vet::words(&column.replace('_', " ")).any(|name| {
+                let name = vet::single(&name);
+                name.len() > 2 && members.starts_with(name)
+                    || members.len() > 2 && name.starts_with(members.as_str())
+            })
+        };
+        let other = (0..table.names.len()).any(|k| k != j && named(&table.names[k]));
+        if other || vet::ordinal(word) && !named(&table.names[j]) {
+            return None;
+        }
+        let target = Cell::Text(table.spelling(j, word)?);
+        table.rows.retain(|r| r[j] == target);
     }
     table.validate()?;
     if let Some(filter) = caps.name("filter") {
@@ -1225,6 +1356,16 @@ fn median(query: &str, mut table: Table) -> Option<String> {
         let mut q = Words(&words);
         table.filter(&mut q, true)?;
         q.done()?;
+    }
+    // A row that lacks something else may be one to leave out as well.
+    if lacking.is_some_and(|marker| {
+        table
+            .rows
+            .iter()
+            .flatten()
+            .any(|cell| matches!(cell, Cell::Text(s) if s == marker))
+    }) {
+        return None;
     }
     let mut values = table
         .rows

@@ -55,9 +55,242 @@ pub(super) fn number(s: &str) -> Option<u64> {
     Some((TENS.iter().position(|&v| v == tens)? as u64 + 2) * 10 + ones)
 }
 
+/// Whether `word` is one of `list` or its regular plural.
+fn listed(word: &str, list: &[&str]) -> bool {
+    list.iter().any(|one| *one == word || plural(one, word))
+}
+
+/// Whether a word after a number can name what is counted. "Twenty five" and
+/// "two hundred" are single amounts, and "5 more" counts nothing by itself.
+pub(super) fn noun(word: &str) -> bool {
+    number(word).is_none()
+        && !listed(
+            word,
+            &[
+                "hundred", "thousand", "million", "billion", "trillion", "dozen", "score", "gross",
+                "pair", "couple", "half", "halves", "third", "quarter", "percent", "more", "fewer",
+                "less", "extra", "other", "time", "of",
+            ],
+        )
+}
+
+/// Whether a word in the place of a name points at someone or no one instead:
+/// a pronoun, a quantifier, or a word that carries on an earlier clause.
+pub(super) fn pointer(word: &str) -> bool {
+    matches!(
+        word,
+        "he" | "she"
+            | "it"
+            | "they"
+            | "we"
+            | "you"
+            | "him"
+            | "her"
+            | "them"
+            | "us"
+            | "one"
+            | "nobody"
+            | "none"
+            | "noone"
+            | "neither"
+            | "everyone"
+            | "everybody"
+            | "someone"
+            | "somebody"
+            | "anyone"
+            | "anybody"
+            | "each"
+            | "both"
+            | "all"
+            | "every"
+            | "another"
+            | "other"
+            | "others"
+            | "who"
+            | "whoever"
+            | "this"
+            | "that"
+            | "these"
+            | "those"
+            | "is"
+            | "was"
+            | "are"
+            | "were"
+            | "not"
+            | "never"
+            | "only"
+            | "also"
+            | "then"
+            | "again"
+            | "later"
+            | "afterwards"
+            | "free"
+            | "available"
+            | "busy"
+            | "today"
+            | "tomorrow"
+            | "monday"
+            | "tuesday"
+            | "wednesday"
+            | "thursday"
+            | "friday"
+            | "saturday"
+            | "sunday"
+            | "morning"
+            | "afternoon"
+            | "evening"
+            | "here"
+            | "there"
+    )
+}
+
+/// A thing that keeps what is in it, so that its owner has the contents too.
+pub(super) fn holder(word: &str) -> bool {
+    listed(
+        word,
+        &[
+            "bag",
+            "barrel",
+            "basin",
+            "basket",
+            "beaker",
+            "bin",
+            "bottle",
+            "bowl",
+            "box",
+            "bucket",
+            "bunch",
+            "bundle",
+            "can",
+            "canister",
+            "carton",
+            "case",
+            "chest",
+            "container",
+            "cooler",
+            "crate",
+            "cup",
+            "drawer",
+            "envelope",
+            "flask",
+            "folder",
+            "glass",
+            "jar",
+            "jug",
+            "kettle",
+            "mug",
+            "pack",
+            "package",
+            "packet",
+            "pail",
+            "pan",
+            "pile",
+            "pitcher",
+            "plate",
+            "pot",
+            "pouch",
+            "roll",
+            "row",
+            "sack",
+            "set",
+            "sheet",
+            "stack",
+            "tank",
+            "thermos",
+            "tin",
+            "tray",
+            "tub",
+            "tube",
+            "vase",
+        ],
+    )
+}
+
+/// Weights and volumes, of which a recipe needs more for more people.
+fn measure(word: &str) -> bool {
+    listed(
+        word,
+        &[
+            "g",
+            "gram",
+            "kg",
+            "kilogram",
+            "mg",
+            "ml",
+            "milliliter",
+            "millilitre",
+            "l",
+            "liter",
+            "litre",
+            "cup",
+            "teaspoon",
+            "tablespoon",
+            "tsp",
+            "tbsp",
+            "ounce",
+            "oz",
+            "pound",
+            "lb",
+            "pint",
+            "quart",
+            "gallon",
+        ],
+    )
+}
+
+fn food(word: &str) -> bool {
+    listed(
+        word,
+        &[
+            "apple", "banana", "bean", "carrot", "clove", "cucumber", "egg", "lemon", "lime",
+            "mushroom", "olive", "onion", "orange", "peach", "pear", "pepper", "plum", "potato",
+            "sausage", "tomato",
+        ],
+    )
+}
+
+/// Things that are gone once used. A pen or an oven is still there.
+pub(super) fn consumed(word: &str) -> bool {
+    food(word)
+        || (measure(word) && !listed(word, &["cup"]))
+        || matches!(word, "battery" | "batteries")
+        || listed(
+            word,
+            &[
+                "balloon", "candle", "nail", "napkin", "screw", "stamp", "ticket", "token",
+            ],
+        )
+}
+
+/// Contests are won and lost without anyone getting or giving one away.
+pub(super) fn contest(word: &str) -> bool {
+    matches!(word, "life" | "lives")
+        || listed(
+            word,
+            &[
+                "battle",
+                "bet",
+                "case",
+                "championship",
+                "contest",
+                "election",
+                "fight",
+                "game",
+                "hand",
+                "match",
+                "point",
+                "race",
+                "round",
+                "set",
+                "tournament",
+                "turn",
+            ],
+        )
+}
+
 // Join compound cardinals before parsing quantities. Do not convert arbitrary
 // lists ("one and two") or hyphens that could be subtraction.
-fn cardinals(text: &str) -> std::borrow::Cow<'_, str> {
+pub(super) fn cardinals(text: &str) -> std::borrow::Cow<'_, str> {
     static COMPOUND: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) ",
@@ -149,7 +382,7 @@ pub(super) fn solve(task: &str) -> Option<String> {
     let (body, format) = request(&text);
     let body = body.strip_prefix("if ").unwrap_or(body);
     if body.contains(':') && !body.contains("ratio of ") {
-        return time(body, format);
+        return time(task, body, format);
     }
     if body.contains('$') {
         return money(body, format);
@@ -217,6 +450,36 @@ fn show_clock(minutes: u64) -> String {
     format!("{:02}:{:02}", minutes % DAY / 60, minutes % 60)
 }
 
+/// Whether `ride`, `flight` and the like can mean the journey of `event`.
+fn carries(event: &str, journey: &str) -> bool {
+    let air = matches!(
+        event,
+        "flight" | "plane" | "airplane" | "jet" | "helicopter"
+    );
+    let ground = matches!(
+        event,
+        "boat"
+            | "bus"
+            | "cab"
+            | "car"
+            | "coach"
+            | "ferry"
+            | "metro"
+            | "ship"
+            | "shuttle"
+            | "subway"
+            | "taxi"
+            | "train"
+            | "tram"
+    );
+    match journey {
+        "trip" | "journey" => air || ground,
+        "ride" => ground,
+        "flight" => air,
+        _ => false,
+    }
+}
+
 fn elapsed(body: &str) -> Option<u64> {
     let (from, to, day) = if let Some([rel, from, end, to, day]) = fields!(
         body,
@@ -253,12 +516,7 @@ fn elapsed(body: &str) -> Option<u64> {
             r"([0-9:]+) (?:and (?:ends|ended|finishes|finished|arrives|arrived) at|to|until) ",
             r"([0-9:]+)((?: (?:the )?(?:next|following) day)?)"
         )?;
-        if thing != event
-            && !matches!(
-                thing,
-                "it" | "trip" | "journey" | "ride" | "duration" | "flight"
-            )
-        {
+        if thing != event && !matches!(thing, "it" | "duration") && !carries(event, thing) {
             return None;
         }
         (from, to, day)
@@ -268,8 +526,9 @@ fn elapsed(body: &str) -> Option<u64> {
 }
 
 // Each interval belongs to a distinct participant. Accumulate the common
-// half-open interval, never a sum of pairwise overlaps.
-fn overlap(body: &str) -> Option<u64> {
+// half-open interval, never a sum of pairwise overlaps. Each must have a name
+// of their own, which the request as written begins with a capital.
+fn overlap(task: &str, body: &str) -> Option<u64> {
     let (facts, query) = body.rsplit_once(". ")?;
     let [who] = fields!(
         query,
@@ -300,7 +559,11 @@ fn overlap(body: &str) -> Option<u64> {
             r"([a-z]+) ((?:(?:is |was )?(?:free|available) )?)from ([0-9:]+) (?:to|until) ([0-9:]+)"
         )?;
         let (a, b) = (clock(from)?, clock(to)?);
-        if b < a || (state.is_empty() && people.is_empty()) || people.contains(&actor) {
+        let named = !pointer(actor)
+            && task.split(|c: char| !c.is_ascii_alphabetic()).any(|w| {
+                w.starts_with(|c: char| c.is_ascii_uppercase()) && w.eq_ignore_ascii_case(actor)
+            });
+        if !named || b < a || (state.is_empty() && people.is_empty()) || people.contains(&actor) {
             return None;
         }
         people.push(actor);
@@ -391,7 +654,7 @@ fn convert_clock(body: &str) -> Option<String> {
     ))
 }
 
-fn time(body: &str, format: Format) -> Option<String> {
+fn time(task: &str, body: &str, format: Format) -> Option<String> {
     if format == Format::YesNo {
         let [facts, people, amount] = fields!(
             body,
@@ -399,7 +662,7 @@ fn time(body: &str, format: Format) -> Option<String> {
         )?;
         let question = format!("{facts}how many minutes are {people}");
         return Some(
-            if overlap(&question)? >= number(amount)? {
+            if overlap(task, &question)? >= number(amount)? {
                 "yes"
             } else {
                 "no"
@@ -414,7 +677,7 @@ fn time(body: &str, format: Format) -> Option<String> {
         return schedule(body, format);
     }
     if format != Format::Time {
-        if let Some(minutes) = elapsed(body).or_else(|| overlap(body)) {
+        if let Some(minutes) = elapsed(body).or_else(|| overlap(task, body)) {
             return Some(minutes.to_string());
         }
     }
@@ -533,6 +796,58 @@ fn sets(body: &str) -> Option<u64> {
     }
 }
 
+/// Two kinds that share no member, and whether they are people. A total covers
+/// both parts of a ratio only then: boys are students too.
+fn disjoint(x: &str, y: &str) -> Option<bool> {
+    const PEOPLE: [&[&str]; 6] = [
+        &["boys", "girls"],
+        &["men", "women", "children"],
+        &["adults", "children"],
+        &["adults", "kids"],
+        &["teachers", "students"],
+        &["teachers", "pupils"],
+    ];
+    const THINGS: [&[&str]; 8] = [
+        &[
+            "dogs", "cats", "birds", "rabbits", "hamsters", "horses", "cows", "pigs", "sheep",
+            "goats", "chickens", "ducks",
+        ],
+        &[
+            "cars",
+            "vans",
+            "trucks",
+            "buses",
+            "bikes",
+            "bicycles",
+            "motorcycles",
+            "scooters",
+        ],
+        &[
+            "apples", "oranges", "pears", "bananas", "plums", "peaches", "lemons", "limes",
+            "grapes", "cherries",
+        ],
+        &[
+            "pens",
+            "pencils",
+            "erasers",
+            "rulers",
+            "crayons",
+            "markers",
+            "notebooks",
+        ],
+        &["chairs", "tables", "desks", "sofas", "stools", "lamps"],
+        &["forks", "knives", "spoons", "plates", "cups", "bowls"],
+        &["roses", "tulips", "daisies", "lilies"],
+        &["pennies", "nickels", "dimes", "quarters"],
+    ];
+    let among = |groups: &[&[&str]]| groups.iter().any(|g| g.contains(&x) && g.contains(&y));
+    if among(&PEOPLE) {
+        Some(true)
+    } else {
+        among(&THINGS).then_some(false)
+    }
+}
+
 fn ratio(body: &str) -> Option<u64> {
     let (facts, query) = body
         .rsplit_once(". how many ")
@@ -551,18 +866,18 @@ fn ratio(body: &str) -> Option<u64> {
         a
     } else if kind == y {
         b
-    } else if matches!(
-        kind,
-        "items in total"
-            | "items altogether"
-            | "objects in total"
-            | "people in total"
-            | "in total"
-            | "altogether"
-    ) {
-        a.checked_add(b)?
     } else {
-        return None;
+        let people = disjoint(x, y)?;
+        let covers = match kind {
+            "in total" | "altogether" => true,
+            "people in total" => people,
+            "items in total" | "items altogether" | "objects in total" => !people,
+            _ => false,
+        };
+        if !covers {
+            return None;
+        }
+        a.checked_add(b)?
     };
     let parts = if asked == x {
         a
@@ -593,6 +908,10 @@ fn proportional(fact: &str, query: &str) -> Option<u64> {
         r"([a-z]+)((?: of [a-z]+)?) (?:do (?:i|we) need|are needed) ",
         r"(?:to (?:serve|feed)|for) ([a-z0-9-]+)(?: people)?(?: the same portion each| at the same rate)?"
     )?;
+    // Heat, baking time and pans do not grow with the number of guests.
+    if !measure(unit) && !food(unit) {
+        return None;
+    }
     if unit != asked || (!product.is_empty() && ingredient != product) {
         return None;
     }
@@ -768,6 +1087,9 @@ fn shares(fact: &str, query: &str) -> Option<u64> {
         r"(?:among|between|into) ([0-9a-z-]+) ((?:equal )?)([a-z]+)",
         r"((?: with no cutting| without cutting| without splitting| in whole pieces| as whole items)?)"
     )?;
+    if !noun(items) || !noun(recipients) {
+        return None;
+    }
     if !how.contains("equally") && !how.contains("evenly") && equal.is_empty() {
         return None;
     }
@@ -828,10 +1150,10 @@ fn plural(one: &str, many: &str) -> bool {
 }
 
 fn capacity(fact: &str, query: &str) -> Option<u64> {
-    let [carrier, load, items, per_trip] = fields!(
+    let [carrier, verb, load, items, per_trip] = fields!(
         fact,
         r"(?:a|an|each|one|the) ([a-z]+) ",
-        r"(?:takes|carries|holds|fits|seats|can (?:take|carry|hold|fit|seat|transport)) ",
+        r"(takes|carries|holds|fits|seats|can (?:take|carry|hold|fit|seat|transport)) ",
         r"(?:up to |at most )?([0-9a-z-]+) ([a-z]+)",
         r"((?: per trip| each trip| at a time| in one trip)?)"
     )?;
@@ -849,7 +1171,12 @@ fn capacity(fact: &str, query: &str) -> Option<u64> {
     } else {
         !per_trip.contains("trip") && plural(carrier, needed)
     };
-    if !valid || unit != items {
+    // A worker who takes six days has no room for days, and a cake that takes
+    // three eggs holds none: more of them mean less time or more eggs.
+    let room = !verb.ends_with("take") && verb != "takes" || transport || holder(carrier);
+    let span = duration(&format!("1 {items}")).is_some()
+        || listed(items, &["second", "day", "night", "week", "month", "year"]);
+    if !valid || !room || span || !noun(items) || unit != items {
         return None;
     }
     let load = number(load).filter(|&n| n > 0)?;
@@ -865,21 +1192,25 @@ fn packs(fact: &str, query: &str) -> Option<u64> {
             query,
             r"([a-z]+) (?:are there |are )?in ([0-9a-z-]+) ([a-z]+)"
         )?;
-        if unit != items || !plural(container, containers) {
+        if unit != items || !noun(items) || !plural(container, containers) {
             return None;
         }
         return number(count)?.checked_mul(number(size)?);
     }
-    let [count, containers, size, items] = fields!(
+    let [owner, count, containers, size, items] = fields!(
         fact,
-        r"(?:there are |i have |we have )?([0-9a-z-]+) ([a-z]+) ",
+        r"((?:there are |i have |we have )?)([0-9a-z-]+) ([a-z]+) ",
         r"(?:with|of|contain|hold|have) ([0-9a-z-]+) ([a-z]+) each"
     )?;
-    let [unit] = fields!(
+    let [unit, asked] = fields!(
         query,
-        r"([a-z]+)(?: are there| do i have| do we have)?(?: in total| altogether| total)?"
+        r"([a-z]+)((?: are there| do i have| do we have)?)(?: in total| altogether| total)?"
     )?;
-    if unit != items || containers == items {
+    if unit != items || containers == items || !noun(items) || !noun(containers) {
+        return None;
+    }
+    // What my friends have is not mine.
+    if (owner.ends_with(" have ") || asked.ends_with(" have")) && !holder(containers) {
         return None;
     }
     number(count)?.checked_mul(number(size)?)
@@ -892,13 +1223,21 @@ fn change(fact: &str, query: &str) -> Option<u64> {
         r"(buy|bought|receive|received|give away|gave away|lose|lost|sell|sold) ",
         r"([a-z0-9-]+) ([a-z]+)"
     )?;
-    let [asked, who] = fields!(query, r"([a-z]+) do (i|we) have(?: now| left)?")?;
+    let [asked, who, tail] = fields!(query, r"([a-z]+) do (i|we) have((?: now| left)?)")?;
+    let gains = matches!(action, "buy" | "bought" | "receive" | "received");
+    // "Left" after a gain asks about something else.
+    if gains && tail == " left" || !noun(items) {
+        return None;
+    }
+    if matches!(action, "lose" | "lost") && contest(items) {
+        return None;
+    }
     if owner != who || asked != items || (unit != items && unit != "more") {
         return None;
     }
     let start = number(start)?;
     let quantity = number(quantity)?;
-    if matches!(action, "buy" | "bought" | "receive" | "received") {
+    if gains {
         start.checked_add(quantity)
     } else {
         start.checked_sub(quantity)
@@ -1033,5 +1372,168 @@ mod tests {
             assert_eq!(solve(task), None, "{task}");
         }
         assert_eq!(solve(&"how many ".repeat(1000)), None);
+    }
+
+    #[test]
+    fn only_ingredients_grow_with_the_guests() {
+        for (task, answer) in [
+            ("A recipe serves 4 people and needs 3 eggs. How many eggs are needed for 8 people?", Some("6")),
+            ("The recipe serves 6 and calls for 2 cups of rice. How many cups of rice do I need for 9?", Some("3")),
+            ("The recipe serves 4 people and needs 180 degrees. How many degrees do I need for 8 people?", None),
+            ("A meal serves 6 people and needs 40 minutes. How many minutes are needed to serve 12 people?", None),
+            ("A batch serves 5 people and requires 2 hours. How many hours do we need to feed 10 people?", None),
+            ("One meal feeds 3 people and uses 2 ovens. How many ovens are needed for 9 people?", None),
+            ("The recipe feeds 4 people and needs 350 fahrenheit. How many fahrenheit do we need for 2 people?", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn only_room_is_filled_by_dividing() {
+        for (task, answer) in [
+            (
+                "A bus takes 40 people. How many buses are needed for 90 people?",
+                Some("3"),
+            ),
+            (
+                "A box takes 6 eggs. How many boxes do I need for 13 eggs?",
+                Some("3"),
+            ),
+            (
+                "One worker takes 6 days. How many workers are needed for 2 days?",
+                None,
+            ),
+            (
+                "One pump takes 12 hours. How many pumps are needed for 3 hours?",
+                None,
+            ),
+            (
+                "A painter takes 8 weeks. How many painters are needed for 2 weeks?",
+                None,
+            ),
+            (
+                "One printer takes 90 minutes. How many printers are required for 30 minutes?",
+                None,
+            ),
+            (
+                "A bus takes 3 hours. How many trips are needed for 6 hours?",
+                None,
+            ),
+            (
+                "A cake takes 3 eggs. How many cakes are needed for 7 eggs?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_scale_word_is_not_an_item() {
+        for (task, answer) in [
+            ("I have twenty five pens and buy three more. How many pens do I have now?", Some("28")),
+            ("Six hundred are divided equally among three children. How many does each child get?", None),
+            ("Four dozen are shared equally among two people. How many does each person get?", None),
+            ("Nine thousand are split evenly between 3 teams. How many does each team get?", None),
+            ("12 are divided equally among two hundred. How many does each get?", None),
+            ("60 cards are divided equally among 2 dozen. How many does each get?", None),
+            ("I have two hundred and buy 4 more. How many do I have now?", None),
+            ("A box holds two dozen. How many boxes are needed for thirty dozen?", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_total_must_cover_both_parts_of_a_ratio() {
+        for (task, answer) in [
+            ("The ratio of boys to girls is 2:3. There are 25 people in total. How many boys are there?", Some("10")),
+            ("The ratio of chairs to tables is 4:1. There are 15 items in total. How many chairs are there?", Some("12")),
+            ("The ratio of boys to students is 2:5. There are 35 students. How many boys are there?", Some("14")),
+            ("The ratio of chairs to tables is 2:3. There are 10 people in total. How many chairs are there?", None),
+            ("The ratio of boys to girls is 2:3. There are 10 items in total. How many boys are there?", None),
+            ("The ratio of boys to students is 2:5. There are 35 people in total. How many boys are there?", None),
+            ("The ratio of girls to children is 2:5. There are 35 in total. How many girls are there?", None),
+            ("The ratio of cats to animals is 1:4. There are 20 in total. How many cats are there?", None),
+            ("The ratio of roses to flowers is 3:7. There are 50 altogether. How many roses are there?", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn what_my_friends_have_is_not_mine() {
+        for (task, answer) in [
+            (
+                "There are 3 friends with 4 cats each. How many cats are there in total?",
+                Some("12"),
+            ),
+            (
+                "I have 3 bags with 4 apples each. How many apples do I have?",
+                Some("12"),
+            ),
+            (
+                "I have 3 friends with 4 cats each. How many cats do I have?",
+                None,
+            ),
+            (
+                "We have 5 cousins with 2 bikes each. How many bikes do we have in total?",
+                None,
+            ),
+            (
+                "I have 2 dogs with 6 puppies each. How many puppies do I have?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn each_free_time_needs_a_name_of_its_own() {
+        for (task, answer) in [
+            ("Ann is free from 9:00 to 11:00 and Bob is free from 10:00 to 12:00. How many minutes are they both free?", Some("60")),
+            ("Ann is free from 9:00 to 11:00 and Bob is free from 10:00 to 12:00. She is free from 14:00 to 16:00. How many minutes are they all free together?", None),
+            ("Nobody is free from 9:00 to 10:00 and Bob is free from 9:30 to 11:00. How many minutes are they both free?", None),
+            ("Everyone is available from 8:00 to 12:00 and Kim is available from 9:00 to 10:00. How many minutes are both available?", None),
+            ("Lee is free from 9:00 to 10:00 and is free from 11:00 to 12:00. How many minutes are they both free?", None),
+            ("Lee is free from 9:00 to 11:00 and later from 14:00 to 16:00. How many minutes are they both free?", None),
+            ("Lee is free from 9:00 to 10:00 and Tuesday from 9:30 to 12:00. How many minutes are they both free?", None),
+            ("Someone is free from 9:00 to 10:00 and Lee from 9:30 to 12:00. Are they both free for at least 20 minutes? Reply yes or no.", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_question_must_ask_about_the_event_told() {
+        for (task, answer) in [
+            ("A train leaves at 9:00 and arrives at 9:50. How many minutes is the ride?", Some("50")),
+            ("A plane departs at 9:00 and arrives at 9:50. How many minutes is the flight?", Some("50")),
+            ("A class starts at 9:00 and ends at 9:50. How many minutes is it?", Some("50")),
+            ("A class starts at 9:00 and ends at 9:50. How many minutes is the ride?", None),
+            ("A meeting starts at 9:00 and ends at 9:50. How many minutes is the flight?", None),
+            ("The movie begins at 18:00 and finishes at 20:10. How many minutes does the trip take?", None),
+            ("A bus leaves at 9:00 and arrives at 9:50. How many minutes is the flight?", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn left_after_a_gain_and_lost_games_are_not_counted() {
+        for (task, answer) in [
+            (
+                "I have 10 pens and buy 3 pens. How many pens do I have left?",
+                None,
+            ),
+            (
+                "We had 12 games and lost 3 games. How many games do we have left?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
     }
 }

@@ -1,6 +1,10 @@
 //! Keep the noun and owner attached to each quantity. A question must bind
 //! to the supplied facts, and every clause must have a known interpretation.
-use super::{discrete::numeric_body, exact, word_math::number};
+use super::{
+    discrete::numeric_body,
+    exact,
+    word_math::{cardinals, consumed, contest, holder, noun, number, pointer},
+};
 use crate::harness::pattern::Regex;
 use std::sync::LazyLock;
 
@@ -23,6 +27,7 @@ pub(super) fn solve(task: &str) -> Option<String> {
         return None;
     }
     let text = lower.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+    let text = cardinals(&text);
     let body = numeric_body(&text).unwrap_or_else(|| text.strip_suffix('?').unwrap_or(&text));
     let format = &text[body.len()..];
     let body = body.strip_prefix("if ").unwrap_or(body);
@@ -56,10 +61,70 @@ fn same_unit(a: &str, b: &str) -> bool {
     a == b || plural(a, b) || plural(b, a)
 }
 
-fn same_owner(owner: &str, reference: &str) -> bool {
-    owner == reference
-        || (!matches!(owner, "i" | "we" | "you" | "they" | "he" | "she" | "it")
-            && matches!(reference, "he" | "she" | "they" | "it"))
+/// People named by what they do or are to someone.
+fn person(noun: &str) -> bool {
+    matches!(
+        noun,
+        "artist"
+            | "baker"
+            | "boy"
+            | "carpenter"
+            | "chef"
+            | "child"
+            | "clerk"
+            | "coach"
+            | "cook"
+            | "cyclist"
+            | "doctor"
+            | "driver"
+            | "farmer"
+            | "florist"
+            | "gardener"
+            | "girl"
+            | "jogger"
+            | "kid"
+            | "librarian"
+            | "man"
+            | "nurse"
+            | "painter"
+            | "pupil"
+            | "runner"
+            | "seller"
+            | "student"
+            | "tailor"
+            | "teacher"
+            | "typist"
+            | "walker"
+            | "woman"
+            | "worker"
+            | "writer"
+    )
+}
+
+/// Whether `reference` means the owner, who was named with or without an
+/// `article`. In "The shelf has 20 books. He collects 5", he is not the shelf.
+fn same_owner(article: &str, owner: &str, reference: &str) -> bool {
+    if owner == reference {
+        return true;
+    }
+    if owner == "i" || pointer(owner) {
+        return false;
+    }
+    match reference {
+        "he" | "she" | "they" => article.is_empty() || person(owner),
+        "it" => !article.is_empty() && !person(owner),
+        _ => false,
+    }
+}
+
+/// Whether an owner is one person, who cannot be part of another owner.
+/// "We" and "the family" may include whoever else is named.
+fn individual(article: &str, owner: &str) -> bool {
+    if article.is_empty() {
+        matches!(owner, "he" | "she") || !pointer(owner)
+    } else {
+        person(owner)
+    }
 }
 
 fn counts(facts: &str, query: &str) -> Option<u64> {
@@ -67,14 +132,18 @@ fn counts(facts: &str, query: &str) -> Option<u64> {
         LazyLock::new(|| Regex::new(r"(?:[.,;] | and | then )(?:and )?(?:then )?").unwrap());
     warmable!(SEP);
     let mut clauses = SEP.split(facts);
-    let [owner, start, unit] = parse!(
+    let [article, owner, verb, start, unit] = parse!(
         clauses.next()?,
-        r"(?:the |a |an )?([a-z]+) (?:initially )?(?:has|have|had|starts? with|started with|begins? with|began with|contains?|holds?) ",
+        r"((?:the |a |an )?)([a-z]+) (?:initially )?(has|have|had|starts? with|started with|begins? with|began with|contains?|holds?) ",
         r"([0-9a-z-]+) ([a-z]+)"
     )?;
+    if !noun(unit) || matches!(owner, "nobody" | "noone" | "none" | "neither") {
+        return None;
+    }
     let mut total = number(start)?;
     let mut other = None;
     let mut changed = false;
+    let mut reduced = false;
     for clause in clauses {
         if let Some([person, count, item]) = parse!(
             clause,
@@ -82,7 +151,10 @@ fn counts(facts: &str, query: &str) -> Option<u64> {
         ) {
             if changed
                 || other.is_some()
-                || same_owner(owner, person)
+                || same_owner(article, owner, person)
+                || !individual(article, owner)
+                || (verb == "have" && owner != "i")
+                || pointer(person)
                 || (!item.is_empty() && !same_unit(unit, item.trim()))
             {
                 return None;
@@ -106,10 +178,16 @@ fn counts(facts: &str, query: &str) -> Option<u64> {
             .strip_prefix("the ")
             .unwrap_or(subject.trim());
         let item = item.trim();
-        if (!subject.is_empty() && !same_owner(owner, subject))
+        if (!subject.is_empty() && !same_owner(article, owner, subject))
             || (!matches!(item, "" | "more")
                 && !same_unit(unit, item.strip_prefix("more ").unwrap_or(item)))
             || (matches!(action, "gives" | "give" | "gave") == away.is_empty())
+        {
+            return None;
+        }
+        if (matches!(action, "use" | "uses" | "used") && !consumed(unit))
+            || (matches!(action, "win" | "wins" | "won" | "lose" | "loses" | "lost")
+                && contest(unit))
         {
             return None;
         }
@@ -117,7 +195,10 @@ fn counts(facts: &str, query: &str) -> Option<u64> {
         total = match action {
             "lose" | "loses" | "lost" | "sell" | "sells" | "sold" | "eat" | "eats" | "ate"
             | "use" | "uses" | "used" | "remove" | "removes" | "removed" | "give" | "gives"
-            | "gave" | "give away" | "gives away" | "gave away" => total.checked_sub(n)?,
+            | "gave" | "give away" | "gives away" | "gave away" => {
+                reduced = true;
+                total.checked_sub(n)?
+            }
             _ => total.checked_add(n)?,
         };
         changed = true;
@@ -144,7 +225,9 @@ fn counts(facts: &str, query: &str) -> Option<u64> {
             query,
             r"how many ([a-z]+) do they have (?:together|in total|altogether|combined)"
         ) {
-            return same_unit(unit, item).then(|| total.checked_add(n))?;
+            // "They" leaves out whoever is asking.
+            return (same_unit(unit, item) && owner != "i" && person != "i")
+                .then(|| total.checked_add(n))?;
         }
         if let Some([direction, item, a, b]) = parse!(
             query,
@@ -171,12 +254,19 @@ fn counts(facts: &str, query: &str) -> Option<u64> {
         let delta = amount(a)?.checked_sub(amount(b)?)?;
         return delta.is_multiple_of(2).then_some(delta / 2);
     }
-    let [item, who] = parse!(
+    let [item, who, still, tail] = parse!(
         query,
-        r"how many ((?:[a-z]+ )?)(?:does|do|will) (?:the )?([a-z]+) (?:now |still )?have(?: left| remaining| now| in total| altogether)?"
+        r"how many ((?:[a-z]+ )?)(?:does|do|will) (?:the )?([a-z]+) ((?:now |still )?)",
+        r"have((?: left| remaining| now| in total| altogether)?)"
     )?;
-    (changed && (item.is_empty() || same_unit(item.trim(), unit)) && same_owner(owner, who))
-        .then_some(total)
+    // What is left was there before, so something must have gone.
+    if (still == "still " || matches!(tail, " left" | " remaining")) && !reduced {
+        return None;
+    }
+    (changed
+        && (item.is_empty() || same_unit(item.trim(), unit))
+        && same_owner(article, owner, who))
+    .then_some(total)
 }
 
 fn packages(facts: &str, query: &str) -> Option<u64> {
@@ -209,7 +299,13 @@ fn packages(facts: &str, query: &str) -> Option<u64> {
         r"how many ([a-z]+)(?: are there| are in (?:the |all (?:the )?)?[a-z]+| (?:does|do) [a-z]+ have|)",
         r"((?: in total| altogether| total| in all)?)"
     )?;
-    if !same_unit(unit, item) || same_unit(containers, item) {
+    if !same_unit(unit, item)
+        || same_unit(containers, item)
+        || !noun(item)
+        || !noun(containers)
+        // What Ann's brothers have is not hers.
+        || (!who.is_empty() && !who.starts_with("there ") && !holder(containers))
+    {
         return None;
     }
     let request = &query[..query.len() - subject.len()];
@@ -219,7 +315,7 @@ fn packages(facts: &str, query: &str) -> Option<u64> {
         }
     } else if let Some(person) = request.strip_suffix(" have") {
         let owner = who.split_whitespace().next()?;
-        if owner == "there" || !same_owner(owner, person.split_whitespace().next_back()?) {
+        if owner == "there" || !same_owner("", owner, person.split_whitespace().next_back()?) {
             return None;
         }
     }
@@ -301,7 +397,7 @@ fn price_calculation(facts: &str, query: &str) -> Option<String> {
     ).or_else(|| parse!(query,
         r"what (?:is|would be) the (?:total )?(?:cost|price) (?:of|for) ([a-z0-9-]+) ([a-z]+)(?: in dollars)?"
     ))?;
-    if !same_unit(item, requested) {
+    if !noun(item) || !same_unit(item, requested) {
         return None;
     }
     let count = match qty {
@@ -324,10 +420,10 @@ fn rate(facts: &str, query: &str) -> Option<String> {
     let facts = facts
         .replace(" km/h", " km per hour")
         .replace(" mph", " miles per hour");
-    let [who, action, amount, unit, interval, time] = parse!(
+    let [article, who, action, amount, unit, interval, time] = parse!(
         &facts,
-        r"(?:a |an |the )?([a-z]+) (?:can )?(travels?|drives?|walks?|runs?|cycles?|covers?|",
-        r"prints?|produces?|makes?|fills?|reads?|packs?|processes?|writes?|bakes?) ",
+        r"((?:a |an |the )?)([a-z]+) (?:can )?(travels?|drives?|walks?|runs?|cycles?|covers?|",
+        r"prints?|produces?|makes?|fills?|reads?|packs?|processes?|writes?) ",
         r"(?:at (?:a (?:constant )?speed of )?)?([a-z0-9.-]+) ([a-z]+) ",
         r"(?:in |every |per |an? )((?:[a-z0-9.-]+ )?)([a-z]+)(?: at a constant (?:rate|speed|pace))?"
     )?;
@@ -358,7 +454,27 @@ fn rate(facts: &str, query: &str) -> Option<String> {
             )?,
         )
     };
-    if !same_owner(who, actor) || !(action == verb || action.strip_suffix('s') == Some(verb)) {
+    // An oven or a kiln finishes a whole load at once, full or not.
+    if !noun(unit)
+        || matches!(
+            who,
+            "dishwasher"
+                | "dryer"
+                | "freezer"
+                | "grill"
+                | "kiln"
+                | "microwave"
+                | "oven"
+                | "stove"
+                | "toaster"
+                | "washer"
+        )
+    {
+        return None;
+    }
+    if !same_owner(article, who, actor)
+        || !(action == verb || action.strip_suffix('s') == Some(verb))
+    {
         return None;
     }
     let distance = matches!(
@@ -437,6 +553,228 @@ mod tests {
             "A copier prints 30 pages in 1 minute. How many pages can it print in 45 seconds?",
         ] {
             assert_eq!(solve(task),None,"{task}");
+        }
+    }
+
+    #[test]
+    fn a_pronoun_does_not_stand_for_a_thing() {
+        for (task, answer) in [
+            (
+                "The baker has 20 rolls. She sells 3. How many rolls does the baker have left?",
+                Some("17"),
+            ),
+            (
+                "The bowl has 12 apples. The bowl gets 5. How many apples does the bowl have now?",
+                Some("17"),
+            ),
+            (
+                "The store has 20 shirts. She buys 3. How many shirts does the store have left?",
+                None,
+            ),
+            (
+                "The bowl has 12 apples. She gets 5. How many apples does the bowl have left?",
+                None,
+            ),
+            (
+                "The shelf has 20 books. He collects 5. How many books does the shelf have left?",
+                None,
+            ),
+            (
+                "The store has 30 hats. He buys 4. How many hats does the store have now?",
+                None,
+            ),
+            (
+                "A drawer has 9 spoons. They add 2. How many spoons does he have now?",
+                None,
+            ),
+            (
+                "The shop has 9 lamps and she has 4. How many lamps do they have together?",
+                None,
+            ),
+            (
+                "Nobody has 5 pens and buys 3. How many pens does nobody have now?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_durable_thing_is_still_there_after_use() {
+        for (task, answer) in [
+            (
+                "Alice has 10 eggs and uses 3. How many eggs does Alice have left?",
+                Some("7"),
+            ),
+            (
+                "Tom has 12 stamps. He uses 5. How many stamps does he have now?",
+                Some("7"),
+            ),
+            (
+                "A baker has 3 ovens and uses 2. How many ovens does the baker have?",
+                None,
+            ),
+            (
+                "Alice has 10 pens and uses 3. How many pens does Alice have in total?",
+                None,
+            ),
+            (
+                "Omar has 6 chairs. He uses 4. How many chairs does Omar have now?",
+                None,
+            ),
+            (
+                "The teacher has 8 maps and used 2. How many maps does the teacher have?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn left_needs_a_loss_and_a_game_won_is_no_gift() {
+        for (task, answer) in [
+            (
+                "Sam has 12 cards and wins 3. How many cards does Sam have now?",
+                Some("15"),
+            ),
+            (
+                "Tom has 12 games and wins 3. How many games does Tom have left?",
+                None,
+            ),
+            (
+                "Tom has 12 games and loses 3. How many games does Tom have now?",
+                None,
+            ),
+            (
+                "Mia has 20 beads and finds 4. How many beads does Mia have left?",
+                None,
+            ),
+            (
+                "Raj has 9 coins and buys 5. How many coins does Raj still have?",
+                None,
+            ),
+            (
+                "Eva has 7 matches and wins 2. How many matches does Eva have now?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_number_word_is_not_an_item() {
+        for (task, answer) in [
+            (
+                "Sam has twenty five pens and buys three. How many pens does Sam have now?",
+                Some("28"),
+            ),
+            (
+                "Two books cost $5. How much would thirty five books cost?",
+                Some("87.5"),
+            ),
+            (
+                "Sam has twenty five and buys three. How many does Sam have now?",
+                None,
+            ),
+            (
+                "Sam has twenty five and loses three. How many does Sam have now?",
+                None,
+            ),
+            (
+                "Twenty five cost $50. How much would thirty five cost?",
+                None,
+            ),
+            (
+                "Sam has two hundred and buys 4. How many does Sam have now?",
+                None,
+            ),
+            (
+                "Sam has 3 dozen and buys 4. How many does Sam have now?",
+                None,
+            ),
+            (
+                "Lena has forty two and sells six. How many does Lena have now?",
+                None,
+            ),
+            (
+                "Two hundred cost $50. How much would three hundred cost?",
+                None,
+            ),
+            (
+                "Lena has 5 thousand and finds 9. How many does Lena have now?",
+                None,
+            ),
+            (
+                "There are 3 dozen. Each dozen has 4 eggs. How many eggs are there?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn what_someones_brothers_have_is_not_theirs() {
+        for (task, answer) in [
+            ("Ann has 3 boxes. Each box has 4 coins. How many coins does Ann have?", Some("12")),
+            ("There are 3 brothers. Each brother has 4 coins. How many coins are there in total?", Some("12")),
+            ("Sam has 3 friends with 4 cats each. How many cats does Sam have?", None),
+            ("Ann has 3 brothers. Each brother has 4 coins. How many coins does Ann have?", None),
+            ("Leo has 6 students. Each student has 2 pencils. How many pencils does Leo have?", None),
+            ("Kim has 2 aunts with 5 cars each. How many cars does she have in total?", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn owners_who_may_overlap_are_not_added() {
+        for (task, answer) in [
+            (
+                "I have 10 books and Tom has 4. How many books do I and Tom have together?",
+                Some("14"),
+            ),
+            (
+                "We have 10 books and I have 4. How many books do they have together?",
+                None,
+            ),
+            (
+                "The family has 6 phones and Mia has 2. How many phones do they have together?",
+                None,
+            ),
+            (
+                "The team has 9 balls and Raj has 3. How many balls do they have in total?",
+                None,
+            ),
+            (
+                "They have 7 bikes and Lee has 2. How many bikes do they have altogether?",
+                None,
+            ),
+            (
+                "Kids have 7 bikes and Lee has 2. How many bikes do they have altogether?",
+                None,
+            ),
+            (
+                "I have 10 books and Tom has 4. How many books do they have together?",
+                None,
+            ),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_whole_load_takes_the_same_time_part_filled() {
+        for (task, answer) in [
+            ("An oven bakes 12 cookies in 10 minutes. How many minutes does it take to bake 6 cookies?", None),
+            ("An oven makes 12 rolls in 10 minutes. How many minutes does it take to make 6 rolls?", None),
+            ("A kiln produces 30 tiles in 6 hours. How many hours will the kiln need to produce 10 tiles?", None),
+            ("A baker bakes 24 pies in 2 hours. How many pies can he bake in 1 hour?", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
         }
     }
 }

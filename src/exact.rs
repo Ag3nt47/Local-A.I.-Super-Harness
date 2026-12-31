@@ -148,12 +148,52 @@ impl Parser<'_> {
         })
     }
 
+    /// The next sign of a product, and whether blanks set it apart.
+    fn sign(&mut self) -> Option<(char, bool)> {
+        let text = self.rest.trim_start();
+        let sign = text
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '*' | '/' | '÷'))?;
+        let after = &text[sign.len_utf8()..];
+        let apart = text.len() < self.rest.len() || after.starts_with(' ');
+        self.rest = after;
+        Some((sign, apart))
+    }
+
+    /// Next to a "÷", a slash writes a fraction: 1/2 ÷ 3/4 has two operands.
+    /// `top` is the text of the number just read. Declines when the slash
+    /// could as well be a division of its own.
+    fn fraction(&mut self, top: &str, value: Linear) -> Option<Linear> {
+        let Some(below) = self.rest.strip_prefix('/') else {
+            return (!self.rest.trim_start().starts_with('/')).then_some(value);
+        };
+        let len = below.bytes().take_while(u8::is_ascii_digit).count();
+        let (bottom, rest) = below.split_at(len);
+        let whole = !top.is_empty() && top.bytes().all(|b| b.is_ascii_digit());
+        if !whole || rest.starts_with(['.', 'x', '(']) || rest.trim_start().starts_with('/') {
+            return None;
+        }
+        self.rest = rest;
+        Some(Linear {
+            x: value.x,
+            constant: value.constant.apply(b'/', decimal(bottom)?)?,
+        })
+    }
+
     fn product(&mut self, depth: u8) -> Option<Linear> {
         let mut value = self.atom(depth)?;
-        while let Some(op) = self.take(b"*/") {
+        let mut divided = false;
+        while let Some((sign, apart)) = self.sign() {
             self.has_op = true;
+            // "6 / 1/2" is spaced as 6 / (1/2) and means 3 by the rule.
+            if divided && !apart {
+                return None;
+            }
+            divided = sign != '*' && apart;
+            let op = if sign == '*' { b'*' } else { b'/' };
             let argument = self.rest.trim_start();
-            let rhs = self.atom(depth)?;
+            let mut rhs = self.atom(depth)?;
             // Decline ambiguous implicit multiplication in a denominator.
             if op == b'/'
                 && self.equation
@@ -161,6 +201,10 @@ impl Parser<'_> {
                 && argument[..argument.len() - self.rest.len()].contains('x')
             {
                 return None;
+            }
+            if sign == '÷' {
+                let top = &argument[..argument.len() - self.rest.len()];
+                rhs = self.fraction(top.trim_start_matches(['-', ' ']), rhs)?;
             }
             value = value.apply(op, rhs)?;
         }
@@ -193,8 +237,11 @@ fn linear(question: &str) -> Option<String> {
 }
 
 // Find an integer endpoint of a linear inequality, including strict and
-// non-strict bounds. Decline unbounded directions and ambiguous requests.
-fn inequality(task: &str) -> Option<String> {
+// non-strict bounds. Decline unbounded directions and ambiguous requests, and
+// a bound that cannot be written in the form asked for.
+fn inequality(input: &str) -> Option<String> {
+    let task = super::discrete::numeric_body(input).unwrap_or(input.trim_end_matches('?'));
+    let form = &input[task.len()..];
     let (high, tail) = [
         "largest", "greatest", "maximum", "smallest", "least", "minimum",
     ]
@@ -234,6 +281,12 @@ fn inequality(task: &str) -> Option<String> {
     } else {
         floor.checked_add(i128::from(!exact || strict))?
     };
+    let unsigned = ["positive", "whole", "digits", "count", "index", "amount"];
+    if (result < 0 && unsigned.iter().any(|word| form.contains(word)))
+        || (result == 0 && form.contains("positive"))
+    {
+        return None;
+    }
     Some(result.to_string())
 }
 
@@ -435,27 +488,39 @@ fn fractions(task: &str) -> Option<String> {
     let ratio = if head.bytes().any(|s| s.is_ascii_alphabetic()) {
         static CHANGE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
-            r"^(?:[a-z ]{1,24} (?:contains|holds|has|had|starts with)|i have|i had) ([0-9]+/[0-9]+) (?:of )?(?:a |an )?([a-z]+)(?: of [a-z]+)?[.,] ",
-            r"(?:i |we |you )?(pour out|remove|use|give away|drink|eat|add|pour in) ([0-9]+/[0-9]+) (?:of )?(?:a |an )?([a-z]+)[.,] ",
+            r"^(?:(?:a|an|the|my|our) ([a-z]+) (contains|holds|has|had|starts with)|i (have|had)) ",
+            r"([0-9]+/[0-9]+) (?:of )?(?:a |an )?([a-z]+)(?: of [a-z]+)?[.,] ",
+            r"(i |we |you |)(pour out|remove|use|give away|drink|eat|add|pour in) ([0-9]+/[0-9]+) (?:of )?(?:a |an )?([a-z]+)[.,] ",
             r"how many ([a-z]+) (?:remain|are left|do i have left|are there now|are there in total)$"
         )).unwrap()
         });
         warmable!(CHANGE);
         let c = CHANGE.captures(head)?;
-        let units = |s: &str| s == &c[2] || s.strip_suffix('s') == Some(&c[2]);
-        if !units(&c[5]) || !units(&c[6]) {
+        let [vessel, verb, unit, actor, action, removed, item, asked] =
+            [1, 2, 5, 6, 7, 8, 9, 10].map(|i| c.get(i).map_or("", |m| m.as_str()));
+        let units = |s: &str| s == unit || s.strip_suffix('s') == Some(unit);
+        if !units(item) || !units(asked) {
+            return None;
+        }
+        let adds = matches!(action, "add" | "pour in");
+        // The amount must lie in one vessel, or be mine and changed by me. A
+        // vessel that "holds" an amount may have room for it and be empty.
+        let bound = if vessel.is_empty() {
+            matches!(actor, "i " | "")
+        } else {
+            super::word_math::holder(vessel)
+                && !head.ends_with(" i have left")
+                && !(adds && verb == "holds")
+        };
+        if !bound {
             return None;
         }
         let parse = |s: &str| {
             let (a, b) = s.split_once('/')?;
             Ratio::new(a.parse().ok()?, b.parse().ok()?)
         };
-        let op = if matches!(&c[3], "add" | "pour in") {
-            b'+'
-        } else {
-            b'-'
-        };
-        let value = parse(&c[1])?.apply(op, parse(&c[4])?)?;
+        let op = if adds { b'+' } else { b'-' };
+        let value = parse(&c[4])?.apply(op, parse(removed)?)?;
         if value.0 < 0 {
             return None;
         }
@@ -483,15 +548,12 @@ pub fn solve(task: &str) -> Option<String> {
         .trim()
         .to_ascii_lowercase()
         .replace('×', "*")
-        .replace('÷', "/")
         .replace('−', "-");
     if input.contains("fraction") {
         return fractions(&input);
     }
     if input.contains(['<', '>']) {
-        return inequality(
-            super::discrete::numeric_body(&input).unwrap_or(input.trim_end_matches('?')),
-        );
+        return inequality(&input);
     }
     let numeric = input
         .split_once(['?', '\n'])
@@ -567,11 +629,17 @@ pub fn solve(task: &str) -> Option<String> {
         }
         return Some(converted);
     }
-    // Avoid interpreting bare dates, phone numbers and ranges as arithmetic.
+    let named = input.starts_with("what is ");
+    let telephone = query
+        .split_once('-')
+        .is_some_and(|(a, b)| (a.len(), b.len()) == (3, 4));
+    // Avoid interpreting bare dates, phone numbers, ranges and expressions
+    // such as 24/7 as arithmetic. "What is" may ask for the meaning of one.
     if !task.contains(['÷', '−'])
         && !query.contains(['+', '*', '(', ')', ' '])
         && (query.matches(['-', '/']).count() >= 2
-            || (prefix.is_none() && query.contains(['-', '/'])))
+            || telephone
+            || ((prefix.is_none() || (named && numeric.is_none())) && query.contains(['-', '/'])))
     {
         return None;
     }
@@ -581,7 +649,12 @@ pub fn solve(task: &str) -> Option<String> {
         equation: false,
     };
     let value = parser.sum(16)?;
-    (parser.has_op && parser.rest.trim().is_empty()).then(|| value.constant.render())
+    if !parser.has_op || !parser.rest.trim().is_empty() {
+        return None;
+    }
+    let answer = value.constant.render();
+    // Repeating the question answers nothing.
+    (!named || answer != query.replace(' ', "")).then_some(answer)
 }
 
 #[cfg(test)]
@@ -681,5 +754,106 @@ mod tests {
             solve(&format!("{}1 + 2{}", "(".repeat(17), ")".repeat(17))),
             None
         );
+    }
+
+    #[test]
+    fn a_slash_beside_a_division_sign_writes_a_fraction() {
+        for (task, answer) in [
+            (
+                "What is 1/2 ÷ 3/4? Reply with a fraction in lowest terms.",
+                Some("2/3"),
+            ),
+            ("What is 2/3 ÷ 4/5? Number only.", Some("5/6")),
+            ("Solve for x: 1/2 ÷ 3/4 = x", Some("2/3")),
+            ("What is 10 ÷ 1/2?", Some("20")),
+            ("What is 9 ÷ 3/4?", Some("12")),
+            ("Calculate 5/8 ÷ 5/6. Give a reduced fraction.", Some("3/4")),
+            ("Compute 2 + 4 ÷ 2/3", Some("8")),
+            ("What is 7 ÷ -7/2?", Some("-2")),
+            ("Solve for x: x ÷ 1/4 = 12", Some("3")),
+            ("What is 100 ÷ 5 ÷ 2?", Some("10")),
+            ("What is 100 / 5 / 2?", Some("10")),
+            ("What is 12 ÷ (1/3)?", Some("36")),
+            ("What is 3/4 ÷ 2?", Some("0.375")),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_division_that_reads_two_ways_is_left_to_the_model() {
+        for (task, answer) in [
+            ("What is 6 / 1/2?", None),
+            ("What is 8 / 2/3?", None),
+            ("What is 1/2 / 3/4?", None),
+            ("Compute 9 / 3*2", None),
+            ("What is 10 ÷ 1 / 2?", None),
+            ("What is 10 ÷ 1/2/3?", None),
+            ("What is 10 ÷ 1.5/2?", None),
+            ("What is 10 ÷ (1+2)/3?", None),
+            ("Solve x ÷ 1/2x = 4", None),
+            ("Solve x / 1/2 = 4", None),
+            ("What is 6 / 1/2? Give only a fraction.", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn a_story_of_fractions_needs_one_vessel_or_one_owner() {
+        for (task, answer) in [
+            ("A bowl contains 5/6 of a cup of milk. I pour in 1/4 of a cup. How many cups are there now? Give only a fraction.", Some("13/12")),
+            ("I have 3/4 of a pizza. I eat 1/8 of a pizza. How many pizzas do I have left? Give only a fraction.", Some("5/8")),
+            ("My jug had 7/8 of a liter. I drink 1/2 of a liter. How many liters are left? Give only a fraction.", Some("3/8")),
+            ("An empty jug holds 5/6 of a liter. I pour in 1/4 of a liter. How many liters are there now? Give only a fraction.", None),
+            ("A flask holds 2/3 of a liter. I pour in 1/5 of a liter. How many liters are there now? Give only a fraction.", None),
+            ("Each of my two jars has 3/4 of a liter. I pour out 1/4 of a liter. How many liters are left? Give only a fraction.", None),
+            ("Each bottle has 4/5 of a liter. I drink 1/5 of a liter. How many liters are left? Give only a fraction.", None),
+            ("My three cups hold 2/3 of a liter. I pour out 1/6 of a liter. How many liters remain? Give only a fraction.", None),
+            ("My sister has 3/4 of a pizza. I eat 1/4 of a pizza. How many pizzas do I have left? Give only a fraction.", None),
+            ("My brother had 7/8 of a cake. I eat 1/8 of a cake. How many cakes are left? Give only a fraction.", None),
+            ("The neighbor has 2/3 of a pie. We eat 1/3 of a pie. How many pies remain? Give only a fraction.", None),
+            ("I have 3/4 of a pizza. You eat 1/4 of a pizza. How many pizzas do I have left? Give only a fraction.", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn an_expression_with_a_meaning_of_its_own_is_not_a_sum() {
+        for (task, answer) in [
+            ("What is 9 / 3?", Some("3")),
+            ("What is 5 - 3?", Some("2")),
+            ("Calculate 24/8", Some("3")),
+            ("What is 7/2? Number only.", Some("3.5")),
+            ("What is 7 ÷ 2?", Some("3.5")),
+            ("What is 9/11?", None),
+            ("What is 24/7?", None),
+            ("What is 867-5309?", None),
+            ("What is 50/50?", None),
+            ("What is 80/20?", None),
+            ("What is 4/20?", None),
+            ("what is 7-11", None),
+            ("What is 9 / 11?", None),
+            ("What is 24/7? Number only.", None),
+            ("What is 555-1234? Number only.", None),
+            ("Calculate 555-0199", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
+    }
+
+    #[test]
+    fn an_endpoint_must_fit_the_form_asked_for() {
+        for (task, answer) in [
+            ("What is the largest integer x such that 0.5x <= 3? Give only the positive number.", Some("6")),
+            ("What is the largest integer x such that 0.5x <= -3? Give only the number.", Some("-6")),
+            ("What is the largest integer x such that 0.5x <= -3? Give only the positive number.", None),
+            ("What is the smallest integer x such that 2x > -9? Reply with the whole number.", None),
+            ("Find the greatest integer x satisfying 3x < 1. Give only the positive integer.", None),
+            ("Find the least integer x satisfying x > -8. Reply with digits only.", None),
+        ] {
+            assert_eq!(solve(task).as_deref(), answer, "{task}");
+        }
     }
 }

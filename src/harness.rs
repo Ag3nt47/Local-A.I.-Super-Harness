@@ -32,6 +32,8 @@ mod figures;
 mod forms;
 #[path = "inference.rs"]
 mod inference;
+#[path = "json_text.rs"]
+mod json_text;
 #[path = "multistep.rs"]
 mod multistep;
 #[path = "network.rs"]
@@ -544,6 +546,12 @@ pub fn run_code(language: Language, code: &str) -> Option<String> {
     }
 }
 
+/// Run a Python program that [`run_exactly`] refused. Its output may differ
+/// from that of real Python, and whoever shows it has to say so.
+pub fn run_doubtfully(code: &str) -> Option<String> {
+    vm::doubtful(code)
+}
+
 /// Run a Python program as [`run_code`] does, or evaluate it to a literal,
 /// but only where real Python is sure to give the same.
 pub fn run_exactly(code: &str, literal: bool) -> Option<String> {
@@ -671,17 +679,15 @@ pub fn plan_with_guest(task: &str, guest: bool) -> Plan {
     }
     if task.len() <= 65536 {
         if let Some(input) = task.strip_prefix("/json ") {
-            return match serde_json::from_str::<serde_json::Value>(input) {
-                Ok(_) => direct("json", "Valid JSON.".into()),
-                Err(e) => {
-                    let mut p = direct(
-                        "json",
-                        format!("Invalid JSON at line {}, column {}.", e.line(), e.column()),
-                    );
-                    p.location = Some((e.line() as u32, e.column() as u32));
-                    p
-                }
+            let Some((line, column)) = json_text::error(input) else {
+                return direct("json", "Valid JSON.".into());
             };
+            let mut p = direct(
+                "json",
+                format!("Invalid JSON at line {line}, column {column}."),
+            );
+            p.location = Some((line, column));
+            return p;
         }
     }
     let excerpt = &task[..task.floor_char_boundary(task.len().min(8192))];

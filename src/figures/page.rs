@@ -458,6 +458,11 @@ const RISK: &[&str] = &[
     "integer",
 ];
 
+/// True for a word that may state a rule, a change, a condition or a doubt.
+pub(super) fn risky(word: &str) -> bool {
+    RISK.contains(&word) || free::unsure(word)
+}
+
 /// True when what is left of a text states nothing: no digit, no mark of
 /// money or percentage and no risky word other than the ones allowed.
 pub(super) fn clean(residue: &str, allowed: &[&str]) -> bool {

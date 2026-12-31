@@ -35,13 +35,36 @@ fn probes(source: &str) -> bool {
         })
 }
 
+fn may_hold_sets(source: &str) -> bool {
+    ["{", "set", ".keys(", ".items("]
+        .iter()
+        .any(|word| source.contains(word))
+}
+
+fn may_hold_floats(source: &str) -> bool {
+    let digits = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    source.contains("float")
+        || source.replace("//", "").contains('/')
+        || source.match_indices('.').any(|(at, _)| {
+            digits(source[..at].chars().next_back()) || digits(source[at + 1..].chars().next())
+        })
+}
+
+/// Whether a program could show the order of a set. `None` for a program
+/// that cannot be read.
+pub fn shows_order(source: &str) -> Option<bool> {
+    if !may_hold_sets(source) {
+        return Some(false);
+    }
+    let module = parse_module(source).ok()?;
+    Some(Order::shown(&module.syntax().body, may_hold_floats(source)))
+}
+
 pub fn apply(source: &str) -> Option<String> {
     if probes(source) {
         return None;
     }
-    let sets = ["{", "set", ".keys(", ".items("]
-        .iter()
-        .any(|word| source.contains(word));
+    let sets = may_hold_sets(source);
     let handlers = source.contains("except") || source.contains("__exit__");
     if !sets && !handlers {
         return Some(source.into());
@@ -56,12 +79,7 @@ pub fn apply(source: &str) -> Option<String> {
     }
     let module = parse_module(source).ok()?;
     let body = &module.syntax().body;
-    let digits = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
-    let floats = source.contains("float")
-        || source.replace("//", "").contains('/')
-        || source.match_indices('.').any(|(at, _)| {
-            digits(source[..at].chars().next_back()) || digits(source[at + 1..].chars().next())
-        });
+    let floats = may_hold_floats(source);
     if sets && Order::shown(body, floats) {
         return None;
     }
@@ -1875,11 +1893,8 @@ mod tests {
         ] {
             assert_eq!(exact(body), None, "{body}");
         }
-        // Without the check the same programs run.
-        assert_eq!(
-            evaluate("print({3, 1, 2})", 0).as_deref(),
-            Some("{3, 1, 2}")
-        );
+        // An explicit command is refused as well.
+        assert_eq!(evaluate("print({3, 1, 2})", 0), None);
     }
 
     #[test]

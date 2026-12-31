@@ -44,8 +44,12 @@ mod series;
 mod shares;
 #[path = "figures/terms.rs"]
 mod terms;
+#[path = "figures/vet.rs"]
+mod vet;
 #[path = "figures/whole.rs"]
 mod whole;
+
+use vet::Kind;
 
 /// The reply the question asks for.
 #[derive(Debug, PartialEq)]
@@ -427,16 +431,17 @@ const HYPOTHETICAL: [&str; 7] = [
     "hypothetical",
 ];
 
-/// The one answer all readers that answered agree on. Each demands its own
-/// whole structure; should two ever disagree, neither is trusted.
-fn agreed(mut answers: impl Iterator<Item = String>) -> Option<String> {
+/// The one answer all readers that answered agree on, with the kind of
+/// story the first of them read. Each demands its own whole structure;
+/// should two ever disagree, neither is trusted.
+fn agreed(mut answers: impl Iterator<Item = (Kind, String)>) -> Option<(Kind, String)> {
     let first = answers.next()?;
-    answers.all(|other| other == first).then_some(first)
+    answers.all(|(_, other)| other == first.1).then_some(first)
 }
 
 /// The answer of the readers that work from the data of a question: the
 /// numbers with their units, the names, the relations between them.
-fn data(page: &page::Page) -> Option<String> {
+fn data(page: &page::Page) -> Option<(Kind, String)> {
     let lower = page
         .sentences
         .iter()
@@ -450,21 +455,26 @@ fn data(page: &page::Page) -> Option<String> {
     if hedged.is_match(&lower) || HYPOTHETICAL.iter().any(|w| lower.contains(w)) {
         return None;
     }
-    let tools = [
-        parts::solve,
-        haul::solve,
-        percent::solve,
-        dilute::solve,
-        series::solve,
-        counts::solve,
+    type Tool = fn(&page::Page, &str) -> Option<String>;
+    let tools: [(Kind, Tool); 6] = [
+        (Kind::Ratio, parts::solve),
+        (Kind::Trip, haul::solve),
+        (Kind::Markup, percent::solve),
+        (Kind::Mixture, dilute::solve),
+        (Kind::Sequence, series::solve),
+        (Kind::Counts, counts::solve),
     ];
-    agreed(tools.iter().filter_map(|tool| tool(page, &lower)))
+    agreed(
+        tools
+            .iter()
+            .filter_map(|(kind, tool)| Some((*kind, tool(page, &lower)?))),
+    )
 }
 
 /// The answer of the readers that work clause by clause. They know fewer
 /// wordings and layouts but more variants of each problem: other liquids
 /// than water, other rules of sequence, one kind asked for by name.
-fn clauses(task: &str) -> Option<String> {
+fn clauses(task: &str) -> Option<(Kind, String)> {
     // These stories run to a few hundred bytes; a far longer text is not
     // one of them, and striking parts from it one by one would be slow.
     if task.len() > 1200 {
@@ -484,21 +494,35 @@ fn clauses(task: &str) -> Option<String> {
     let percent = has("%") || has("percent") || has("per cent");
     let hourly = has(" hour") || has("mph") || has("km/h");
     type Tool = fn(&free::Loose) -> Option<String>;
-    let tools: [(bool, Tool); 6] = [
-        (has("ratio"), shares::solve),
-        (hourly && !haul::besides(&lower), journey::solve),
+    let tools: [(bool, Kind, Tool); 6] = [
+        (has("ratio"), Kind::Ratio, shares::solve),
+        (hourly && !haul::besides(&lower), Kind::Trip, journey::solve),
         (
             (has("how many") || has("number of")) && !counts::besides(&lower),
+            Kind::Counts,
             kinds::solve,
         ),
-        (percent && !percent::besides(&lower), markup::solve),
-        (percent && !dilute::besides(&lower), blend::solve),
-        (has(" term") || has("sequence"), terms::solve),
+        (
+            percent && !percent::besides(&lower),
+            Kind::Markup,
+            markup::solve,
+        ),
+        (
+            percent && !dilute::besides(&lower),
+            Kind::Mixture,
+            blend::solve,
+        ),
+        (
+            has(" term") || has("sequence"),
+            Kind::Sequence,
+            terms::solve,
+        ),
     ];
     agreed(
         tools
             .into_iter()
-            .filter_map(|(likely, tool)| likely.then(|| tool(&problem)).flatten()),
+            .filter(|(likely, _, _)| *likely)
+            .filter_map(|(_, kind, tool)| Some((kind, tool(&problem)?))),
     )
 }
 
@@ -543,9 +567,9 @@ pub(super) fn solve(task: &str) -> Option<String> {
     )
     .replace_all(task, "$1$2$1 of $3$4");
     let page = page::Page::read(task)?;
-    let answer = data(&page).or_else(|| clauses(task))?;
+    let (kind, answer) = data(&page).or_else(|| clauses(task))?;
     // The readers pick out what they know; nothing else may be there.
-    whole::told(&page).then_some(answer)
+    (whole::told(&page) && vet::plain(&page, kind)).then_some(answer)
 }
 
 #[cfg(test)]
