@@ -132,7 +132,7 @@ impl Backend {
     fn may_leave(&self, seen: &Seen, text: &str, prompt: &str) -> bool {
         let muses = self.muses.load(Ordering::Relaxed);
         let answers = muses == NEVER || (muses == MUSES && text.contains("</think>"));
-        seen.circles || (answers && seen.is_new_to(prompt))
+        seen.circles || (answers && (seen.copies() || seen.is_new_to(prompt)))
     }
 
     /// Read a reply piece by piece. The inner error is a refusal: the server

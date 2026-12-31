@@ -1,4 +1,5 @@
 //! Whether a reply is complete, so that nobody waits for talk after the code.
+use super::format::Copied;
 use std::collections::HashSet;
 
 /// Labels of blocks that show something and are not the code asked for.
@@ -98,6 +99,8 @@ pub struct Seen<'a> {
     talk: usize,
     /// The model writes the same line over and over.
     pub circles: bool,
+    /// How far the open block has come in a copy of the prompt.
+    copied: Copied,
 }
 
 impl<'a> Seen<'a> {
@@ -133,9 +136,11 @@ impl<'a> Seen<'a> {
             (Some(start), None) => {
                 self.open = Some(start);
                 self.talk = 0;
+                self.copied = Copied::default();
             }
             (_, Some(start)) => {
                 if start.holds_code() {
+                    self.copied = self.copied.after(line);
                     self.lines.push(line.trim());
                 }
             }
@@ -143,6 +148,11 @@ impl<'a> Seen<'a> {
             (None, None) if announces(line) => self.talk = 0,
             (None, None) => self.talk += 1,
         }
+    }
+
+    /// Whether the model copies the prompt and is past the files in it.
+    pub fn copies(&self) -> bool {
+        self.open.is_some() && self.copied == Copied::Below
     }
 
     /// Whether any code differs from what the prompt shows. Some models quote
@@ -154,11 +164,12 @@ impl<'a> Seen<'a> {
 }
 
 /// Whether the text so far holds all that was asked for: a block of code has
-/// ended and the model talks on, or it writes the same line over and over.
+/// ended and the model talks on, or it writes the same line over and over, or
+/// it copies the prompt and has the code behind it.
 /// A line counts once it has ended.
 pub fn complete(reply: &str) -> bool {
     let seen = Seen::of(reply);
-    seen.circles || (seen.code && seen.open.is_none() && seen.talk >= TALK)
+    seen.circles || seen.copies() || (seen.code && seen.open.is_none() && seen.talk >= TALK)
 }
 
 #[cfg(test)]
@@ -258,6 +269,21 @@ mod tests {
             (
                 "a fence inside a docstring",
                 format!("```python\ndef a():\n    '''\n    ```\n    a()\n    ```\n{TALK}"),
+                false,
+            ),
+            (
+                "a copy of the prompt, still at its files",
+                "```python\n# Goal\nGo\n\n# Current content\n== a.py\nx = 1\n".into(),
+                false,
+            ),
+            (
+                "a copy of the prompt, past its files",
+                "```python\n# Goal\nGo\n\n# Current content\n== a.py\nx = 1\n\n# Now\n".into(),
+                true,
+            ),
+            (
+                "a comment like a heading",
+                "```python\nx = 1\n# Current content\ny = 1\n# Now\n".into(),
                 false,
             ),
             (

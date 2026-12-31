@@ -678,6 +678,22 @@ pub(super) fn place_in(cause: &str, path: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::place_in;
+    use crate::agent::format::is_title;
+
+    /// A copy of a prompt is known by its headings, so none may be missing.
+    #[test]
+    fn every_heading_of_a_prompt_is_known() {
+        let source = include_str!("prompt.rs");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let titles: Vec<&str> = code
+            .split('"')
+            .filter(|t| t.starts_with("# ") && t.len() > 4 && !t.contains('\\'))
+            .collect();
+        assert!(titles.len() > 10);
+        for title in titles {
+            assert!(is_title(title), "{title}");
+        }
+    }
 
     #[test]
     fn a_line_belongs_to_the_file_that_has_the_whole_name() {

@@ -296,6 +296,82 @@ pub fn blocks(reply: &str) -> Vec<(Option<String>, String)> {
     out
 }
 
+/// The headings a prompt may begin with, above the one of the files.
+const FIRST: [&str; 5] = [
+    "# Goal",
+    "# The whole request",
+    "# Rules of this project",
+    "# Lessons from earlier work",
+    CONTENT,
+];
+/// The heading of a prompt above its files.
+const CONTENT: &str = "# Current content";
+/// The headings that may follow the files.
+const LATER: [&str; 7] = [
+    "# Other files",
+    "# Lessons from earlier work",
+    "# Your part now",
+    "# A way that works",
+    "# Who uses it",
+    "# So far",
+    "# Now",
+];
+
+/// How far a block of code has come in a copy of the prompt. Small models
+/// write the prompt down again, and change the code on their way.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum Copied {
+    /// Nothing but empty lines so far.
+    #[default]
+    Unknown,
+    No,
+    Above,
+    Files,
+    /// Past the files. No code is to come.
+    Below,
+}
+
+impl Copied {
+    pub(super) fn after(self, line: &str) -> Self {
+        let line = line.trim_end();
+        match self {
+            Self::Unknown if line.is_empty() => self,
+            Self::Unknown | Self::Above if line == CONTENT => Self::Files,
+            Self::Unknown if FIRST.contains(&line) => Self::Above,
+            Self::Unknown => Self::No,
+            Self::Files if LATER.contains(&line) => Self::Below,
+            other => other,
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) fn is_title(line: &str) -> bool {
+    // The map of files stands above their content.
+    line == "# Files" || FIRST.contains(&line) || LATER.contains(&line)
+}
+
+/// The files of a copied prompt, without what stands around them and without
+/// those that may not change. Nothing when the block is no such copy.
+fn uncopied<'a>(body: &[&'a str], known: &dyn Fn(&str) -> bool) -> Option<Vec<&'a str>> {
+    let mut at = Copied::default();
+    let (mut out, mut open) = (Vec::new(), false);
+    for line in body.iter().copied() {
+        let before = at;
+        at = at.after(line);
+        if at != Copied::Files || before != at {
+            continue;
+        }
+        if line.starts_with("==") && heading(line).is_some_and(known) {
+            open = !line.contains("may not change");
+        }
+        if open {
+            out.push(line);
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// The code of a reply, file by file. A line that only names a file, as the
 /// prompt does above each one, starts the part of that file and is no code.
 /// `known` says which paths there are.
@@ -312,7 +388,10 @@ pub fn parts_and_end(
     let (list, open) = fences(reply, known);
     let fenced = list.len();
     let (mut out, mut ends_open) = (Vec::new(), false);
-    for (at, fence) in list.into_iter().enumerate() {
+    for (at, mut fence) in list.into_iter().enumerate() {
+        if let Some(files) = uncopied(&fence.body, known) {
+            fence.body = files;
+        }
         let mut title = fence.title();
         let mut from = 0;
         let doc = |t: &Option<String>| t.as_deref().is_some_and(|t| is_prose(t) && known(t));
@@ -834,6 +913,28 @@ mod tests {
             "def a():\n    \"\"\"Use:\n\n    ```\n    a()\n    ```\n    \"\"\"\n    return 1\n";
         let got = read_parts(&format!("notes.py\n```python\n{code}```\nDone."));
         assert_eq!(got, [(Some("notes.py".into()), code.into())]);
+    }
+
+    #[test]
+    fn a_copied_prompt_gives_its_files_only() {
+        let copy = |code: &str| {
+            format!("It is wrong.\n\n```python\n# Goal\nMake it 2.\n\n# Current content\n== notes.py\n{code}\n== calc/lexer.py — may not change\ny = 1\n\n# Other files\n== calc/parser.py — may not change\nz = 1\n\n# Now\nThe check fails\n```\nDone.")
+        };
+        let want = [(Some("notes.py".to_owned()), "x = 2\n".to_owned())];
+        assert_eq!(read_parts(&copy("x = 2\n")), want);
+        // The end of the reply is missing.
+        let whole = copy("x = 2\n");
+        let half = whole.split("== calc/lexer").next().unwrap();
+        assert_eq!(read_parts(half), want);
+        // Such a line alone makes no copy.
+        for body in [
+            "# Goal\nx = 1\n",
+            "x = 1\n# Current content\n# Now\ny = 1\n",
+            "# Current content\nx = 1\n",
+        ] {
+            let got = read_parts(&format!("```python\n{body}```"));
+            assert_eq!(got, [(None, body.into())]);
+        }
     }
 
     #[test]
