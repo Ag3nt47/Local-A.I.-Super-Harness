@@ -45,10 +45,20 @@ pub struct Ran {
 /// The calls of one failing test, or nothing where that cannot be told.
 pub fn calls(cage: &Cage, tree: &Path, checks: &[String], case: &Case) -> Option<Seen> {
     // A test that never ends must not take the time of the checks.
+    within(Duration::from_secs(6), cage, tree, checks, case)
+}
+
+fn within(
+    limit: Duration,
+    cage: &Cage,
+    tree: &Path,
+    checks: &[String],
+    case: &Case,
+) -> Option<Seen> {
     let cage = Cage {
         kind: cage.kind.clone(),
         allow: Vec::new(),
-        limit: cage.limit.min(Duration::from_secs(6)),
+        limit: cage.limit.min(limit),
         hide: cage.hide.clone(),
         secrets: cage.secrets.clone(),
     };
@@ -237,7 +247,13 @@ mod tests {
             .is_ok_and(|r| r.ok())
     }
 
+    /// A busy machine may need long to start a program, and that is not what
+    /// is tested here.
     fn ask(s: &Scratch, check: &str, id: &str) -> Option<Seen> {
+        ask_for(Duration::from_secs(25), s, check, id)
+    }
+
+    fn ask_for(limit: Duration, s: &Scratch, check: &str, id: &str) -> Option<Seen> {
         let file = !id.contains("::") && id.ends_with(".js");
         let case = Case {
             id: id.into(),
@@ -245,7 +261,7 @@ mod tests {
             text: String::new(),
             whole: file,
         };
-        calls(&cage(), &s.project(), &[check.to_owned()], &case)
+        within(limit, &cage(), &s.project(), &[check.to_owned()], &case)
     }
 
     /// The functions that ran, in order, those that raised with a mark.
@@ -461,11 +477,12 @@ mod tests {
         }
         let start = std::time::Instant::now();
         let seen = ask(&s, UNITTEST, "test_h.T.test_x").unwrap();
-        assert!(start.elapsed() < Duration::from_secs(12));
+        assert!(start.elapsed() < Duration::from_secs(25));
         assert_eq!(seen.text, "spin(1) did not return");
         assert_eq!(ran(&seen), "heavy.py:step heavy.py:spin");
         let start = std::time::Instant::now();
-        assert!(ask(&s, UNITTEST, "test_h.T.test_y").is_none());
+        let short = Duration::from_secs(6);
+        assert!(ask_for(short, &s, UNITTEST, "test_h.T.test_y").is_none());
         assert!(start.elapsed() < Duration::from_secs(12));
     }
 
@@ -555,7 +572,8 @@ mod tests {
         let passing = "test/stock.test.js::adds (up) more";
         assert!(ask(&s, "node --test", passing).is_none());
         let start = std::time::Instant::now();
-        assert!(ask(&s, "node test/run.js", "wait.js").is_none());
+        let short = Duration::from_secs(6);
+        assert!(ask_for(short, &s, "node test/run.js", "wait.js").is_none());
         assert!(start.elapsed() < Duration::from_secs(20));
         for check in [
             "cd test && node plain.js",

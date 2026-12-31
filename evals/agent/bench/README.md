@@ -23,7 +23,7 @@ The first command compares three endings of the same prompts: the model chooses,
 
 `--ceiling` leaves out steps for which the solution changes more than three functions. With the ten open projects 27 of 95 steps remain, and they are the easier ones. Replies are applied and judged by `lash work` in its sandbox, never on this computer directly, and the hidden program is never a file that a reply could reach.
 
-Before it asks for a step it hands `lash` the solution's own files as a reply. If those do not pass, no reply could be scored fairly, so the step is left out and a line says so. Today that is one step: "unique ids and removal" of b-jobs. The reader of `lash` misses the method `pop(now, ready = () => true)` and keeps the old one. `--dry` does not make this check.
+Before it asks for a step it hands `lash` the solution's own files as a reply. If those do not pass, no reply could be scored fairly, so the step is left out and a line says so. When this was last run, that was one step: "unique ids and removal" of b-jobs. The reader of `lash` missed the method `pop(now, ready = () => true)` and kept the old one. That is repaired since, and this check has not been repeated. `--dry` does not make this check.
 
 What passes is what `lash` can read as well as what the model can write. Several new files need a first line in each block that names the file, which the prompt asks for. Without it `lash` puts all of them into one file, and the reply fails.
 
