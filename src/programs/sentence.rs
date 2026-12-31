@@ -29,16 +29,6 @@ const PROGRAM: &str = r"(?:programs?|scripts?|code|snippets?|listing|fragment|(?
 /// Where a program stands.
 const PLACE: &str = r"(?:\s+(?:below|above|here|shown(?:\s+(?:here|below|above))?|given(?:\s+(?:here|below|above))?|as\s+(?:written|shown|given|it\s+stands)|that\s+follows|underneath|at\s+hand|in\s+question))";
 
-/// One compiled pattern built from the shared parts.
-macro_rules! form {
-    ($($part:expr),+ $(,)?) => {{
-        static PATTERN: LazyLock<crate::harness::pattern::Regex> =
-            LazyLock::new(|| crate::harness::pattern::Regex::new(&[$($part),+].concat()).unwrap());
-        warmable!(PATTERN);
-        &*PATTERN
-    }};
-}
-
 /// Words with which one can speak of a task and of changes to it. A scene
 /// has to bring words of its own beside them.
 const TASK: &str = "
@@ -243,7 +233,7 @@ fn programs(text: &str) -> String {
 /// name, call or expression of the program, P for the program, L for its
 /// language, W for the moment it is done, O for a choice of letters and G
 /// for the gap.
-fn marked(sentence: &str, code: &str) -> String {
+pub(super) fn marked(sentence: &str, code: &str) -> String {
     let squeezed = code.split_whitespace().collect::<String>();
     // A method is no name of the program's own.
     let names = re!(r"[A-Za-z_$][\w$]*")

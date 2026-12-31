@@ -1,4 +1,5 @@
-use super::vm::{exact, Output};
+use super::genuine::python as exact;
+use super::vm::Output;
 use super::Form;
 
 // Monty lacks a few stdlib functions. Bind only the referenced subset inside

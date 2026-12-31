@@ -3,6 +3,7 @@
 //! here once in its plainest form. That form has to meet the examples
 //! itself, and it settles the question only when exactly one candidate
 //! agrees with it on every generated input.
+use super::super::pick;
 use super::{check_js, check_python, verdicts, vm, Check, Examples};
 
 /// What the generated arguments look like.
@@ -16,6 +17,8 @@ enum Shape {
     Sorted,
     /// A list of mixed plain values and a value to look for.
     Mixed,
+    /// A list of integers and the length of a window that fits in it.
+    Window,
 }
 
 struct Task {
@@ -26,107 +29,176 @@ struct Task {
 
 const NONE: &str = "";
 
-/// The task the words describe. Two readings leave it open.
+/// The values of a list, as in "every value in a list of integers".
+const EACH: &str = r"exactly\s+one\s+of|(?:(?:each|every|all|the|any|those|only|of)\s+)*(?:values?|numbers?|items?|elements?|entries|integers?|ones?)(?:\s+(?:in|of|from)\s+(?:a|an|the|xs)(?:\s+(?:given|sorted|sorted\s+python))?(?:\s+lists?|\s+arrays?)?(?:\s+of\s+(?:integers|numbers|values))?)?";
+
+const EARLIER: &str = r"(?:(?:all|each|every\s+one|any)\s+)?(?:of\s+)?(?:the\s+)?(?:values|numbers|items|elements|ones|integers)?\s*(?:before|preceding|that\s+(?:come|came)\s+before|coming\s+before)\s+it";
+
+/// Phrases that go with any task and leave it as it is.
+const BESIDE: &str = r"|(?:the\s+)?function(?:\s+(?:should|must|has\s+to|needs\s+to))?(?:\s+(?:returns?|gives?|behaves?\s+properly|works?|takes?|is\s+meant\s+to))*|(?:must|should|has\s+to|needs\s+to|will|to)\s+(?:behave\s+properly|work|return|give|be\s+(?:right|correct))|(?:on|for|with|any|every)\s+(?:any|every|all)\s+lists?(?:\s+of\s+(?:integers|numbers))?|including\s+(?:an|the)\s+empty\s+(?:one|list)|(?:the\s+)?empty\s+list\s+included|(?:should|must|has\s+to|will|ought\s+to|needs\s+to)\s+(?:be|return|give)|that\s+(?:is|are)|must|should|which|returns?|gives?|(?:our|my|the|this)\s+[a-z]+\s+(?:code|team|app|report)\s+(?:needs|wants|uses)|test\s+values|(?:in|keeping|preserving)\s+(?:the\s+)?(?:order|original\s+order|input\s+order)|left\s+to\s+right|is\s+meant\s+to|(?:helper|function)\s+that|that|tells?\s+(?:me|us|you)|but|X\s+is\s+X|X\s+(?:is|must\s+be|should\s+be)\s+(?:true|false)|(?:can|to|and)";
+
+/// The task the words describe. Every word has to belong to the phrases
+/// that name one task, so "the last occurrence" or "ties are left out" is
+/// never taken for the usual thing.
 fn task(h: &str) -> Option<Task> {
-    let has = |pattern: &crate::harness::pattern::Regex| pattern.is_match(h);
     let mut found = Vec::new();
-    let mut add = |shape, python, js| found.push(Task { shape, python, js });
-    if has(re!(r"\bnearest\b|\bround")) && has(re!(r"\bhalf|\btie|\bmid(?:way|point)|\.5\b")) {
-        // Where a quotient exactly between two integers goes.
-        if has(re!(r"\baway\s+from\s+zero\b")) {
-            add(Shape::Pair, "s = 1 if (a < 0) == (b < 0) else -1\n    return s * ((2 * abs(a) + abs(b)) // (2 * abs(b)))", NONE);
-        } else if has(re!(r"\beven\b")) {
-            add(Shape::Pair, "q, r = divmod(a, b)\n    d = 2 * abs(r) - abs(b)\n    return q + 1 if d > 0 or d == 0 and q % 2 else q", NONE);
-        } else if has(re!(
-            r"\b(?:larger|greater|higher|bigger|upper|upwards?|up)\b|\btowards?\s+(?:positive|plus)\s+infinity\b"
-        )) && !has(re!(r"\b(?:smaller|lower|downwards?|down)\b"))
-        {
-            add(Shape::Pair, "return (2 * a + b) // (2 * b)", NONE);
-        }
-    } else if has(re!(r"\bquotient\b|\bdivi(?:de|sion)|\ba\s*/\s*b\b|\bround")) {
-        let up = has(re!(
-            r"\bround\w*\s+up\b|\bceil\w*|\btowards?\s+(?:positive|plus)\s+infinity\b"
-        ));
-        let down = has(re!(
-            r"\bround\w*\s+down\b|\bfloor|\btowards?\s+(?:negative|minus)\s+infinity\b"
-        ));
-        let cut = has(re!(
-            r"\btowards?\s+zero\b|\btruncat|\bfraction\w*\s+(?:part\s+)?(?:is\s+)?(?:dropped|discarded|cut|removed|thrown)"
-        ));
-        match (up, down, cut) {
-            (true, false, false) => add(Shape::Pair, "return -(-a // b)", NONE),
-            (false, true, false) => add(Shape::Pair, "return a // b", NONE),
-            (false, false, true) => add(
+    macro_rules! read {
+        ($shape:expr, [$($must:expr),+ $(,)?], $more:expr, $python:expr, $js:expr) => {
+            if $(form!(r"\b(?:", $must, r")(?:\b|\z)").is_match(h))&&+
+                && pick::covered(h, Some(form!(r"\b(?:", $($must, "|",)+ $more, BESIDE, r")(?:\b|\z)")))
+            {
+                found.push(Task { shape: $shape, python: $python, js: $js });
+            }
+        };
+    }
+    const QUOTIENT: &str = r"(?:divid(?:es?|ing)\s+a\s+by\s+b\s+and|(?:(?:the\s+)?(?:exact\s+|true\s+)?quotient\s+)?(?:of\s+)?a\s*/\s*b|the\s+(?:exact\s+|true\s+)?quotient\s+of\s+a\s+(?:and|by)\s+b|(?:a\s+)?rounding\s+division)";
+    const DIVISION: &str = r"(?:any|every|all)\s+(?:non-zero\s+|positive\s+|negative\s+)?integers?(?:\s+[ab]\b)?|(?:the\s+)?(?:result|quotient)|however\s+large|of\s+either\s+sign|whatever\s+their\s+signs?|(?:that\s+)?stays\s+in\s+(?:exact\s+)?integer\s+arithmetic|(?:in|with|using)\s+(?:exact\s+)?integer\s+arithmetic(?:\s+only)?|(?:without|with\s+no)\s+floats|with|divid(?:es?|ing)\s+a\s+by\s+b|exact|integer\s+division|ceiling\s+division|floor\s+division|a|b|must\s+equal";
+    const NEAREST: &str = r"round(?:s|ed|ing)?\s+(?:it\s+|the\s+(?:result|quotient)\s+)?to\s+the\s+nearest\s+(?:integer|whole\s+number)";
+    const TIES: &str = r"(?:with\s+)?(?:an?\s+|the\s+)?(?:exact\s+)?(?:ties|halves|halfway\s+cases|midpoints|quotient\s+(?:that\s+is\s+)?exactly\s+(?:halfway|midway)\s+between\s+two\s+integers)\s+(?:(?:always|are|being)\s+)?(?:go|goes|going|round|rounds|rounded|rounding)\s+";
+    macro_rules! ties {
+        ($to:literal, $python:literal) => {
+            read!(
                 Shape::Pair,
-                "q = abs(a) // abs(b)\n    return q if (a < 0) == (b < 0) else -q",
-                NONE,
-            ),
-            _ => (),
-        }
+                [QUOTIENT, NEAREST, &[TIES, $to].concat()],
+                DIVISION,
+                $python,
+                NONE
+            )
+        };
     }
-    if has(re!(r"\bnan\b"))
-        && has(re!(
-            r"\b(?:occurs?|contains?|includes?|membership|present|appears?|is\s+in|in\s+the\s+(?:array|list))\b"
-        ))
-    {
-        add(
-            Shape::Mixed,
-            NONE,
-            "return a.some(v => v === b || (v !== v && b !== b));",
-        );
-    }
-    // "larger than all the values before it", "a new maximum".
-    if has(re!(
-        r"\b(?:larger|greater|bigger|higher)\s+than\s+(?:all|every\w*|each|any\w*)\b[^.;]{0,40}\b(?:before|earlier|preced\w+|previous|so\s+far)\b|\bnew\s+(?:maximum|record|high)"
-    )) {
-        if has(re!(
-            r"\bat\s+least\s+as\b|\bor\s+equal|\bequals?\s+(?:it|to)\b|\bties?\b"
-        )) {
-            add(Shape::List, "out = []\n    for x in a:\n        if not out or x >= out[-1]:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.length || x >= out[out.length - 1]) out.push(x); return out;");
-        } else {
-            add(Shape::List, "out = []\n    for x in a:\n        if not out or x > out[-1]:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.length || x > out[out.length - 1]) out.push(x); return out;");
-        }
-    }
+    ties!(
+        r"(?:up|upwards?|to\s+the\s+(?:larger|higher|greater|upper)(?:\s+(?:one|integer|number|neighbour))?|towards?\s+(?:positive|plus)\s+infinity)",
+        "return (2 * a + b) // (2 * b)"
+    );
+    ties!(
+        r"(?:down|downwards?|to\s+the\s+(?:smaller|lower)(?:\s+(?:one|integer|number|neighbour))?|towards?\s+(?:negative|minus)\s+infinity)",
+        "return -((b - 2 * a) // (2 * b))"
+    );
+    ties!(r"away\s+from\s+zero", "s = 1 if (a < 0) == (b < 0) else -1\n    return s * ((2 * abs(a) + abs(b)) // (2 * abs(b)))");
+    ties!(r"to\s+(?:the\s+)?(?:nearest\s+)?even(?:\s+(?:one|integer|number|neighbour))?", "q, r = divmod(a, b)\n    d = 2 * abs(r) - abs(b)\n    return q + 1 if d > 0 or d == 0 and q % 2 else q");
+    read!(
+        Shape::Pair,
+        [
+            QUOTIENT,
+            r"round(?:s|ed|ing)?\s+(?:it\s+|the\s+(?:result|quotient)\s+)?(?:up(?:\s+to\s+the\s+next\s+(?:integer|whole\s+number))?|towards?\s+(?:positive|plus)\s+infinity)"
+        ],
+        DIVISION,
+        "return -(-a // b)",
+        NONE
+    );
+    read!(
+        Shape::Pair,
+        [
+            QUOTIENT,
+            r"round(?:s|ed|ing)?\s+(?:it\s+|the\s+(?:result|quotient)\s+)?(?:down|towards?\s+(?:negative|minus)\s+infinity)"
+        ],
+        DIVISION,
+        "return a // b",
+        NONE
+    );
+    read!(
+        Shape::Pair,
+        [
+            QUOTIENT,
+            r"round(?:s|ed|ing)?\s+(?:it\s+|the\s+(?:result|quotient)\s+)?towards?\s+zero|with\s+(?:any|the)\s+fractional\s+part\s+(?:dropped|cut\s+off|discarded|removed)"
+        ],
+        DIVISION,
+        "q = abs(a) // abs(b)\n    return q if (a < 0) == (b < 0) else -q",
+        NONE
+    );
+    read!(
+        Shape::Mixed,
+        [
+            r"whether\s+b\s+(?:occurs|appears|is|is\s+contained)\s+in\s+(?:a|an|the)(?:\s+javascript)?(?:\s+(?:array|list))?",
+            r"(?:and\s+|but\s+)?(?:treating|treats|counting|counts)\s+nan\s+as\s+equal\s+to\s+(?:nan|itself)"
+        ],
+        r"comparing\s+without\s+(?:any\s+)?type\s+conversion|with\s+strict\s+equality|a|b",
+        NONE,
+        "return a.some(v => v === b || (v !== v && b !== b));"
+    );
+    // "Every value that is strictly larger than all the values before it".
+    const KEEPS: &str = r"(?:keeps?|picks?\s+out|lists?|collects?|selects?|returns?|gives?)";
+    const LARGER: &str = r"(?:strictly\s+)?(?:larger|greater|bigger|higher)\s+than\s+";
+    const TIED: &str = r"(?:at\s+least\s+as\s+(?:large|big|high|great)\s+as|(?:larger|greater|bigger|higher)\s+than\s+or\s+equal\s+to)\s+";
+    const FIRST: &str =
+        r"|the\s+first\s+value\s+always\s+(?:qualifies|counts|stays|is\s+kept)|a|in\s+order";
+    read!(Shape::List, [KEEPS, &[LARGER, EARLIER].concat()], &[EACH, FIRST].concat(), "out = []\n    for x in a:\n        if not out or x > out[-1]:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.length || x > out[out.length - 1]) out.push(x); return out;");
+    read!(Shape::List, [KEEPS, &[TIED, EARLIER].concat()], &[EACH, FIRST].concat(), "out = []\n    for x in a:\n        if not out or x >= out[-1]:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.length || x >= out[out.length - 1]) out.push(x); return out;");
     // Neighbours are a different task from repeats anywhere.
-    if has(re!(
-        r"\bruns?\b|\bconsecutive\b|\badjacent\b|\bneighbou?r\w*|\bin\s+a\s+row\b|\bback[\s-]to[\s-]back\b"
-    )) {
-        if has(re!(
-            r"\b(?:collaps|squash|squeez|compress|reduc|shrink|merg|dedup|drop|remov|keep)\w*"
-        )) && has(re!(r"\b(?:equal|same|identical|repeat\w*|duplicate\w*)\b"))
-        {
-            add(Shape::List, "out = []\n    for x in a:\n        if not out or out[-1] != x:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.length || out[out.length - 1] !== x) out.push(x); return out;");
-        }
-    } else if has(re!(
-        r"\bduplicate|\brepeat|\bdistinct\b|\bunique\b|\bonly\s+once\b|\bfirst\s+(?:occurrence|appearance|copy)\b"
-    )) {
-        add(Shape::List, "out = []\n    for x in a:\n        if x not in out:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.includes(x)) out.push(x); return out;");
-    }
-    if has(re!(r"\bsorted\b|\bascending\b|\bbinary\s+search\b"))
-        && has(re!(
-            r"\bfirst\b|\bleftmost\b|\bindex\b|\bposition\b|\bhow\s+many\b|\binsert"
-        ))
-    {
-        let least = has(re!(
-            r">=|\bat\s+least\b|\bnot?\s+(?:less|smaller|lower|below)\b|\bgreater\s+than\s+or\s+equal|\bor\s+(?:more|above)\b"
-        ));
-        let above = has(re!(
-            r"(?:^|[^-=>])>\s*[a-z]|\bstrictly\s+(?:greater|larger|bigger|above)\b|\b(?:greater|larger|bigger)\s+than\b|\bexceed"
-        )) && !has(re!(r"\bthan\s+or\s+equal"));
-        match (least, above) {
-            (true, false) => add(
+    read!(Shape::List, [r"(?:collapses?|squeezes?|reduces?|shrinks?|merges?|squashes)\s+(?:each|every|all)\s+runs?\s+of\s+(?:equal|identical|the\s+same|repeated)\s+(?:values?|numbers?|items?|elements?|integers?)\s+(?:down\s+)?(?:in)?to\s+(?:a\s+single|one|a|a\s+single\s+copy\s+of\s+the)\s*(?:value|number|item|element|integer|copy|one)?"], "a", "out = []\n    for x in a:\n        if not out or out[-1] != x:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.length || out[out.length - 1] !== x) out.push(x); return out;");
+    read!(Shape::List, [r"(?:drops?|removes?|deletes?)\s+(?:the\s+|all\s+|any\s+)?(?:duplicates|repeats|duplicate\s+(?:values|items)|repeated\s+(?:values|items))", r"(?:and\s+|but\s+)?(?:keeps?|keeping)\s+(?:only\s+)?the\s+first\s+(?:occurrence|copy|appearance)(?:\s+of\s+(?:each|every)(?:\s+(?:value|item|one))?)?"], "from\\s+(?:a|the)\\s+list|a", "out = []\n    for x in a:\n        if x not in out:\n            out.append(x)\n    return out", "const out = []; for (const x of a) if (!out.includes(x)) out.push(x); return out;");
+    // Counting in a sorted list, and the place of the first value that fits.
+    const COUNT: &str = r"(?:reports?|returns?|gives?|counts?|tells?|says?)\s+how\s+many\s+(?:values|numbers|items|elements|integers)\s+(?:of|in)\s+(?:a|an|the)(?:\s+sorted)?(?:\s+(?:list|array))?(?:\s+of\s+(?:integers|numbers))?\s+(?:are|is)\s+";
+    const PLACE: &str = r"(?:returns?|gives?|finds?|reports?)\s+the\s+(?:index|position)\s+of\s+the\s+first\s+(?:value|number|item|element|integer)\s+(?:(?:of|in)\s+(?:a|an|the)(?:\s+sorted)?(?:\s+(?:list|array))?(?:\s+of\s+(?:integers|numbers))?\s+)?(?:(?:that|which)\s+is\s+)?";
+    const LEAST: &str = r"(?:at\s+least|(?:greater|larger)\s+than\s+or\s+equal\s+to|not\s+(?:less|smaller)\s+than)\s+b";
+    const ABOVE: &str = r"(?:strictly\s+)?(?:greater|larger|bigger|more)\s+than\s+b|above\s+b";
+    const BELOW: &str = r"(?:strictly\s+)?(?:less|smaller|lower)\s+than\s+b|below\s+b";
+    const MOST: &str = r"at\s+most\s+b|(?:less|smaller)\s+than\s+or\s+equal\s+to\s+b";
+    macro_rules! sorted {
+        ($what:expr, $than:expr, $python:literal, $js:literal) => {
+            read!(
                 Shape::Sorted,
-                "return sum(1 for x in a if x < b)",
-                "return a.filter(x => x < b).length;",
-            ),
-            (false, true) => add(
-                Shape::Sorted,
-                "return sum(1 for x in a if x <= b)",
-                "return a.filter(x => x <= b).length;",
-            ),
-            _ => (),
-        }
+                [&[$what, "(?:", $than, ")"].concat()],
+                r"in\s+a\s+sorted\s+(?:list|array)|a|b",
+                $python,
+                $js
+            )
+        };
     }
+    sorted!(
+        COUNT,
+        LEAST,
+        "return sum(1 for x in a if x >= b)",
+        "return a.filter(x => x >= b).length;"
+    );
+    sorted!(
+        COUNT,
+        ABOVE,
+        "return sum(1 for x in a if x > b)",
+        "return a.filter(x => x > b).length;"
+    );
+    sorted!(
+        COUNT,
+        BELOW,
+        "return sum(1 for x in a if x < b)",
+        "return a.filter(x => x < b).length;"
+    );
+    sorted!(
+        COUNT,
+        MOST,
+        "return sum(1 for x in a if x <= b)",
+        "return a.filter(x => x <= b).length;"
+    );
+    sorted!(
+        PLACE,
+        LEAST,
+        "return sum(1 for x in a if x < b)",
+        "return a.filter(x => x < b).length;"
+    );
+    sorted!(
+        PLACE,
+        ABOVE,
+        "return sum(1 for x in a if x <= b)",
+        "return a.filter(x => x <= b).length;"
+    );
+    // The extreme of each run of `b` neighbours.
+    const WINDOW: &str = r"\s+(?:value\s+)?(?:of|in)\s+(?:each|every)\s+(?:length-b\s+window|window\s+of\s+(?:length\s+|size\s+)?b(?:\s+(?:items|values|numbers|elements|neighbours))?)(?:\s+(?:of|in)\s+(?:a\s+list|the\s+list|a\b))?";
+    const SPAN: &str =
+        r"any\s+X\s*<=\s*b\s*<=\s*X|any\s+list\s+of\s+integers|a|and|gives?|returns?";
+    read!(
+        Shape::Window,
+        [&[r"the\s+(?:maximum|largest|highest|greatest)", WINDOW].concat()],
+        SPAN,
+        "return [max(a[i:i + b]) for i in range(len(a) - b + 1)]",
+        NONE
+    );
+    read!(
+        Shape::Window,
+        [&[r"the\s+(?:minimum|smallest|lowest|least)", WINDOW].concat()],
+        SPAN,
+        "return [min(a[i:i + b]) for i in range(len(a) - b + 1)]",
+        NONE
+    );
     (found.len() == 1).then(|| found.remove(0))
 }
 
@@ -202,6 +274,19 @@ fn inputs(shape: Shape, h: &str) -> Vec<String> {
                 .flat_map(|l| (0..=10).map(move |t| format!("({l}, {t})")))
                 .collect()
         }
+        Shape::Window => [
+            "[7]",
+            "[2, 2, 2]",
+            "[1, 2, 3, 4, 5]",
+            "[5, 4, 3, 2, 1]",
+            "[4, 2, 2, 5, 1, 3]",
+            "[0, 5, 0, 5, 0]",
+            "[9, 1, 9, 1, 1, 9]",
+            "[3, -1, -4, 1, -5, 9, 2, -6]",
+        ]
+        .iter()
+        .flat_map(|l| (1..=l.split(',').count()).map(move |k| format!("({l}, {k})")))
+        .collect(),
         Shape::Mixed => [
             "[]",
             "[0]",
@@ -230,8 +315,8 @@ fn inputs(shape: Shape, h: &str) -> Vec<String> {
     }
 }
 
-/// The one function a program defines, with its number of parameters.
-fn single(lang: &str, template: &str) -> Option<(String, usize)> {
+/// The one function a program defines, with its parameters.
+fn single(lang: &str, template: &str) -> Option<(String, Vec<String>)> {
     let definition = if lang == "python" {
         re!(r"(?m)^def\s+([A-Za-z_]\w*)\s*\(([^)=*]*)\)\s*(?:->[^:\n]+)?:")
     } else {
@@ -245,20 +330,21 @@ fn single(lang: &str, template: &str) -> Option<(String, usize)> {
         return None;
     }
     let name = c.get(1).or(c.get(3))?.as_str().to_owned();
-    let count = c
+    let params = c
         .get(2)
         .or(c.get(4))?
         .as_str()
         .split(',')
-        .filter(|p| !p.trim().is_empty())
-        .count();
-    Some((name, count))
+        .map(|p| p.split(':').next().unwrap_or(p).trim().to_owned())
+        .filter(|p| !p.is_empty())
+        .collect();
+    Some((name, params))
 }
 
 /// The position of the one candidate that does what the words ask.
 pub(super) fn decide(
     lang: &str,
-    h: &str,
+    header: &str,
     examples: &Examples,
     template: &str,
     options: &[&str],
@@ -266,9 +352,9 @@ pub(super) fn decide(
     let Examples::Values(values) = examples else {
         return None;
     };
-    let (name, arity) = single(lang, template)?;
-    let checks = ordering(lang, h, values, template, &name, arity, options)
-        .or_else(|| described(lang, h, values, template, &name, arity, options))?;
+    let (name, params) = single(lang, template)?;
+    let checks = ordering(lang, header, values, template, &name, params.len(), options)
+        .or_else(|| described(lang, header, values, template, &name, &params, options))?;
     let mut found = None;
     for (i, met) in verdicts(checks)?.into_iter().enumerate() {
         match met? {
@@ -284,21 +370,23 @@ pub(super) fn decide(
 /// has to meet the stated examples first.
 fn described(
     lang: &str,
-    h: &str,
+    header: &str,
     values: &[(String, String)],
     template: &str,
     name: &str,
-    arity: usize,
+    params: &[String],
     options: &[&str],
 ) -> Option<Vec<Check>> {
-    let task = task(h)?;
+    let named = params.iter().map(String::as_str).collect::<Vec<_>>();
+    let task = task(&pick::renamed(header, name, &named))?;
+    let arity = params.len();
     let python = lang == "python";
     let body = if python { task.python } else { task.js };
     if body.is_empty() || arity != if task.shape == Shape::List { 1 } else { 2 } {
         return None;
     }
     let params = if arity == 1 { "a" } else { "a, b" };
-    let inputs = inputs(task.shape, h).join(", ");
+    let inputs = inputs(task.shape, &header.to_ascii_lowercase()).join(", ");
     let equal = |(got, want): &(String, String)| {
         if python {
             format!("({got}) == ({want})")
@@ -358,13 +446,26 @@ fn described(
 /// against the best over every order of a few small inputs.
 fn ordering(
     lang: &str,
-    h: &str,
+    header: &str,
     values: &[(String, String)],
     template: &str,
     name: &str,
     arity: usize,
     options: &[&str],
 ) -> Option<Vec<Check>> {
+    let h = &header.to_ascii_lowercase();
+    // The words have to speak of the best that any order can reach, and not
+    // of an order that is given.
+    let any = re!(
+        r"(?x)\b(?:smallest|lowest|least|minimum|minimal|fewest|cheapest|shortest|largest|highest|most|maximum|maximal|greatest|biggest|best)\b
+          [^.;]*\b(?:any|every|choosing|choose|chosen|best|whatever|possible|all)\b[^.;]*\b(?:orders?|ordering|orderings|sequences?|arrangements?|permutations?)\b"
+    );
+    let given = re!(
+        r"(?x)\b(?:first|last|second|third|next|earliest|latest|average|random\w*|median|except|unless|without|sorted|given\s+order|same\s+order|input\s+order|listed\s+order|order\s+given|order\s+listed|in\s+(?:the\s+)?order\s+of|by\s+(?:the\s+|their\s+|its\s+)?(?:\w+\s+)?(?:time|length|size|weight|value|due|deadline|name|price|cost|fee))\b"
+    );
+    if !any.is_match(h) || given.is_match(h) {
+        return None;
+    }
     let sorted = re!(r"\bsorted\(\s*(\w+)\s*,\s*key\s*=\s*___\s*\)");
     let c = sorted.captures(template).filter(|_| lang == "python")?;
     let [(call, want)] = values else {

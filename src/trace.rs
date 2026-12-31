@@ -1489,7 +1489,7 @@ fn run_guest(
     requested: Option<&str>,
 ) -> Option<String> {
     // The guest refuses what it could not run as CPython does.
-    use super::vm::{exact as evaluate, Output};
+    use super::{programs::genuine_python as evaluate, vm::Output};
     let literal = format.contains("literal") || format.contains("repr");
     if question
         .split_whitespace()
@@ -1549,7 +1549,7 @@ fn run_guest(
 // Never extract and execute just a convenient subset of the provided body.
 fn described_python(task: &str) -> Option<String> {
     // The guest refuses what it could not run as CPython does.
-    use super::vm::{exact as evaluate, Output};
+    use super::{programs::genuine_python as evaluate, vm::Output};
     let (intro, body) = task.split_once('\n')?;
     if intro.len() > 400 || !intro.is_ascii() || task.len() > 4096 {
         return None;
@@ -1592,6 +1592,10 @@ fn described_python(task: &str) -> Option<String> {
         body
     };
     if code.contains('`') || code.contains("___") || code.contains("_sb_json") || code.is_empty() {
+        return None;
+    }
+    // Its patterns let a story and a few words pass unread.
+    if !super::programs::steady(intro, code) {
         return None;
     }
     static ARRAY: LazyLock<Regex> = LazyLock::new(|| {

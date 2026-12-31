@@ -87,6 +87,9 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
         })
         .collect::<Option<Vec<_>>>();
     let stated = family.is_none();
+    if stated && !pick::wanted(header) {
+        return None;
+    }
     let mut open = None;
     let checks = match family {
         Some(checks) => checks,
@@ -130,7 +133,7 @@ pub(super) fn select(lang: &str, header: &str, code: &str) -> Option<String> {
     // them apart.
     if let (Some(examples), true) = (&open, valid.len() > 1 && !h.contains("json")) {
         let left = valid.iter().map(|i| options[*i]).collect::<Vec<_>>();
-        valid = vec![valid[settle::decide(lang, &h, examples, template, &left)?]];
+        valid = vec![valid[settle::decide(lang, header, examples, template, &left)?]];
     }
     let mut valid = valid.into_iter().map(|i| labels[i]).collect::<Vec<_>>();
     if valid.is_empty() {
@@ -777,40 +780,26 @@ fn check_js(source: String, mode: i32) -> Option<Check> {
     })
 }
 
+/// Whether the known phrases of a family cover the whole header. A family
+/// is a fixed task, so a word it does not know may ask for another one.
+fn told(h: &str, phrases: &crate::harness::pattern::Regex) -> bool {
+    pick::covered(&pick::plain(h), Some(phrases))
+}
+
 fn python(h: &str, code: &str, opt: &str) -> Option<Check> {
-    if h.contains("window")
-        && h.contains("every")
-        && (h.contains("maximum") != h.contains("minimum"))
-        && code.matches("___").count() == 1
-    {
-        // The largest or smallest value of each run of `k` neighbours, checked
-        // against the definition on lists with ties, runs and negatives.
-        let [name, items, _] = re!(r"(?m)^def\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*:")
-            .captures(code)?
-            .extract()
-            .1;
-        if !h.contains(&format!("{}([", name.to_ascii_lowercase())) || items.starts_with("__sb") {
-            return None;
-        }
-        let pick = if h.contains("maximum") { "max" } else { "min" };
-        let body = code.replace("___", opt);
-        return check_python(format!(
-            r#"{body}
-def __sb_same(a, k):
-    try:
-        return {name}(list(a), k) == [{pick}(a[i:i + k]) for i in range(len(a) - k + 1)]
-    except Exception:
-        return False
-all([__sb_same(a, k) for a in ([4, 2, 2, 5, 1, 3], [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], [2, 2, 2], [7], [3, -1, -4, 1, -5, 9, 2, -6], [0, 5, 0, 5, 0], [9, 1, 9, 1, 1, 9]) for k in range(1, len(a) + 1)])"#
-        ));
-    }
     if h.contains("merge")
         && h.contains("overlapping")
         && h.contains("sorted")
         && h.contains("integer")
         && code.matches("___").count() == 2
+        && told(
+            h,
+            re!(r"(?x)\b(?:(?:should\s+|must\s+)?merges?|merging
+              |(?:sorted\s+)?(?:adjacent\s+or\s+overlapping|overlapping\s+or\s+adjacent|overlapping)\s+(?:closed\s+)?integer\s+(?:ranges|intervals|spans)
+              |including\s+nested\s+(?:ones|ranges|intervals) | (?:the\s+)?inputs?\s+(?:is|are)\s+sorted\s+by\s+(?:their\s+)?start)\b"),
+        )
     {
-        let adjacent = h.contains("adjacent") && !h.contains("not adjacent");
+        let adjacent = h.contains("adjacent");
         let [target] = re!(r"(?m)^(\w+)\s*=\s*\[\s*\]\s*$")
             .captures(code)?
             .extract()
@@ -859,6 +848,14 @@ all([__sb_same(a, k) for a in ([4, 2, 2, 5, 1, 3], [1, 2, 3, 4, 5], [5, 4, 3, 2,
     if h.contains("list")
         && (h.contains("independent") || h.contains("leave the other") || h.contains("separate"))
         && h.contains("empty")
+        && told(
+            h,
+            re!(
+                r"(?x)\b(?:(?:one|an)\s+(?:independent\s+)?(?:empty\s+)?list\s+per\s+\w+ | independent\s+(?:and\s+)?empty(?:\s+lists)? | (?:separate|independent)\s+empty\s+lists
+              |(?:makes?|gives?)\s+every\s+inner\s+list\s+independent\s+and\s+empty | n\s+=\s+X
+              |changing\s+X\s+must\s+leave\s+the\s+others?(?:\s+(?:two|three|lists))*\s+empty)\b"
+            ),
+        )
     {
         let [name] = re!(r"^def\s+(\w+)\(\w+\):\s+return\s+___$")
             .captures(code)?
@@ -880,6 +877,12 @@ __sb_unique(1) and __sb_unique(3) and __sb_unique(6)"#
         && h.contains("blank key")
         && h.contains("missing")
         && h.contains("preserve")
+        && told(
+            h,
+            re!(
+                r"(?x)\bparser\b | \bmust\s+skip\s+[\#;%!X]+\s+comments,\s+missing\s+X\s+and\s+blank\s+keys,?\s+but\s+preserve\s+X\s+inside\s+values\b | \bfor\s+X\s+i\s+want\s+X"
+            ),
+        )
     {
         let marker = re!(r#"['"]?([#;%!])['"]? comments"#)
             .captures(h)?
@@ -898,7 +901,15 @@ __sb_unique(1) and __sb_unique(3) and __sb_unique(6)"#
             "{input} = {data}\n{patch}\n{target} == {{'x':'y{sep}z','q':''}}"
         ));
     }
-    if h.contains("callback") && h.contains("index") {
+    if h.contains("callback")
+        && h.contains("index")
+        && told(
+            h,
+            re!(
+                r"\bmakes?\s+(?:each|every)\s+callback\s+(?:double|triple)\s+(?:the|its)\s+argument\s+and\s+add\s+its(?:\s+own)?\s+index\b"
+            ),
+        )
+    {
         let [name] = re!(r"(?m)^\s*(\w+)\.append\(___\)")
             .captures(code)?
             .extract()
@@ -938,7 +949,17 @@ fn js(h: &str, code: &str, opt: &str) -> Option<Check> {
         return None;
     }
     let patch = code.replace("___", opt);
-    let src = if h.contains("copies") && h.contains("object") && h.contains("preserv") {
+    let src = if h.contains("copies")
+        && h.contains("object")
+        && h.contains("preserv")
+        && told(
+            h,
+            re!(
+                r"(?x)\bupdate\s+is\s+changing\s+an\s+old\s+snapshot\b | \bfor\s+plain\s+data\s+objects\b
+              | \bcopies\s+both\s+the\s+outer\s+object\s+and\s+its\s+\w+\s+object\s+while\s+preserving\s+all\s+(?:existing\s+)?fields\b
+              | \bcopies\s+the\s+(?:outer\s+)?object\s+while\s+preserving\s+its\s+\w+\s+nested\s+object\b"
+            ),
+        ) {
         let [attr] = re!(r"\bits (\w+) (?:nested )?object")
             .captures(h)?
             .extract()
@@ -959,7 +980,18 @@ const {dst}={opt};
 {dst}!=={original} && {dst}.{attr}!=={original}.{attr}
  && JSON.stringify({dst})===JSON.stringify({original})"#
         )
-    } else if h.contains("comparator") && h.contains("tie") && code.contains(".sort(") {
+    } else if h.contains("comparator")
+        && h.contains("tie")
+        && code.contains(".sort(")
+        && told(
+            h,
+            re!(
+                r"(?x)\b(?:(?:needs|puts|want|wants)\s+)?(?:higher|lower|larger|smaller|longer|shorter)\s+\w+\s+first,?\s+(?:and\s+)?then\s+(?:higher|lower|larger|smaller|longer|shorter)\s+\w+\s+first\b
+              | \b(?:while\s+)?preserving\s+(?:ties|(?:the\s+)?input\s+order(?:\s+(?:when\s+both\s+tie|for\s+ties|of\s+ties))?)\b
+              | \bfor\s+all\s+finite\s+(?:numeric\s+)?\w+(?:\s+and\s+\w+)?\b | \bunder\s+es\d+\b | \bleaderboard\b"
+            ),
+        )
+    {
         let criteria = re!(r"\b(higher|lower|larger|smaller|longer|shorter)\s+(\w+)\s+first")
             .captures_iter(h)
             .collect::<Vec<_>>();
@@ -1001,6 +1033,15 @@ __sbOK"#
         && h.contains("promise")
         && h.contains("input order")
         && h.contains("all succeed")
+        && told(
+            h,
+            re!(
+                r"(?x)\basync\b(?:\s+(?:javascript|js))?\s+function\s+sometimes\s+returns\s+before\s+\w+\s+(?:finishes|completes)\b
+              | \bi\s+need\s+\w+\s+(?:to\s+run\s+)?in\s+parallel\b | \b(?:and\s+)?in\s+input\s+order\s+(?:when|after|once)\s+all\s+succeed\b
+              | \bwith\s+the\s+returned\s+promise\s+fulfilling\s+with\s+the\s+(?:\w+\s+){1,2}in\s+input\s+order\s+after\s+all\s+succeed\b
+              | \b\w+\s+returns\s+a\s+promise(?:\s*<\s*\w+\s*>)?"
+            ),
+        )
     {
         let [batch] = re!(r"async\s+function\s+(\w+)\(\w+\)")
             .captures(code)?
@@ -1026,7 +1067,17 @@ __sbJobs.reverse().forEach(f=>f())"#
 }
 
 fn anti_join(h: &str, code: &str, opt: &str) -> Option<Check> {
-    if !h.contains("anti-join") || !h.contains("non-null") {
+    if !h.contains("anti-join")
+        || !h.contains("non-null")
+        || !told(
+            h,
+            re!(
+                r"(?x)\bi\s+need\s+(?:(?:every|all|the)\s+)?\w+\s+with\s+no\s+\w+\s+\w+ | \bincluding\s+those\s+with\s+only\s+un\w+\s+\w+
+              | \b(?:both\s+id\s+columns|keys)\s+are\s+non-null\b | \b(?:and\s+)?\w+\s+is\s+[X01]\s+for\s+\w+\s+or\s+[X01]\s+for\s+\w+
+              | \bfinish(?:es)?\s+this\s+anti-join\s+correctly\s+for\s+any\s+\w+\s+table\b | \bfor\s+an?\s+sqlite\s+anti-join\b"
+            ),
+        )
+    {
         return None;
     }
     let [flag] = re!(r"\bno\s+(\w+)\s+\w+").captures(h)?.extract().1;

@@ -13,12 +13,26 @@ macro_rules! re {
     }};
 }
 
+/// One compiled pattern built from shared parts.
+macro_rules! form {
+    ($($part:expr),+ $(,)?) => {{
+        static PATTERN: std::sync::LazyLock<crate::harness::pattern::Regex> =
+            std::sync::LazyLock::new(|| crate::harness::pattern::Regex::new(&[$($part),+].concat()).unwrap());
+        warmable!(PATTERN);
+        &*PATTERN
+    }};
+}
+
 #[path = "programs/account.rs"]
 mod account;
 #[path = "programs/choices.rs"]
 mod choices;
+#[path = "programs/genuine.rs"]
+mod genuine;
 #[path = "programs/locate.rs"]
 mod locate;
+#[path = "programs/pick.rs"]
+mod pick;
 #[path = "programs/python.rs"]
 mod python;
 #[path = "programs/read.rs"]
@@ -27,6 +41,11 @@ mod read;
 mod sentence;
 #[path = "programs/settled.rs"]
 mod settled;
+#[path = "programs/vet.rs"]
+mod vet;
+
+/// The checks that the reader of plain questions shares.
+pub(super) use {genuine::python as genuine_python, vet::steady};
 
 use read::{conditional, derived, staged};
 
@@ -147,6 +166,9 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
     // Every sentence has to be a request, a note on the reply or a harmless
     // remark. One that is none of these may change the task.
     let gap = code.contains("___");
+    if gap && vet::foreign(&found.prose) || !gap && !vet::steady(&manners, code) {
+        return None;
+    }
     let plain_text = read::without_notes(&manners);
     let settled = || sentence::settled(&plain_text, code, gap || lower.contains("fill in "));
     if gap {
@@ -237,11 +259,13 @@ pub(super) fn solve(task: &str) -> Option<(&'static str, String)> {
             "python" => python::solve(&ask)?,
             _ => return None,
         };
-        if compact {
+        let answer = if compact {
             let value: Value = serde_json::from_str(&answer).ok()?;
-            return Some((found.lang, value.to_string()));
-        }
-        Some((found.lang, answer))
+            value.to_string()
+        } else {
+            answer
+        };
+        vet::shaped(&found.prose, code, &answer).then_some((found.lang, answer))
     })
 }
 
@@ -720,6 +744,12 @@ fn closes(prose: &str) -> bool {
     .is_match(prose)
 }
 
+/// Whether two names are one word, in the singular or the plural.
+fn plural(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() < b.len() { (a, b) } else { (b, a) };
+    matches!(long.strip_prefix(short), Some("" | "s" | "es"))
+}
+
 fn sql(ask: &Ask) -> Option<String> {
     let h = ask.prose.to_ascii_lowercase();
     let f = ask.f.as_str();
@@ -762,9 +792,32 @@ fn sql(ask: &Ask) -> Option<String> {
     {
         return None;
     }
+    // "Which ids does it return" of a query that returns ages.
+    if let Some(c) = re!(r"\b(?:which|what)\s+([a-z_]\w+?)s?\b").captures(f) {
+        let column = crate::harness::pattern::Regex::new(&format!(r"(?i)\b{}s?\b", &c[1])).ok()?;
+        let made = re!(r"(?is)\b(?:create\s+table\s+\w+|with\s+\w+|,\s*\w+)\s*\(([^()]*)\)");
+        let given = re!(r"(?is)^.*\bselect\b(.*?)\bfrom\b").captures(query);
+        if made.captures_iter(script).any(|m| column.is_match(&m[1]))
+            && !given.is_some_and(|g| column.is_match(&g[1]))
+        {
+            return None;
+        }
+    }
+    // "Which buses does it return" asks for rows of a table by name, and a
+    // bare number a row does not name them.
+    let unnamed = re!(r"\b(?:which|what)\s+(\w{2,})\b")
+        .captures(f)
+        .is_some_and(|c| {
+            re!(r"(?i)\btable\s+(?:if\s+not\s+exists\s+)?(\w{2,})")
+                .captures_iter(script)
+                .any(|t| plural(&t[1].to_ascii_lowercase(), &c[1]))
+        });
     let results = vm::sqlite(script)?;
     let result: Value = serde_json::from_str(&results).ok()?;
     let rows = result.as_array()?;
+    if unnamed && rows.iter().all(Value::is_number) {
+        return None;
+    }
     let form = Form::read(&ask.form);
     if matches!(form, Form::Array | Form::Json) {
         // Without a stated order the rows could come in any.
@@ -887,10 +940,10 @@ fn javascript(ask: &Ask) -> Option<String> {
             return None;
         }
         if (f.contains("no spaces") || f.contains("together")) && f.contains("letters") {
-            let result = vm::javascript(&as_node(code, 2)?, 2)?;
+            let result = genuine::javascript(&as_node(code, 2)?, 2)?;
             return result.chars().all(|c| c.is_alphabetic()).then_some(result);
         }
-        let result = vm::javascript(&as_node(code, 1)?, 1)?;
+        let result = genuine::javascript(&as_node(code, 1)?, 1)?;
         return form.shows(&ask.form, &result).then_some(result);
     }
     let mut pointed = named.is_some();
@@ -929,7 +982,7 @@ fn javascript(ask: &Ask) -> Option<String> {
         src.push_str(&format!("\n;{name}"));
         pointed = true;
     }
-    let result: Value = serde_json::from_str(&vm::javascript(&src, 0)?).ok()?;
+    let result: Value = serde_json::from_str(&genuine::javascript(&src, 0)?).ok()?;
     match (form, &result) {
         (Form::Array | Form::Object | Form::Json, _) => {
             // An unstated shape is settled by the value only where the
@@ -1168,3 +1221,7 @@ fn ending(code: &str, js: bool) -> Option<(&str, &str)> {
 #[cfg(test)]
 #[path = "programs/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "programs/wording_tests.rs"]
+mod wording_tests;
