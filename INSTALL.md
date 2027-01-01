@@ -81,7 +81,7 @@ lash engine
 It first prints its version and the form of its messages, then reads one JSON object per line and prints one for each, in order.
 
 ~~~text
-{"engine":"0.6.3","protocol":1}
+{"engine":"0.6.4","protocol":1}
 > {"id":1,"task":"What is 17.5% of 360?"}
 {"id":1,"route":"math","answer":"63","hint":"","location":null}
 ~~~

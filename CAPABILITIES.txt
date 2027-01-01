@@ -1,4 +1,4 @@
-SwitchBlade 0.6.3
+SwitchBlade 0.6.4
 Free local AI harness | Windows, macOS and Linux
 https://github.com/Ag3nt47/Local-A.I.-Super-Harness
 
