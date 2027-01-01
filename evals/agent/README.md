@@ -92,3 +92,9 @@ In 13 of its 83 replies the model had sent the file as it was. A line in the nex
 The plan, set before the run, is that of the second set: the build of `adc902c` and `files` take turns on each project with Qwen2.5-Coder 3B Instruct (Q4_K_M) and 300 seconds, once each, and the way that goes first changes from project to project. An exact two-sided sign test compares the projects that only one of them solves; below 0.05 counts as a difference. The run has four parts of ten projects and all 40 count. The result is recorded whichever way it goes.
 
 SHA-256 of the file: `449033d94d8ab1fde7aa86786051a2534dfac56e49f9839ebfc55c0bc4dfa893`.
+
+**Result.** The agent solved 23 of 40 and `files` 17. The agent alone solved seven (ordinal-teens, mine-counts, moving-average, same-contact, sensor-gaps, comment-censor, price-changes) and `files` alone one (robot-turns). The sign test gives p = 0.070, which misses the limit of 0.05 set above, so by the plan this is no proven difference. They took 7189 and 7850 seconds in all. Each ended once with its tests passing and the hidden cases failing: the agent on avatar-initials, `files` on same-contact.
+
+The machine restarted during the last part. All finished results were kept. The one attempt that was cut off, `files` on site-visits, was run again from its start, and the last three projects followed in the planned order.
+
+Seen together with the first run of the second set, where the agent alone solved two and `files` alone none, it is nine to one (p = 0.021). Nobody had planned to join them, and the build changed in between, so that is a hint and not a result.
