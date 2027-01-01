@@ -23,6 +23,9 @@ fn isolated_python_handles_calls_and_bounded_output() {
     );
     for (prompt, expected) in [
         ("Python: What does price(2) return? Answer only.\ntax = 7\ndef price(n):\n    return n*tax", "14"),
+        // The two full-set answers that the first 0.6.4 candidate lost.
+        ("Python: What does f([1, 2, 1, 1], 3) return? Return only the Python literal.\n```python\ndef f(keys, value):\n    d = dict.fromkeys(keys, value)\n    for i, k in enumerate(d.copy(), 1):\n        if d[k] == d[i]:\n            del d[i]\n    return d\n```", "{}"),
+        ("Python: What does f(['1', '2', '44']) return? Return only the Python literal.\n```python\ndef f(nums):\n    return ['{0:{fill}>{width}}'.format(val, **{'fill': '0', 'width': nums[0]}) for val in nums[1:]]\n```", "['2', '44']"),
         ("Python: What does last('café') return? Return only the Python literal.\ndef last(s):\n    return s[-1]", "'é'"),
     ] {
         assert_eq!(plan(prompt).answer.as_deref(), Some(expected), "{prompt}");

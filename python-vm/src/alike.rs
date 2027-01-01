@@ -146,6 +146,13 @@ const SHAPE: &str = r#"def _sb_shape(_sb_v, _sb_type=type):
 def _sb_void(_sb_v):
     _sb_shape(_sb_v)
     return ''
+def _sb_shapes(_sb_v, _sb_type=type):
+    _sb_k = _sb_type(_sb_v).__name__
+    if _sb_k not in ('list', 'tuple', 'dict'):
+        return _sb_shape_unavailable
+    for _sb_i in _sb_v:
+        _sb_shape(_sb_v[_sb_i] if _sb_k == 'dict' else _sb_i)
+    return _sb_v
 "#;
 
 const TEXT: &str = r#"def _sb_text(_sb_v, _sb_type=type, _sb_str=str):
@@ -188,7 +195,9 @@ const NAN: &str = r#"def _sb_whole(_sb_v, _sb_inside=False, _sb_type=type):
     return _sb_v
 "#;
 
-pub fn apply(source: String, exact: bool) -> Option<String> {
+/// `written` is the program before any pass added helpers to it. Some of
+/// those look at types themselves, which says nothing about the program.
+pub fn apply(source: String, written: &str, exact: bool) -> Option<String> {
     let module = parse_module(&source).ok()?;
     let body = &module.syntax().body;
     let mut names = Names::default();
@@ -205,7 +214,7 @@ pub fn apply(source: String, exact: bool) -> Option<String> {
     };
     pass.visit_body(body);
     // An iterator made by a helper is a generator to `type`.
-    let typed = pass.loose && pass.names.read.contains("type");
+    let typed = pass.loose && reads_type(written)?;
     if pass.refused || typed {
         return None;
     }
@@ -251,6 +260,13 @@ pub fn apply(source: String, exact: bool) -> Option<String> {
     }
     text.push_str(source.get(at..)?);
     Some(text)
+}
+
+fn reads_type(source: &str) -> Option<bool> {
+    let module = parse_module(source).ok()?;
+    let mut reads = Reads::default();
+    reads.visit_body(&module.syntax().body);
+    Some(reads.0.contains("type"))
 }
 
 trait TextEnd {
@@ -743,16 +759,19 @@ impl<'a> Pass<'a> {
                         _ => self.fields,
                     };
                     if specified {
-                        for value in args
-                            .iter()
-                            .chain(call.arguments.keywords.iter().map(|k| &k.value))
-                        {
-                            if value.is_starred_expr() {
-                                self.refused = true;
-                            } else {
-                                self.wrap(value, "_sb_shape");
-                                self.shape = true;
+                        self.shape = true;
+                        for value in args {
+                            match value {
+                                Expr::Starred(star) => self.wrap(&star.value, "_sb_shapes"),
+                                _ => self.wrap(value, "_sb_shape"),
                             }
+                        }
+                        for keyword in &call.arguments.keywords {
+                            let helper = match keyword.arg {
+                                Some(_) => "_sb_shape",
+                                None => "_sb_shapes",
+                            };
+                            self.wrap(&keyword.value, helper);
                         }
                     }
                 }
@@ -989,6 +1008,17 @@ mod tests {
     }
 
     #[test]
+    fn only_the_program_itself_can_notice_the_type_of_an_iterator() {
+        check(&[
+            ("d = {1: 3, 2: 3}\nfor i, k in enumerate(d.copy(), 1):\n    if d[k] == d[i]:\n        del d[i]\nprint(d)", Some("{}")),
+            ("a = [1, 2, 3]\nfor i, x in enumerate(a):\n    del a[0]\nprint(a)", Some("[3]")),
+            ("a = [1, 2]\nz = zip(a, a)\ndel a[0]\nprint(a, list(z))", Some("[2] [(2, 2)]")),
+            ("z = zip([1], [2])\nprint(type(z).__name__)", None),
+            ("z = zip([1], [2])\nkind = type\nprint(kind(z) is list)", None),
+        ]);
+    }
+
+    #[test]
     fn a_generator_left_before_its_cleanup_is_refused() {
         let reader = "def g(n):\n    try:\n        for i in range(n):\n            yield i\n    finally:\n        print('fin')\n";
         for (rest, expected) in [
@@ -1041,6 +1071,10 @@ mod tests {
             ("shape = '{:4}'\nprint(shape.format({}))", None),
             ("print(format(b'a', '5'))", None),
             ("x = None\nprint(f'{x=:5}')", None),
+            ("d = {'a': 1, 'b': None}\nprint('{a:>3}{b:>3}'.format(**d))", None),
+            ("print('{:>3}'.format(*[[1]]))", None),
+            ("d = {'a': 1, 'b': 'x'}\nprint('{a:>3}{b:>3}'.format(**d), '{:03}{:>2}'.format(*(7, 'y')))", Some("  1  x 007 y")),
+            ("w = '3'\nprint('{0:{fill}>{width}}'.format('2', **{'fill': '0', 'width': w}))", Some("002")),
             ("class A:\n    def __str__(self): return 'q'\nprint(f'{A():5}|')", None),
             ("w = 1.5\nn = None\nprint(f'{w:6.2f}|{n!s:6}|{n}|{w=:.1f}', '{:>3}'.format('a'), format(True, '2'))", Some("  1.50|None  |None|w=1.5   a  1")),
         ]);

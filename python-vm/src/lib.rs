@@ -24,6 +24,7 @@ fn evaluate(code: &str, mode: u32) -> Option<String> {
     // With the fourth the host says itself that the output may differ from
     // Python's, so two checks that would refuse such a program are left out.
     let (exact, told, mode) = (mode & 4 != 0, mode & 8 != 0, mode & 3);
+    let written = code;
     let worded = shims::messages(code.to_owned());
     let code = worded.as_str();
     let checked;
@@ -41,6 +42,7 @@ fn evaluate(code: &str, mode: u32) -> Option<String> {
     let runner = MontyRun::new(
         alike::apply(
             shims::apply(shims::wraps(compat::lower(&guard::prepare(code)?)?)),
+            written,
             exact || told,
         )?,
         "trace.py",
