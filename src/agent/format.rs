@@ -494,7 +494,14 @@ struct Fence<'a> {
     body: Vec<&'a str>,
 }
 
-impl Fence<'_> {
+impl<'a> Fence<'a> {
+    /// The path, when that is all the block holds.
+    fn only(&self, known: &dyn Fn(&str) -> bool) -> Option<&'a str> {
+        let mut full = self.body.iter().filter(|l| !l.trim().is_empty());
+        let line = full.next()?.trim();
+        (full.next().is_none() && known(line)).then_some(line)
+    }
+
     fn title(&self) -> Option<String> {
         named(self.info).or_else(|| named(self.above).filter(|_| self.above.len() < 80))
     }
@@ -573,6 +580,20 @@ fn fences<'a>(reply: &'a str, known: &dyn Fn(&str) -> bool) -> (Vec<Fence<'a>>, 
             }
         }
         quoted = 0;
+        // A block with nothing but the name of a file stands for the line
+        // above the code, which may follow without a fence of its own.
+        if let Some(name) = open.as_ref().and_then(|f| f.only(known)).filter(|_| bare) {
+            above = name;
+            let next = all[at + 1..].iter().find(|l| !l.trim().is_empty());
+            let marked = next.is_none_or(|l| l.trim_start().starts_with("```"));
+            open = (!marked).then_some(Fence {
+                info: "",
+                above,
+                marks,
+                body: Vec::new(),
+            });
+            continue;
+        }
         let ended = open.take().map(|fence| out.push(fence)).is_some();
         // One that says what it holds is a new block, also right after one
         // that was left without its end.
@@ -827,6 +848,29 @@ mod tests {
 
     fn read(reply: &str) -> Result<Call, String> {
         call(&value(reply)?, TOOLS).map(|c| c.0)
+    }
+
+    #[test]
+    fn a_block_with_only_a_path_is_the_title_of_the_code_below() {
+        let known = |p: &str| matches!(p, "a.py" | "b.js");
+        let a = || (Some("a.py".to_owned()), "x = 1\n".to_owned());
+        let b = || (Some("b.js".to_owned()), "y();\n".to_owned());
+        for (reply, expected) in [
+            ("```\na.py\n```\nx = 1\n```", vec![a()]),
+            ("```\na.py\n```\n\n```python\nx = 1\n```\nDone.", vec![a()]),
+            (
+                "```\na.py\n```\nx = 1\n```\n\n```\nb.js\n```\ny();\n```",
+                vec![a(), b()],
+            ),
+            (
+                "a.py\n```\nx = 1\n```\n\nb.js\n```\ny();\n```",
+                vec![a(), b()],
+            ),
+            ("```\na.py\n```", vec![]),
+            ("```\nx = 1\n```", vec![(None, "x = 1\n".to_owned())]),
+        ] {
+            assert_eq!(parts(reply, &known), expected, "{reply}");
+        }
     }
 
     #[test]

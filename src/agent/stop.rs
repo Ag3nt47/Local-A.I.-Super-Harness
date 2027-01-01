@@ -82,6 +82,15 @@ fn announces(line: &str) -> bool {
         || line.split_whitespace().any(file)
 }
 
+/// Whether a line is nothing but the name of a file with code.
+fn is_path(line: &str) -> bool {
+    let line = line.trim_matches(|c: char| "#*`:".contains(c) || c.is_whitespace());
+    !line.contains(char::is_whitespace)
+        && line.rsplit_once('.').is_some_and(|(name, end)| {
+            !name.is_empty() && ENDINGS.contains(&end) && !matches!(end, "md" | "txt" | "rst")
+        })
+}
+
 /// Whether a line is a row of values. A board or a table may have any number
 /// of equal ones.
 fn is_data(line: &str) -> bool {
@@ -101,6 +110,13 @@ pub struct Seen<'a> {
     pub circles: bool,
     /// How far the open block has come in a copy of the prompt.
     copied: Copied,
+    /// The last line outside of a block was the path of a file, so the next
+    /// block is that file, whatever its label says.
+    titled: bool,
+    /// Lines of the open block, and whether the last was the path of a file.
+    body: (usize, bool),
+    /// A block held only a path. The code may follow without a fence.
+    bare: bool,
 }
 
 impl<'a> Seen<'a> {
@@ -128,28 +144,52 @@ impl<'a> Seen<'a> {
     }
 
     fn line(&mut self, line: &'a str) {
-        match (Fence::read(line), &self.open) {
+        let fence = Fence::read(line);
+        if self.bare && !line.is_empty() {
+            self.bare = false;
+            if fence.is_none() {
+                self.begin(Fence {
+                    ticks: 3,
+                    indent: "",
+                    label: String::new(),
+                });
+            }
+        }
+        match (fence, &self.open) {
             // A copy of the prompt has the tests in blocks of their own.
             (Some(_), Some(_)) if self.copied == Copied::Above => {}
             (Some(end), Some(start)) if start.closed_by(&end) => {
-                self.code |= start.holds_code();
+                if self.body == (1, true) {
+                    (self.titled, self.bare) = (true, true);
+                } else {
+                    self.code |= start.holds_code();
+                }
                 self.open = None;
             }
-            (Some(start), None) => {
-                self.open = Some(start);
-                self.talk = 0;
-                self.copied = Copied::default();
-            }
+            (Some(start), None) => self.begin(start),
             (_, Some(start)) => {
+                if !line.is_empty() {
+                    self.body = (self.body.0 + 1, is_path(line));
+                }
                 if start.holds_code() {
                     self.copied = self.copied.after(line);
                     self.lines.push(line.trim());
                 }
             }
             (None, None) if line.is_empty() => {}
-            (None, None) if announces(line) => self.talk = 0,
-            (None, None) => self.talk += 1,
+            (None, None) if announces(line) => (self.talk, self.titled) = (0, is_path(line)),
+            (None, None) => (self.talk, self.titled) = (self.talk + 1, false),
         }
+    }
+
+    fn begin(&mut self, mut start: Fence<'a>) {
+        if std::mem::take(&mut self.titled) && !start.holds_code() {
+            start.label = "code".into();
+        }
+        self.open = Some(start);
+        self.talk = 0;
+        self.body = (0, false);
+        self.copied = Copied::default();
     }
 
     /// Whether the model copies the prompt and is past the files in it.
@@ -235,6 +275,36 @@ mod tests {
                 false,
             ),
             ("no label", format!("```\nx = 1\n```\n{TALK}"), false),
+            (
+                "no label, but a path above",
+                format!("a.py\n```\nx = 1\n```\n{TALK}"),
+                true,
+            ),
+            (
+                "a path in talk above",
+                format!("It is in a.py now.\n```\nx = 1\n```\n{TALK}"),
+                false,
+            ),
+            (
+                "a text with blocks of its own",
+                format!("README.md\n```\n# Use\n```\nrun()\n```\n{TALK}"),
+                false,
+            ),
+            (
+                "a path in a block, then bare code",
+                "```python\na.py\n```\na = 1\nb = 2\nc = 3\nd = 4\n".into(),
+                false,
+            ),
+            (
+                "a path in a block, bare code and talk",
+                format!("```python\na.py\n```\na = 1\nb = 2\nc = 3\nd = 4\n```\n{TALK}"),
+                true,
+            ),
+            (
+                "a path in a block, then a block",
+                format!("```\na.py\n```\n\n```\na = 1\n```\n{TALK}"),
+                true,
+            ),
             ("no end", format!("```python\nx = 1\n{TALK}"), false),
             (
                 "an error is shown first",

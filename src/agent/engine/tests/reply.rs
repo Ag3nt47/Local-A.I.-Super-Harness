@@ -87,7 +87,12 @@ async fn a_cut_reply_changes_nothing_and_the_next_prompt_says_why() {
     two_files(&s);
     let both = "```python\n# app/high.py\ndef high():\n    return 9\n# app/low.py\ndef low():\n    return 9\n```";
     let (base, seen) = limited(&[(HALF, true), (both, false)]).await;
-    let report = run(&two_files_job(&s, &base)).await.unwrap();
+    let report = run(&Job {
+        without: vec!["whole".into()],
+        ..two_files_job(&s, &base)
+    })
+    .await
+    .unwrap();
     assert_eq!(report.verdict, Verdict::Verified, "{:?}", kinds(&report));
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 2);

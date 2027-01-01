@@ -36,7 +36,7 @@ async fn code_blocks_do_the_work_for_models_that_break_json() {
         fit.json().to_string(),
     )
     .unwrap();
-    let mut j = job(&s, &base);
+    let mut j = parted(&s, &base);
     (j.goal, j.skip_profile) = ("Make high return 9 in app.py".into(), false);
     let report = run(&j).await.unwrap();
     assert_eq!(report.verdict, Verdict::Verified, "{:?}", kinds(&report));
@@ -87,7 +87,7 @@ async fn a_model_that_only_talks_is_asked_for_one_named_function() {
         fit.json().to_string(),
     )
     .unwrap();
-    let mut j = job(&s, &base);
+    let mut j = parted(&s, &base);
     (j.goal, j.skip_profile) = ("Return a larger number".into(), false);
     let report = run(&j).await.unwrap();
     assert_eq!(report.verdict, Verdict::Verified, "{:?}", kinds(&report));
@@ -237,7 +237,7 @@ async fn a_text_the_step_is_about_follows_the_code() {
     let _lock = bench(&s).await;
     s.file("app.py", "def low():\n    return 1\n");
     let (base, _) = scripted(&[], 8192).await;
-    with_engine(&job(&s, &base), |engine| {
+    with_engine(&parted(&s, &base), |engine| {
         let ask = Ask {
             focus: &["limits.txt", "app.py"],
             ..Ask::default()
@@ -321,7 +321,7 @@ async fn the_last_line_names_what_to_write() {
         "class Cart {\n  total(tax) {\n    return 0;\n  }\n}\n",
     );
     let (base, _) = scripted(&[], 8192).await;
-    with_engine(&job(&s, &base), |engine| {
+    with_engine(&parted(&s, &base), |engine| {
         let text = |path, names: &[&str], tried: &[&str], only_code| {
             let ask = Ask {
                 focus: &["app.py"],

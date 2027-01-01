@@ -64,3 +64,7 @@ Because of the first point a third way, `files`, was added after this result: no
 With its own connection for each request the agent also solves search and chunk, which makes 9 of 20 against 11. Only those two projects were run again.
 
 In sortnames and temperature the prompt carried a card with advice on raising errors, which neither project needed. In sortnames the model followed it and refused names of three words, and it copied the card's title into its replies. The failures have now been read, so this set is used.
+
+On the 12 projects of `tasks.json`, `files` solved 8 where the agent had solved 6. It alone solved cart, lru and currency, and the agent alone solved slug. Over both sets that is 19 of 32 against 13.
+
+**What followed.** For a small project the agent now sends the prompt of `files`: the goal, all files and the output of the check, without cards, hints or named functions. The sandbox, the checks and the way back stay. A first build of it solved 11 of the 20, as many as `files`. It alone solved version, and `files` alone solved chunk. Since then it also ends a reply that only explains the code above it, and varies a reply more once the same one came again. These 20 projects are used, so only a new set can tell whether the agent is worth more than `files`.

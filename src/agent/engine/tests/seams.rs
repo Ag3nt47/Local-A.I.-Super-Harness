@@ -60,7 +60,7 @@ async fn an_aim_names_the_functions_to_write() {
     let _lock = bench(&s).await;
     s.file("app.py", CODE);
     let (base, _) = scripted(&[], 8192).await;
-    with_engine(&job(&s, &base), |engine| {
+    with_engine(&parted(&s, &base), |engine| {
         let free = shown(engine, &Aim::default(), &[], false);
         let (front, last) = free.rsplit_once('\n').unwrap();
         assert_eq!(last, "Say in one sentence what is wrong. Then write each function you change, in full, in one ```python block.");
@@ -86,7 +86,7 @@ async fn a_gap_is_told_in_a_line() {
         place: None,
         line: "The test gives scan a second argument.".into(),
     };
-    with_engine(&job(&s, &base), |engine| {
+    with_engine(&parted(&s, &base), |engine| {
         let text = shown(engine, &Aim::default(), std::slice::from_ref(&gap), false);
         assert!(text.contains(&format!("does not have yet:\n- {}\n", gap.line)));
     })
@@ -103,9 +103,9 @@ async fn a_part_can_be_switched_off() {
         "## Our limits\nwhen: limits!\nCount from one.\n",
     );
     let (base, _) = scripted(&[], 8192).await;
-    let all = job(&s, &base);
+    let all = parted(&s, &base);
     let less = Job {
-        without: vec!["cards".into()],
+        without: vec!["cards".into(), "whole".into()],
         ..job(&s, &base)
     };
     let text = |engine: &mut Engine| shown(engine, &Aim::default(), &[], false);
@@ -283,4 +283,25 @@ async fn the_trace_says_what_a_prompt_holds_only_where_it_was_noted() {
     let noted: Vec<_> = events.iter().filter(|e| e["kind"] == "prompt").collect();
     assert!(noted[0].get("shown").is_none());
     assert_eq!(noted[1]["shown"]["files"][0], "app.py");
+}
+
+#[tokio::test]
+async fn a_small_project_is_shown_and_written_in_whole_files() {
+    let s = Scratch::new();
+    let _lock = bench(&s).await;
+    s.file("app.py", CODE);
+    let (base, _) = scripted(&[], 8192).await;
+    let job = job(&s, &base);
+    let text = with_engine(&job, |engine| {
+        assert!(engine.whole(0));
+        shown(engine, &named(&["scan"]), &[], false)
+    })
+    .await;
+    assert!(text.starts_with("Goal: Set high to 9 in limits.txt\n\napp.py\n```\n"));
+    assert!(text.contains("\n\nother.txt\n```\nnothing here\n```\n"));
+    for part in ["# A way that works", "# Goal", "Important", "Most likely"] {
+        assert!(!text.contains(part), "{part}");
+    }
+    s.file("app.py", &"def f():\n    return 1\n".repeat(200));
+    assert!(!with_engine(&job, |engine| engine.whole(0)).await);
 }

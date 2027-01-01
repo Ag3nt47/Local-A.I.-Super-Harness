@@ -49,7 +49,9 @@ pub enum Retry {
 }
 
 /// Parts of the loop that can be switched off, to see what each is worth.
-const PARTS: [&str; 6] = ["places", "layout", "probe", "gaps", "cards", "stream"];
+const PARTS: [&str; 7] = [
+    "places", "layout", "probe", "gaps", "cards", "stream", "whole",
+];
 
 /// What a person asked for.
 #[derive(Clone, Debug, Default)]

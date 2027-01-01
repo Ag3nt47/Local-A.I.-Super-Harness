@@ -46,6 +46,14 @@ pub(crate) fn job(s: &Scratch, base: &str) -> Job {
     }
 }
 
+/// A job whose prompts are those of a larger project.
+fn parted(s: &Scratch, base: &str) -> Job {
+    Job {
+        without: vec!["whole".into()],
+        ..job(s, base)
+    }
+}
+
 /// An engine before its first step, for tests of a single method.
 async fn with_engine<T>(job: &Job, see: impl FnOnce(&mut Engine) -> T) -> T {
     driven(job, async |engine| see(engine)).await

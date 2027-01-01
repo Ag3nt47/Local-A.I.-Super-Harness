@@ -311,8 +311,12 @@ impl<'a, 'j> Attempt<'a, 'j> {
             kit.may_change(f) && kit.atlas.page(f).is_some_and(|p| !p.symbols.is_empty())
         };
         let mut form = Form {
-            code: fit.code != self.other_form
-                && (!new.is_empty() || self.focus.iter().any(has_code)),
+            // Whole files mend a broken one, so there is no need for a way out.
+            code: if fit.code && self.engine.whole(self.given.at) {
+                true
+            } else {
+                fit.code != self.other_form && (!new.is_empty() || self.focus.iter().any(has_code))
+            },
             offer,
             new,
             all_shown,
@@ -352,7 +356,14 @@ impl<'a, 'j> Attempt<'a, 'j> {
     }
 
     /// How far each sample may stray. Only the very first reply is a best guess.
-    fn heats(&self) -> Vec<f64> {
+    fn heats(&self, form: &Form) -> Vec<f64> {
+        if form.code && self.visit.is_none() && self.engine.whole(self.given.at) {
+            // The same small prompt comes again, so each reply must be another.
+            let first = self.turn == 1 && self.given.number == 1;
+            let warm = (0.5 + 0.2 * self.dead_ends as f64).min(1.0);
+            let heat = |i| if first && i == 0 { 0.0 } else { warm };
+            return (0..self.given.samples).map(heat).collect();
+        }
         if let Some(visit) = &self.visit {
             let heat = |i| search::heat(self.given.number, visit.follow > 0, i);
             return (0..self.given.samples).map(heat).collect();
@@ -378,7 +389,7 @@ impl<'a, 'j> Attempt<'a, 'j> {
             proof,
             ..
         } = self.given;
-        let (fields, room, heats) = (form.fields(), self.room(), self.heats());
+        let (fields, room, heats) = (form.fields(), self.room(), self.heats(form));
         let start = self.engine.space.checkpoint("turn")?;
         let mut trials: Vec<Trial> = Vec::new();
         let mut hint = None;
