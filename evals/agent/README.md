@@ -80,3 +80,15 @@ SHA-256 of the file: `192a3a31a0091971c97f35651c3fe6486f4363e2131d3d102b9b2d9970
 **Result.** The agent solved 4 of 20 and `files` 2. Both solved shift-hours and seat-labels; the agent alone solved log-report and poll. Two projects to none is well within chance (exact sign test, p = 0.5), so this run does not show that the agent is worth more than `files`. They took 5062 and 5405 seconds in all. Each ended once with its tests passing and the hidden cases failing: the agent on library-fines, `files` on overdue-tasks. Most failures were wrong code from the model.
 
 One fault of the agent showed in the traces: when a reply held the same file twice, or a second block without a name, it joined the blocks into one file instead of taking the last whole one.
+
+With that fixed (`adc902c`) the agent solved 5 of these 20, hex-colour in addition. `files` was not run again, and the set was known by then, so this says little.
+
+In 13 of its 83 replies the model had sent the file as it was. A line in the next prompt that says so did not help: 14 such prompts, asked again with a new seed and temperature 0.7, gave other code 10 times with the line and 11 times without it. It was left out.
+
+## Third set
+
+`third.json` holds 40 projects, 28 in Python and 12 in JavaScript, easier on the whole than the second set. A model instance that was told to look at neither the agent nor its results nor the earlier projects wrote them, after the agent's code was fixed at `adc902c`. They were committed before the model under test saw them.
+
+The plan, set before the run, is that of the second set: the build of `adc902c` and `files` take turns on each project with Qwen2.5-Coder 3B Instruct (Q4_K_M) and 300 seconds, once each, and the way that goes first changes from project to project. An exact two-sided sign test compares the projects that only one of them solves; below 0.05 counts as a difference. The run has four parts of ten projects and all 40 count. The result is recorded whichever way it goes.
+
+SHA-256 of the file: `449033d94d8ab1fde7aa86786051a2534dfac56e49f9839ebfc55c0bc4dfa893`.

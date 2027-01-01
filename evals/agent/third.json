@@ -1,0 +1,1366 @@
+[
+ {
+  "id": "exam-grades",
+  "goal": "Students whose mark is exactly on a boundary get the grade below the one they earned. 70 or more should be an A, 60 or more a B, 50 or more a C, 40 or more a D, and anything under 40 an F.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "grades.py": "PASS_GRADES = [(70, \"A\"), (60, \"B\"), (50, \"C\"), (40, \"D\")]\n\n\ndef grade(mark):\n    \"\"\"Return the letter grade for a mark out of 100.\"\"\"\n    for lowest, letter in PASS_GRADES:\n        if mark > lowest:\n            return letter\n    return \"F\"\n\n\ndef report(marks):\n    \"\"\"Return one line per student, in name order.\"\"\"\n    return [f\"{name}: {grade(marks[name])}\" for name in sorted(marks)]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom grades import grade, report\n\n\nclass Test(unittest.TestCase):\n    def test_on_boundary(self):\n        self.assertEqual(grade(70), \"A\")\n        self.assertEqual(grade(50), \"C\")\n\n    def test_between(self):\n        self.assertEqual(grade(65), \"B\")\n        self.assertEqual(grade(39), \"F\")\n\n    def test_report(self):\n        self.assertEqual(report({\"Zoe\": 60, \"Al\": 12}), [\"Al: F\", \"Zoe: B\"])\n"
+  },
+  "held": [
+   [
+    "grades",
+    "[grade(m) for m in (40, 60, 69, 71)]",
+    [
+     "D",
+     "B",
+     "B",
+     "A"
+    ]
+   ],
+   [
+    "grades",
+    "report({\"Kim\": 50, \"Bo\": 70, \"Cy\": 49})",
+    [
+     "Bo: A",
+     "Cy: D",
+     "Kim: C"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "helpdesk-order",
+  "goal": "Tickets come out of the help desk with the most urgent first, but tickets of equal priority must come out in the order they were added, and now the newest comes first. A ticket whose priority is not one of low, normal, high or urgent should be treated exactly like a normal one.",
+  "check": "node --test",
+  "files": {
+   "src/helpdesk.js": "const { rank } = require('./priority');\n\nclass HelpDesk {\n  constructor() {\n    this.tickets = [];\n  }\n\n  add(title, priority = 'normal') {\n    this.tickets.push({ title, priority });\n  }\n\n  // Remove the next ticket to handle and return its title, or null.\n  next() {\n    if (this.tickets.length === 0) return null;\n    let best = 0;\n    for (let i = 1; i < this.tickets.length; i++) {\n      if (rank(this.tickets[i].priority) >= rank(this.tickets[best].priority)) {\n        best = i;\n      }\n    }\n    return this.tickets.splice(best, 1)[0].title;\n  }\n}\n\nmodule.exports = { HelpDesk };\n",
+   "src/priority.js": "const RANKS = { low: 0, normal: 1, high: 2, urgent: 3 };\n\nfunction rank(priority) {\n  return RANKS[priority];\n}\n\nmodule.exports = { rank };\n",
+   "test/helpdesk.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { HelpDesk } = require('../src/helpdesk');\n\nfunction drain(desk) {\n  const out = [];\n  let title;\n  while ((title = desk.next()) !== null) out.push(title);\n  return out;\n}\n\ntest('equal priority keeps the order added', () => {\n  const desk = new HelpDesk();\n  desk.add('printer');\n  desk.add('mouse');\n  desk.add('server', 'urgent');\n  assert.deepStrictEqual(drain(desk), ['server', 'printer', 'mouse']);\n});\n\ntest('unknown priority counts as normal', () => {\n  const desk = new HelpDesk();\n  desk.add('odd', 'whenever');\n  desk.add('login', 'high');\n  desk.add('chair', 'low');\n  assert.deepStrictEqual(drain(desk), ['login', 'odd', 'chair']);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "(() => { const d = new (require('./src/helpdesk').HelpDesk)(); d.add('a', 'low'); d.add('b', 'high'); d.add('c', 'low'); d.add('e', 'high'); d.add('f', 'high'); const out = []; let t; while ((t = d.next()) !== null) out.push(t); return out.join(' '); })()",
+    "b e f a c"
+   ],
+   [
+    "js",
+    "(() => { const d = new (require('./src/helpdesk').HelpDesk)(); d.add('a', 'low'); d.add('b', 'soon'); d.add('c'); d.add('e', 'maybe'); d.add('f', 'urgent'); const out = []; let t; while ((t = d.next()) !== null) out.push(t); return out.join(' '); })()",
+    "f b c e a"
+   ],
+   [
+    "js",
+    "(() => { const d = new (require('./src/helpdesk').HelpDesk)(); d.add('only', 'none'); const out = []; let t; while ((t = d.next()) !== null) out.push(t); return out.join(' '); })()",
+    "only"
+   ]
+  ]
+ },
+ {
+  "id": "robot-turns",
+  "goal": "The robot ends up in the wrong place after turning left. Turning left should go from N to W, W to S, S to E and E to N.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "robot/directions.py": "DIRECTIONS = [\"N\", \"E\", \"S\", \"W\"]\nSTEPS = {\"N\": (0, 1), \"E\": (1, 0), \"S\": (0, -1), \"W\": (-1, 0)}\n\n\ndef turn_right(heading):\n    return DIRECTIONS[(DIRECTIONS.index(heading) + 1) % 4]\n\n\ndef turn_left(heading):\n    return DIRECTIONS[(DIRECTIONS.index(heading) - 1) % 3]\n",
+   "robot/rover.py": "from robot.directions import STEPS, turn_left, turn_right\n\n\ndef drive(commands, x=0, y=0, heading=\"N\"):\n    \"\"\"Follow L, R and F commands and return [x, y, heading].\"\"\"\n    for command in commands:\n        if command == \"L\":\n            heading = turn_left(heading)\n        elif command == \"R\":\n            heading = turn_right(heading)\n        elif command == \"F\":\n            dx, dy = STEPS[heading]\n            x += dx\n            y += dy\n        else:\n            raise ValueError(f\"unknown command {command}\")\n    return [x, y, heading]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom robot.rover import drive\n\n\nclass Test(unittest.TestCase):\n    def test_left_once(self):\n        self.assertEqual(drive(\"LF\"), [-1, 0, \"W\"])\n\n    def test_right(self):\n        self.assertEqual(drive(\"RFF\"), [2, 0, \"E\"])\n\n    def test_left_square(self):\n        self.assertEqual(drive(\"FLFLFLFL\"), [0, 0, \"N\"])\n"
+  },
+  "held": [
+   [
+    "robot.rover",
+    "drive(\"LLF\", 3, 3)",
+    [
+     3,
+     2,
+     "S"
+    ]
+   ],
+   [
+    "robot.rover",
+    "drive(\"LF\", 0, 0, \"W\")",
+    [
+     0,
+     -1,
+     "S"
+    ]
+   ],
+   [
+    "robot.directions",
+    "[turn_left(d) for d in \"NESW\"]",
+    [
+     "W",
+     "N",
+     "E",
+     "S"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "bowling-score",
+  "goal": "score gets games with strikes wrong, and games with extra balls at the end. A game has ten frames: a strike (10 pins with the first ball of a frame) ends the frame and scores 10 plus the next two balls, a spare (10 pins with both balls of a frame) scores 10 plus the next ball, and any other frame scores its pins. The extra balls rolled after a strike or spare in the tenth frame count only as that frame's bonus; rolls is always a complete game.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "bowling.py": "def score(rolls):\n    \"\"\"Return the total score of a complete ten-pin bowling game.\"\"\"\n    total = 0\n    for i in range(0, len(rolls), 2):\n        frame = sum(rolls[i:i + 2])\n        total += frame\n        if frame == 10:\n            total += rolls[i + 2]\n    return total\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom bowling import score\n\n\nclass Test(unittest.TestCase):\n    def test_open_frames(self):\n        self.assertEqual(score([3, 4] * 10), 70)\n\n    def test_strike(self):\n        self.assertEqual(score([10, 3, 4] + [0] * 16), 24)\n\n    def test_perfect_game(self):\n        self.assertEqual(score([10] * 12), 300)\n\n    def test_spare_at_the_end(self):\n        self.assertEqual(score([0] * 18 + [6, 4, 5]), 15)\n"
+  },
+  "held": [
+   [
+    "bowling",
+    "score([5] * 21)",
+    150
+   ],
+   [
+    "bowling",
+    "score([10, 7, 3, 9, 0, 10, 0, 8, 8, 2, 0, 6, 10, 10, 10, 8, 1])",
+    167
+   ],
+   [
+    "bowling",
+    "score([0] * 18 + [10, 2, 8])",
+    20
+   ],
+   [
+    "bowling",
+    "score([0, 10, 4, 2] + [1] * 16)",
+    36
+   ]
+  ]
+ },
+ {
+  "id": "ordinal-teens",
+  "goal": "ordinal writes 11st, 12nd and 13rd. Any number ending in 11, 12 or 13 should get th, so 11th and also 112th, while 21st, 22nd and 23rd stay as they are.",
+  "check": "node --test",
+  "files": {
+   "src/ordinal.js": "// Turn 1 into \"1st\", 2 into \"2nd\" and so on.\nfunction ordinal(n) {\n  const last = n % 10;\n  if (last === 1) return n + 'st';\n  if (last === 2) return n + 'nd';\n  if (last === 3) return n + 'rd';\n  return n + 'th';\n}\n\nfunction placeLabel(name, place) {\n  return `${name} came ${ordinal(place)}`;\n}\n\nmodule.exports = { ordinal, placeLabel };\n",
+   "test/ordinal.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { ordinal, placeLabel } = require('../src/ordinal');\n\ntest('teens end in th', () => {\n  assert.strictEqual(ordinal(11), '11th');\n  assert.strictEqual(ordinal(12), '12th');\n  assert.strictEqual(ordinal(112), '112th');\n});\n\ntest('other numbers', () => {\n  assert.strictEqual(ordinal(1), '1st');\n  assert.strictEqual(ordinal(22), '22nd');\n  assert.strictEqual(ordinal(40), '40th');\n});\n\ntest('label', () => {\n  assert.strictEqual(placeLabel('Ana', 13), 'Ana came 13th');\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "[13, 111, 213, 1012].map(require('./src/ordinal').ordinal).join()",
+    "13th,111th,213th,1012th"
+   ],
+   [
+    "js",
+    "[2, 3, 21, 103, 121].map(require('./src/ordinal').ordinal).join()",
+    "2nd,3rd,21st,103rd,121st"
+   ]
+  ]
+ },
+ {
+  "id": "workday-holidays",
+  "goal": "Let is_workday(day, holidays) and add_workdays(start, count, holidays) take an optional last argument holidays, a list of ISO date strings. Those dates are not working days, just like Saturdays and Sundays; without the argument both functions work as they do now.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "office/days.py": "from datetime import date\n\n\ndef is_workday(day):\n    \"\"\"day is an ISO date string such as 2024-03-15.\"\"\"\n    return date.fromisoformat(day).weekday() < 5\n",
+   "office/deadline.py": "from datetime import date, timedelta\n\nfrom office.days import is_workday\n\n\ndef add_workdays(start, count):\n    \"\"\"Return the ISO date that is count working days after start.\"\"\"\n    day = date.fromisoformat(start)\n    while count > 0:\n        day += timedelta(days=1)\n        if is_workday(day.isoformat()):\n            count -= 1\n    return day.isoformat()\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom office.days import is_workday\nfrom office.deadline import add_workdays\n\n\nclass Test(unittest.TestCase):\n    def test_without_holidays(self):\n        self.assertTrue(is_workday(\"2024-12-25\"))\n        self.assertEqual(add_workdays(\"2024-12-20\", 1), \"2024-12-23\")\n\n    def test_holiday_is_not_a_workday(self):\n        self.assertFalse(is_workday(\"2024-12-25\", [\"2024-12-25\"]))\n        self.assertTrue(is_workday(\"2024-12-24\", [\"2024-12-25\"]))\n\n    def test_deadline_skips_holidays(self):\n        self.assertEqual(add_workdays(\"2024-12-24\", 2, [\"2024-12-25\", \"2024-12-26\"]), \"2024-12-30\")\n"
+  },
+  "held": [
+   [
+    "office.deadline",
+    "add_workdays(\"2024-04-30\", 3, [\"2024-05-01\"])",
+    "2024-05-06"
+   ],
+   [
+    "office.deadline",
+    "add_workdays(\"2024-05-03\", 1, [\"2024-05-04\", \"2024-05-06\"])",
+    "2024-05-07"
+   ],
+   [
+    "office.deadline",
+    "add_workdays(\"2024-05-03\", 6)",
+    "2024-05-13"
+   ],
+   [
+    "office.days",
+    "[is_workday(d, [\"2024-05-01\", \"2024-05-04\"]) for d in (\"2024-05-01\", \"2024-05-02\", \"2024-05-04\", \"2024-05-05\")]",
+    [
+     false,
+     true,
+     false,
+     false
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "run-length",
+  "goal": "encode loses the last run of letters: \"aaab\" should give \"a3b1\" but gives \"a3\". An empty string should still give an empty string.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "runlength.py": "def encode(text):\n    \"\"\"Run-length encode text, so that \"aab\" becomes \"a2b1\".\"\"\"\n    result = \"\"\n    previous = \"\"\n    count = 0\n    for letter in text:\n        if letter == previous:\n            count += 1\n        else:\n            if previous:\n                result += previous + str(count)\n            previous = letter\n            count = 1\n    return result\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom runlength import encode\n\n\nclass Test(unittest.TestCase):\n    def test_last_run(self):\n        self.assertEqual(encode(\"aaab\"), \"a3b1\")\n\n    def test_one_run(self):\n        self.assertEqual(encode(\"zz\"), \"z2\")\n\n    def test_empty(self):\n        self.assertEqual(encode(\"\"), \"\")\n"
+  },
+  "held": [
+   [
+    "runlength",
+    "encode(\"abba\")",
+    "a1b2a1"
+   ],
+   [
+    "runlength",
+    "encode(\"q\")",
+    "q1"
+   ],
+   [
+    "runlength",
+    "encode(\"\") + encode(\"xxxxyy\")",
+    "x4y2"
+   ]
+  ]
+ },
+ {
+  "id": "file-size",
+  "goal": "A file of exactly 1024 bytes is shown as \"1024 B\" but should be \"1.0 KB\". In the same way exactly 1024 KB should be \"1.0 MB\" and exactly 1024 MB should be \"1.0 GB\".",
+  "check": "node --test",
+  "files": {
+   "src/size.js": "const UNITS = ['B', 'KB', 'MB', 'GB'];\n\n// Write a number of bytes for people to read, such as \"1.5 KB\".\nfunction formatSize(bytes) {\n  let size = bytes;\n  let unit = 0;\n  while (size > 1024 && unit < UNITS.length - 1) {\n    size /= 1024;\n    unit++;\n  }\n  return unit === 0 ? `${size} B` : `${size.toFixed(1)} ${UNITS[unit]}`;\n}\n\nfunction describe(file) {\n  return `${file.name} (${formatSize(file.bytes)})`;\n}\n\nmodule.exports = { formatSize, describe };\n",
+   "test/size.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { formatSize, describe } = require('../src/size');\n\ntest('exactly one unit', () => {\n  assert.strictEqual(formatSize(1024), '1.0 KB');\n  assert.strictEqual(formatSize(1024 * 1024), '1.0 MB');\n});\n\ntest('other sizes', () => {\n  assert.strictEqual(formatSize(1023), '1023 B');\n  assert.strictEqual(formatSize(1536), '1.5 KB');\n});\n\ntest('describe', () => {\n  assert.strictEqual(describe({ name: 'a.txt', bytes: 12 }), 'a.txt (12 B)');\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/size').formatSize(1024 ** 3)",
+    "1.0 GB"
+   ],
+   [
+    "js",
+    "require('./src/size').describe({ name: 'b.zip', bytes: 1048576 })",
+    "b.zip (1.0 MB)"
+   ],
+   [
+    "js",
+    "require('./src/size').formatSize(0) + ' ' + require('./src/size').formatSize(2560)",
+    "0 B 2.5 KB"
+   ]
+  ]
+ },
+ {
+  "id": "hotel-room",
+  "goal": "A guest should be able to arrive on the day another guest leaves, because the room is empty that night, but the room is reported as taken. Cancelled bookings also still block the room, and they should not.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "hotel/stays.py": "def overlaps(arrive_a, leave_a, arrive_b, leave_b):\n    \"\"\"Tell whether two stays need the same room on some night.\n\n    Dates are ISO strings, so they compare in date order.\n    \"\"\"\n    return arrive_a <= leave_b and arrive_b <= leave_a\n",
+   "hotel/room.py": "from hotel.stays import overlaps\n\n\nclass Room:\n    def __init__(self):\n        self.bookings = []\n\n    def is_free(self, arrive, leave):\n        for booking in self.bookings:\n            if overlaps(arrive, leave, booking[\"arrive\"], booking[\"leave\"]):\n                return False\n        return True\n\n    def book(self, guest, arrive, leave):\n        \"\"\"Book the room and return True, or return False if it is taken.\"\"\"\n        if not self.is_free(arrive, leave):\n            return False\n        self.bookings.append(\n            {\"guest\": guest, \"arrive\": arrive, \"leave\": leave, \"cancelled\": False}\n        )\n        return True\n\n    def cancel(self, guest):\n        for booking in self.bookings:\n            if booking[\"guest\"] == guest:\n                booking[\"cancelled\"] = True\n\n\ndef try_bookings(requests):\n    \"\"\"Book [guest, arrive, leave] requests in one room, in order.\"\"\"\n    room = Room()\n    return [room.book(*request) for request in requests]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom hotel.room import Room, try_bookings\n\n\nclass Test(unittest.TestCase):\n    def test_same_day_change(self):\n        self.assertEqual(try_bookings([[\"Ann\", \"2024-06-01\", \"2024-06-04\"], [\"Ben\", \"2024-06-04\", \"2024-06-06\"]]), [True, True])\n\n    def test_real_clash(self):\n        self.assertEqual(try_bookings([[\"Ann\", \"2024-06-01\", \"2024-06-04\"], [\"Ben\", \"2024-06-03\", \"2024-06-06\"]]), [True, False])\n\n    def test_cancelled(self):\n        room = Room()\n        room.book(\"Ann\", \"2024-06-01\", \"2024-06-04\")\n        room.cancel(\"Ann\")\n        self.assertTrue(room.book(\"Ben\", \"2024-06-02\", \"2024-06-03\"))\n"
+  },
+  "held": [
+   [
+    "hotel.room",
+    "try_bookings([[\"A\", \"2024-07-05\", \"2024-07-09\"], [\"B\", \"2024-07-01\", \"2024-07-05\"], [\"C\", \"2024-07-08\", \"2024-07-12\"], [\"D\", \"2024-07-09\", \"2024-07-10\"], [\"E\", \"2024-07-06\", \"2024-07-07\"]])",
+    [
+     true,
+     true,
+     false,
+     true,
+     false
+    ]
+   ],
+   [
+    "hotel.room",
+    "(lambda r: [r.book(\"A\", \"2024-07-01\", \"2024-07-05\"), r.book(\"B\", \"2024-07-05\", \"2024-07-08\"), r.cancel(\"B\"), r.is_free(\"2024-07-06\", \"2024-07-07\"), r.is_free(\"2024-07-04\", \"2024-07-07\")])(Room())",
+    [
+     true,
+     true,
+     null,
+     true,
+     false
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "password-rules",
+  "goal": "Passwords must now have at least 12 characters instead of 8, and the message should say 12. They must also contain a digit: when there is none, problems should add \"needs a digit\" as the last message in the list.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "signup/rules.py": "MIN_LENGTH = 8\n\n\ndef long_enough(password):\n    return len(password) >= MIN_LENGTH\n\n\ndef has_capital(password):\n    return any(letter.isupper() for letter in password)\n",
+   "signup/check.py": "from signup.rules import MIN_LENGTH, has_capital, long_enough\n\n\ndef problems(password):\n    \"\"\"Return a list of messages, empty when the password is fine.\"\"\"\n    found = []\n    if not long_enough(password):\n        found.append(f\"needs at least {MIN_LENGTH} characters\")\n    if not has_capital(password):\n        found.append(\"needs a capital letter\")\n    return found\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom signup.check import problems\n\n\nclass Test(unittest.TestCase):\n    def test_fine(self):\n        self.assertEqual(problems(\"Correcthorse7\"), [])\n\n    def test_too_short(self):\n        self.assertEqual(problems(\"Horse7horse\"), [\"needs at least 12 characters\"])\n\n    def test_everything_wrong(self):\n        self.assertEqual(problems(\"horse\"), [\"needs at least 12 characters\", \"needs a capital letter\", \"needs a digit\"])\n"
+  },
+  "held": [
+   [
+    "signup.check",
+    "problems(\"Abcdefghijkl\")",
+    [
+     "needs a digit"
+    ]
+   ],
+   [
+    "signup.check",
+    "problems(\"Abcdefghijk1\")",
+    []
+   ],
+   [
+    "signup.check",
+    "problems(\"0bcdefgh\")",
+    [
+     "needs at least 12 characters",
+     "needs a capital letter"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "resolve-link",
+  "goal": "Add and export resolveLink(page, link) in src/links.js, which returns the full path that a link on a page points to. A link starting with http:// or https:// is returned unchanged, one starting with / starts from the top of the site, and any other starts from the folder the page is in; . means the same folder and .. means one folder up, staying at the top if there is nothing above. For example, ../img/a.png on /docs/guide/intro.html is /docs/img/a.png.",
+  "check": "node --test",
+  "files": {
+   "src/links.js": "// Tell whether a link leaves our own site.\nfunction isExternal(link) {\n  return link.startsWith('http://') || link.startsWith('https://');\n}\n\n// Split a path such as \"/docs/a.html\" into its parts.\nfunction parts(path) {\n  return path.split('/').filter((part) => part !== '');\n}\n\nmodule.exports = { isExternal, parts };\n",
+   "test/links.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { resolveLink } = require('../src/links');\n\ntest('same folder', () => {\n  assert.strictEqual(resolveLink('/docs/guide/intro.html', 'next.html'), '/docs/guide/next.html');\n  assert.strictEqual(resolveLink('/docs/guide/intro.html', './next.html'), '/docs/guide/next.html');\n});\n\ntest('folder up', () => {\n  assert.strictEqual(resolveLink('/docs/guide/intro.html', '../img/a.png'), '/docs/img/a.png');\n  assert.strictEqual(resolveLink('/index.html', '../../a.png'), '/a.png');\n});\n\ntest('from the top and external', () => {\n  assert.strictEqual(resolveLink('/docs/guide/intro.html', '/about.html'), '/about.html');\n  assert.strictEqual(resolveLink('/docs/intro.html', 'https://example.com/a/../b'), 'https://example.com/a/../b');\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/links').resolveLink('/a/b/c/d.html', '../../x/./y.html')",
+    "/a/x/y.html"
+   ],
+   [
+    "js",
+    "require('./src/links').resolveLink('/a/b.html', '/c/../d/e.html')",
+    "/d/e.html"
+   ],
+   [
+    "js",
+    "require('./src/links').resolveLink('/a/b.html', '../../../z.css')",
+    "/z.css"
+   ],
+   [
+    "js",
+    "require('./src/links').resolveLink('/a/b.html', 'http://example.org/x')",
+    "http://example.org/x"
+   ]
+  ]
+ },
+ {
+  "id": "mine-counts",
+  "goal": "Squares in the top row also count mines from the bottom row, and squares in the left column count mines from the right column. Only the squares directly around a square, inside the grid, should be counted.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "mines.py": "def count_around(grid, row, col):\n    \"\"\"Count the mines in the squares around one square.\"\"\"\n    mines = 0\n    for r in range(row - 1, row + 2):\n        for c in range(col - 1, col + 2):\n            if (r, c) == (row, col):\n                continue\n            if r < len(grid) and c < len(grid[0]) and grid[r][c] == \"*\":\n                mines += 1\n    return mines\n\n\ndef numbers(grid):\n    \"\"\"Return the grid with every empty square replaced by its count.\"\"\"\n    result = []\n    for row, line in enumerate(grid):\n        text = \"\"\n        for col, square in enumerate(line):\n            text += \"*\" if square == \"*\" else str(count_around(grid, row, col))\n        result.append(text)\n    return result\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom mines import count_around, numbers\n\n\nclass Test(unittest.TestCase):\n    def test_opposite_rows(self):\n        self.assertEqual(numbers([\"...\", \"...\", \"*..\"]), [\"000\", \"110\", \"*10\"])\n\n    def test_middle(self):\n        self.assertEqual(count_around([\"***\", \"*.*\", \"***\"], 1, 1), 8)\n\n    def test_opposite_columns(self):\n        self.assertEqual(numbers([\"...*\"]), [\"001*\"])\n"
+  },
+  "held": [
+   [
+    "mines",
+    "numbers([\"..*\", \"...\", \"...\"])",
+    [
+     "01*",
+     "011",
+     "000"
+    ]
+   ],
+   [
+    "mines",
+    "count_around([\"....\", \"....\", \"...*\"], 0, 0)",
+    0
+   ],
+   [
+    "mines",
+    "numbers([\"....\", \"....\", \"**..\"])",
+    [
+     "0000",
+     "2210",
+     "**10"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "next-bus",
+  "goal": "next_bus has three faults. On Sun it should use the weekend times, as it does on Sat; a bus that leaves at exactly the given time should still count as the next bus; and after the last bus of the day it should return None instead of crashing.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "bus/timetable.py": "WEEKDAY = [\"06:30\", \"07:15\", \"08:00\", \"12:30\", \"17:45\"]\nWEEKEND = [\"09:00\", \"13:00\", \"18:20\"]\n\n\ndef times_for(day):\n    \"\"\"Return the departure times for a day such as \"Mon\".\"\"\"\n    if day == \"Sat\":\n        return WEEKEND\n    return WEEKDAY\n",
+   "bus/stop.py": "from bus.timetable import times_for\n\n\ndef next_bus(day, now):\n    \"\"\"Return the time of the next bus that day; now is like \"07:05\".\"\"\"\n    later = [time for time in times_for(day) if time > now]\n    return later[0]\n\n\ndef message(day, now):\n    time = next_bus(day, now)\n    if time is None:\n        return \"No more buses today\"\n    return f\"Next bus at {time}\"\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom bus.stop import message, next_bus\n\n\nclass Test(unittest.TestCase):\n    def test_sunday(self):\n        self.assertEqual(next_bus(\"Sun\", \"08:10\"), \"09:00\")\n\n    def test_exact_time(self):\n        self.assertEqual(next_bus(\"Mon\", \"07:15\"), \"07:15\")\n\n    def test_after_the_last(self):\n        self.assertIsNone(next_bus(\"Fri\", \"18:00\"))\n        self.assertEqual(message(\"Fri\", \"18:00\"), \"No more buses today\")\n"
+  },
+  "held": [
+   [
+    "bus.stop",
+    "[next_bus(\"Sun\", \"13:00\"), next_bus(\"Sat\", \"13:01\"), next_bus(\"Wed\", \"13:00\")]",
+    [
+     "13:00",
+     "18:20",
+     "17:45"
+    ]
+   ],
+   [
+    "bus.stop",
+    "[next_bus(\"Sun\", \"18:21\"), next_bus(\"Sun\", \"18:00\"), next_bus(\"Tue\", \"17:45\")]",
+    [
+     null,
+     "18:20",
+     "17:45"
+    ]
+   ],
+   [
+    "bus.stop",
+    "message(\"Sat\", \"23:00\")",
+    "No more buses today"
+   ]
+  ]
+ },
+ {
+  "id": "bracket-balance",
+  "goal": "isBalanced says true for text such as \"(a\" where a bracket is opened but never closed. It should return false whenever any bracket is left open at the end.",
+  "check": "node --test",
+  "files": {
+   "src/brackets.js": "const PAIRS = { ')': '(', ']': '[', '}': '{' };\n\n// Tell whether every bracket in the text is closed in the right order.\nfunction isBalanced(text) {\n  const open = [];\n  for (const char of text) {\n    if (Object.values(PAIRS).includes(char)) {\n      open.push(char);\n    } else if (char in PAIRS) {\n      if (open.pop() !== PAIRS[char]) return false;\n    }\n  }\n  return true;\n}\n\nmodule.exports = { isBalanced };\n",
+   "test/brackets.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { isBalanced } = require('../src/brackets');\n\ntest('left open', () => {\n  assert.strictEqual(isBalanced('(a'), false);\n  assert.strictEqual(isBalanced('[x](y'), false);\n});\n\ntest('closed', () => {\n  assert.strictEqual(isBalanced('f(a[1], {b: 2})'), true);\n  assert.strictEqual(isBalanced(''), true);\n});\n\ntest('wrong order', () => {\n  assert.strictEqual(isBalanced('(]'), false);\n  assert.strictEqual(isBalanced(')('), false);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "['{{}', '((', '[1, 2', 'a{'].map(require('./src/brackets').isBalanced).join()",
+    "false,false,false,false"
+   ],
+   [
+    "js",
+    "['{[()]}', 'plain', '([)]', '()[]'].map(require('./src/brackets').isBalanced).join()",
+    "true,true,false,true"
+   ]
+  ]
+ },
+ {
+  "id": "dna-reverse",
+  "goal": "Add a function reverse_complement(strand) to dna.py that returns the complement of the strand read backwards, so AAC gives GTT. It should accept small letters as well as capitals and always return capitals.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "dna.py": "PAIRS = {\"A\": \"T\", \"T\": \"A\", \"C\": \"G\", \"G\": \"C\"}\n\n\ndef complement(strand):\n    \"\"\"Return the matching strand, such as TTG for AAC.\"\"\"\n    return \"\".join(PAIRS[base] for base in strand)\n\n\ndef count_base(strand, base):\n    return strand.count(base)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nimport dna\n\n\nclass Test(unittest.TestCase):\n    def test_reversed(self):\n        self.assertEqual(dna.reverse_complement(\"AAC\"), \"GTT\")\n\n    def test_small_letters(self):\n        self.assertEqual(dna.reverse_complement(\"atg\"), \"CAT\")\n\n    def test_complement_unchanged(self):\n        self.assertEqual(dna.complement(\"AAC\"), \"TTG\")\n"
+  },
+  "held": [
+   [
+    "dna",
+    "reverse_complement(\"GATTACA\")",
+    "TGTAATC"
+   ],
+   [
+    "dna",
+    "reverse_complement(\"ccGt\")",
+    "ACGG"
+   ],
+   [
+    "dna",
+    "reverse_complement(\"\")",
+    ""
+   ]
+  ]
+ },
+ {
+  "id": "job-schedule",
+  "goal": "Each field of a schedule can now only be * or one number. It should also accept a range such as 9-17 (both ends included), a step such as */15 (every value that divides by 15, including 0), and a comma-separated list of any of these, such as 0,20-25,*/30. In the weekday field of a schedule, 7 should mean Sunday just as 0 does, also in a range such as 5-7; is_due is still called with weekday 0 for Sunday.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "jobs/field.py": "def matches(field, value):\n    \"\"\"Tell whether one field of a schedule, such as \"*\" or \"5\", fits value.\"\"\"\n    if field == \"*\":\n        return True\n    return int(field) == value\n",
+   "jobs/schedule.py": "from jobs.field import matches\n\n\ndef is_due(schedule, minute, hour, weekday):\n    \"\"\"Check a schedule \"minute hour weekday\"; weekday 0 is Sunday, 6 Saturday.\"\"\"\n    minutes, hours, weekdays = schedule.split()\n    return (\n        matches(minutes, minute)\n        and matches(hours, hour)\n        and matches(weekdays, weekday)\n    )\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom jobs.field import matches\nfrom jobs.schedule import is_due\n\n\nclass Test(unittest.TestCase):\n    def test_range(self):\n        self.assertTrue(matches(\"9-17\", 17))\n        self.assertFalse(matches(\"9-17\", 18))\n\n    def test_step(self):\n        self.assertTrue(matches(\"*/15\", 45))\n        self.assertFalse(matches(\"*/15\", 50))\n\n    def test_list(self):\n        self.assertTrue(matches(\"0,20-25\", 22))\n        self.assertFalse(matches(\"0,20-25\", 2))\n\n    def test_weekday_seven(self):\n        self.assertTrue(is_due(\"0 9 7\", 0, 9, 0))\n        self.assertFalse(is_due(\"0 9 7\", 0, 9, 6))\n\n    def test_plain(self):\n        self.assertTrue(is_due(\"30 * 1\", 30, 4, 1))\n        self.assertFalse(is_due(\"30 * 1\", 31, 4, 1))\n"
+  },
+  "held": [
+   [
+    "jobs.field",
+    "[v for v in range(60) if matches(\"5,10-12,*/20\", v)]",
+    [
+     0,
+     5,
+     10,
+     11,
+     12,
+     20,
+     40
+    ]
+   ],
+   [
+    "jobs.schedule",
+    "[d for d in range(7) if is_due(\"* * 5-7\", 1, 1, d)]",
+    [
+     0,
+     5,
+     6
+    ]
+   ],
+   [
+    "jobs.schedule",
+    "[d for d in range(7) if is_due(\"* * 0,3\", 1, 1, d)]",
+    [
+     0,
+     3
+    ]
+   ],
+   [
+    "jobs.schedule",
+    "[h for h in range(24) if is_due(\"*/10 8-10,22 1-5\", 20, h, 2)]",
+    [
+     8,
+     9,
+     10,
+     22
+    ]
+   ],
+   [
+    "jobs.schedule",
+    "[is_due(\"*/10 * *\", 25, 3, 0), is_due(\"*/10 * *\", 30, 3, 0), is_due(\"7 7 *\", 0, 7, 0)]",
+    [
+     false,
+     true,
+     false
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "letter-shift",
+  "goal": "Capital letters come out as the wrong small letters. encode(\"Abc Z\", 1) should give \"Bcd A\": capitals shift within the capitals, small letters within the small letters, and anything that is not a letter stays the same.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "cipher.py": "def shift_letter(letter, amount):\n    \"\"\"Move a letter along the alphabet, going round from z to a.\"\"\"\n    if not letter.isalpha():\n        return letter\n    return chr((ord(letter) - ord(\"a\") + amount) % 26 + ord(\"a\"))\n\n\ndef encode(text, amount):\n    return \"\".join(shift_letter(letter, amount) for letter in text)\n\n\ndef decode(text, amount):\n    return encode(text, -amount)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom cipher import decode, encode\n\n\nclass Test(unittest.TestCase):\n    def test_capitals(self):\n        self.assertEqual(encode(\"Abc Z\", 1), \"Bcd A\")\n\n    def test_small_letters(self):\n        self.assertEqual(encode(\"xyz!\", 3), \"abc!\")\n\n    def test_decode(self):\n        self.assertEqual(decode(\"Bcd A\", 1), \"Abc Z\")\n"
+  },
+  "held": [
+   [
+    "cipher",
+    "encode(\"Hello, World\", 5)",
+    "Mjqqt, Btwqi"
+   ],
+   [
+    "cipher",
+    "decode(\"KHOOR 42\", 3)",
+    "HELLO 42"
+   ],
+   [
+    "cipher",
+    "decode(encode(\"Mixed Case\", 20), 20)",
+    "Mixed Case"
+   ]
+  ]
+ },
+ {
+  "id": "request-limit",
+  "goal": "All users share one limit in RateLimiter, but every user should have their own. Also, a request that was refused should not use up any of the user's limit: only allowed requests count, until they are windowMs old.",
+  "check": "node --test",
+  "files": {
+   "src/limiter.js": "// Allow each user a number of requests in any period of windowMs milliseconds.\nclass RateLimiter {\n  constructor(limit, windowMs) {\n    this.limit = limit;\n    this.windowMs = windowMs;\n    this.times = [];\n  }\n\n  // Tell whether a request by user at time now (in ms) is allowed.\n  allow(user, now) {\n    this.times = this.times.filter((time) => now - time < this.windowMs);\n    this.times.push(now);\n    return this.times.length <= this.limit;\n  }\n}\n\nmodule.exports = { RateLimiter };\n",
+   "test/limiter.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { RateLimiter } = require('../src/limiter');\n\ntest('each user has a limit', () => {\n  const limiter = new RateLimiter(1, 1000);\n  assert.strictEqual(limiter.allow('ann', 0), true);\n  assert.strictEqual(limiter.allow('ben', 10), true);\n  assert.strictEqual(limiter.allow('ann', 20), false);\n});\n\ntest('refused requests do not count', () => {\n  const limiter = new RateLimiter(1, 1000);\n  assert.strictEqual(limiter.allow('ann', 0), true);\n  assert.strictEqual(limiter.allow('ann', 900), false);\n  assert.strictEqual(limiter.allow('ann', 1000), true);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "(() => { const r = new (require('./src/limiter').RateLimiter)(2, 100); return [['a', 0], ['a', 50], ['a', 60], ['b', 60], ['a', 100], ['a', 120], ['a', 150]].map(([u, t]) => r.allow(u, t)).join(); })()",
+    "true,true,false,true,true,false,true"
+   ],
+   [
+    "js",
+    "(() => { const r = new (require('./src/limiter').RateLimiter)(1, 10); return [['x', 0], ['y', 1], ['z', 2], ['y', 10], ['x', 10], ['y', 11]].map(([u, t]) => r.allow(u, t)).join(); })()",
+    "true,true,true,false,true,true"
+   ]
+  ]
+ },
+ {
+  "id": "parcel-quote",
+  "goal": "quote adds up all the weights and prices them as if they were one parcel. Each parcel should be priced by its own weight and the prices added together; an order with no parcels costs 0. Express still doubles the total.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "post/rates.py": "BANDS = [(1, 300), (5, 600), (20, 1200)]\n\n\ndef price_for(weight):\n    \"\"\"Return the price in cents for one parcel; weight is in kg.\"\"\"\n    for limit, price in BANDS:\n        if weight <= limit:\n            return price\n    raise ValueError(\"parcel is too heavy\")\n",
+   "post/order.py": "from post.rates import price_for\n\n\ndef quote(weights, express=False):\n    \"\"\"Return the price in cents for sending parcels with these weights.\"\"\"\n    total = price_for(sum(weights))\n    if express:\n        total *= 2\n    return total\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom post.order import quote\n\n\nclass Test(unittest.TestCase):\n    def test_two_parcels(self):\n        self.assertEqual(quote([1, 4]), 900)\n\n    def test_one_parcel(self):\n        self.assertEqual(quote([20]), 1200)\n\n    def test_no_parcels(self):\n        self.assertEqual(quote([]), 0)\n\n    def test_express(self):\n        self.assertEqual(quote([1, 1], express=True), 1200)\n"
+  },
+  "held": [
+   [
+    "post.order",
+    "quote([15, 15, 0.5])",
+    2700
+   ],
+   [
+    "post.order",
+    "quote([2, 3, 6], True)",
+    4800
+   ],
+   [
+    "post.order",
+    "quote([], True)",
+    0
+   ]
+  ]
+ },
+ {
+  "id": "upload-names",
+  "goal": "Uploading a file with a name that is already in the store overwrites the old file. Add free_name(filename, taken) to uploads/names.py, which returns filename itself if it is not in taken, and otherwise the first free name of \"report (1).txt\", \"report (2).txt\" and so on, with the number before the ending; a name without an ending becomes \"notes (1)\". Store.save should save under that free name and return it.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "uploads/names.py": "def split_name(filename):\n    \"\"\"Split \"a.txt\" into [\"a\", \".txt\"]; the ending is \"\" if there is none.\"\"\"\n    stem, dot, ending = filename.rpartition(\".\")\n    if not dot:\n        return [filename, \"\"]\n    return [stem, dot + ending]\n",
+   "uploads/store.py": "class Store:\n    \"\"\"Keeps uploaded files in memory.\"\"\"\n\n    def __init__(self):\n        self.files = {}\n\n    def save(self, filename, data):\n        \"\"\"Save data and return the name it was saved under.\"\"\"\n        self.files[filename] = data\n        return filename\n\n    def read(self, filename):\n        return self.files[filename]\n\n\ndef save_all(filenames):\n    \"\"\"Save files with these names in a new store and return the names used.\"\"\"\n    store = Store()\n    return [store.save(name, \"\") for name in filenames]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom uploads import names\nfrom uploads.store import Store, save_all\n\n\nclass Test(unittest.TestCase):\n    def test_free_name(self):\n        self.assertEqual(names.free_name(\"report.txt\", []), \"report.txt\")\n        self.assertEqual(names.free_name(\"report.txt\", [\"report.txt\", \"report (1).txt\"]), \"report (2).txt\")\n\n    def test_no_ending(self):\n        self.assertEqual(names.free_name(\"notes\", [\"notes\"]), \"notes (1)\")\n\n    def test_save_keeps_both(self):\n        store = Store()\n        store.save(\"a.txt\", \"old\")\n        self.assertEqual(store.save(\"a.txt\", \"new\"), \"a (1).txt\")\n        self.assertEqual(store.read(\"a.txt\"), \"old\")\n        self.assertEqual(store.read(\"a (1).txt\"), \"new\")\n"
+  },
+  "held": [
+   [
+    "uploads.names",
+    "free_name(\"pic.png\", [\"pic.png\", \"pic (2).png\"])",
+    "pic (1).png"
+   ],
+   [
+    "uploads.names",
+    "free_name(\"x.md\", [\"y.md\", \"x\"])",
+    "x.md"
+   ],
+   [
+    "uploads.store",
+    "save_all([\"b.csv\", \"b.csv\", \"todo\", \"b.csv\", \"todo\"])",
+    [
+     "b.csv",
+     "b (1).csv",
+     "todo",
+     "b (2).csv",
+     "todo (1)"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "search-suggest",
+  "goal": "suggest should ignore the difference between capital and small letters, so typing \"be\" also finds \"Berlin\". It should return at most 5 words, the first ones in the order of the list and spelled as they are there, and an empty list when nothing has been typed (an empty string).",
+  "check": "node --test",
+  "files": {
+   "src/suggest.js": "// Return the words that start with what the user has typed so far.\nfunction suggest(words, typed) {\n  return words.filter((word) => word.startsWith(typed));\n}\n\nmodule.exports = { suggest };\n",
+   "test/suggest.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { suggest } = require('../src/suggest');\n\nconst CITIES = ['Berlin', 'bergen', 'Bonn', 'Bern'];\n\ntest('ignores case', () => {\n  assert.deepStrictEqual(suggest(CITIES, 'be'), ['Berlin', 'bergen', 'Bern']);\n  assert.deepStrictEqual(suggest(CITIES, 'BO'), ['Bonn']);\n});\n\ntest('at most five', () => {\n  assert.deepStrictEqual(suggest(['a1', 'a2', 'a3', 'a4', 'a5', 'a6'], 'a'), ['a1', 'a2', 'a3', 'a4', 'a5']);\n});\n\ntest('nothing typed', () => {\n  assert.deepStrictEqual(suggest(CITIES, ''), []);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/suggest').suggest(['Tea', 'toast', 'TEAPOT', 'steam'], 'TeA').join()",
+    "Tea,TEAPOT"
+   ],
+   [
+    "js",
+    "require('./src/suggest').suggest(['z', 'Ab', 'aB', 'ab', 'AB', 'abc', 'abd', 'abe'], 'ab').join()",
+    "Ab,aB,ab,AB,abc"
+   ],
+   [
+    "js",
+    "String(require('./src/suggest').suggest(['x', 'y'], '').length)",
+    "0"
+   ]
+  ]
+ },
+ {
+  "id": "dry-spell",
+  "goal": "longest_dry_spell counts all the dry days in the list. It should return the length of the longest run of dry days in a row, so a day with 1 mm of rain or more ends the run.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "weather.py": "DRY_LIMIT = 1.0\n\n\ndef is_dry(rain):\n    \"\"\"A day with less than 1 mm of rain counts as dry.\"\"\"\n    return rain < DRY_LIMIT\n\n\ndef longest_dry_spell(days):\n    \"\"\"days is a list with the rain in mm for each day.\"\"\"\n    longest = 0\n    current = 0\n    for rain in days:\n        if is_dry(rain):\n            current += 1\n            longest = max(longest, current)\n    return longest\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom weather import longest_dry_spell\n\n\nclass Test(unittest.TestCase):\n    def test_wet_day_between(self):\n        self.assertEqual(longest_dry_spell([0, 0, 5, 0]), 2)\n\n    def test_run_at_the_end(self):\n        self.assertEqual(longest_dry_spell([0, 3, 0.5, 0, 0]), 3)\n\n    def test_all_dry(self):\n        self.assertEqual(longest_dry_spell([0, 0, 0]), 3)\n"
+  },
+  "held": [
+   [
+    "weather",
+    "longest_dry_spell([0, 2, 0, 2, 0, 2])",
+    1
+   ],
+   [
+    "weather",
+    "longest_dry_spell([0, 0, 0, 1.0, 0.9, 0])",
+    3
+   ],
+   [
+    "weather",
+    "[longest_dry_spell([]), longest_dry_spell([4, 4])]",
+    [
+     0,
+     0
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "tram-route",
+  "goal": "find_route returns the first route it comes across, which is often a detour. It should return the route with the fewest stations, as a list from start to end including both; it should still return None when there is no route, and just [start] when start and end are the same.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "tram.py": "LINES = {\n    \"Airport\": [\"Harbour\", \"Museum\"],\n    \"Harbour\": [\"Airport\", \"Market\", \"Stadium\"],\n    \"Museum\": [\"Airport\", \"Stadium\"],\n    \"Market\": [\"Harbour\", \"Park\"],\n    \"Park\": [\"Market\", \"Stadium\"],\n    \"Stadium\": [\"Park\", \"Harbour\", \"Museum\"],\n    \"Island\": [],\n}\n\n\ndef find_route(links, start, end, seen=None):\n    \"\"\"Return the stations from start to end, or None if there is no route.\"\"\"\n    seen = seen or [start]\n    if start == end:\n        return seen\n    for station in links[start]:\n        if station not in seen:\n            route = find_route(links, station, end, seen + [station])\n            if route:\n                return route\n    return None\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom tram import LINES, find_route\n\n\nclass Test(unittest.TestCase):\n    def test_shortest(self):\n        self.assertEqual(find_route(LINES, \"Airport\", \"Museum\"), [\"Airport\", \"Museum\"])\n\n    def test_no_detour(self):\n        links = {\"a\": [\"b\", \"d\"], \"b\": [\"c\"], \"c\": [\"d\"], \"d\": []}\n        self.assertEqual(find_route(links, \"a\", \"d\"), [\"a\", \"d\"])\n\n    def test_no_route(self):\n        self.assertIsNone(find_route(LINES, \"Airport\", \"Island\"))\n\n    def test_same_station(self):\n        self.assertEqual(find_route(LINES, \"Park\", \"Park\"), [\"Park\"])\n"
+  },
+  "held": [
+   [
+    "tram",
+    "find_route(LINES, \"Harbour\", \"Stadium\")",
+    [
+     "Harbour",
+     "Stadium"
+    ]
+   ],
+   [
+    "tram",
+    "find_route({\"a\": [\"b\", \"e\"], \"b\": [\"c\"], \"c\": [\"d\"], \"d\": [\"f\"], \"e\": [\"d\"], \"f\": [\"a\"]}, \"a\", \"f\")",
+    [
+     "a",
+     "e",
+     "d",
+     "f"
+    ]
+   ],
+   [
+    "tram",
+    "find_route({\"a\": [\"b\"], \"b\": [\"a\"], \"c\": [\"a\"]}, \"a\", \"c\")",
+    null
+   ],
+   [
+    "tram",
+    "find_route(LINES, \"Museum\", \"Park\")",
+    [
+     "Museum",
+     "Stadium",
+     "Park"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "avatar-initials",
+  "goal": "Add a file src/initials.js that exports initials(name): the first letter of the first word and the first letter of the last word, in capitals, such as \"AL\" for \"ada king lovelace\". A name of one word gives one letter, and a name that is empty or only spaces gives \"?\"; extra spaces around or between words make no difference. Use it for the label in avatar.",
+  "check": "node --test",
+  "files": {
+   "src/avatar.js": "// Describe the round picture that is shown next to a user's name.\nfunction avatar(user) {\n  return {\n    label: user.name[0],\n    colour: user.admin ? 'red' : 'grey',\n  };\n}\n\nmodule.exports = { avatar };\n",
+   "test/avatar.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { avatar } = require('../src/avatar');\nconst { initials } = require('../src/initials');\n\ntest('initials', () => {\n  assert.strictEqual(initials('ada king lovelace'), 'AL');\n  assert.strictEqual(initials('Plato'), 'P');\n  assert.strictEqual(initials(''), '?');\n});\n\ntest('avatar uses them', () => {\n  assert.deepStrictEqual(avatar({ name: 'grace hopper', admin: true }), { label: 'GH', colour: 'red' });\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/initials').initials('  jean   luc  picard ')",
+    "JP"
+   ],
+   [
+    "js",
+    "require('./src/initials').initials('   ') + require('./src/initials').initials(' zed')",
+    "?Z"
+   ],
+   [
+    "js",
+    "require('./src/avatar').avatar({ name: 'Mary Ann Smith' }).label + require('./src/avatar').avatar({ name: '' }).label",
+    "MS?"
+   ]
+  ]
+ },
+ {
+  "id": "vending-change",
+  "goal": "give_change hands out coins that the till does not have. Going from the largest coin to the smallest, it should give as many of each coin as fit in what is left to pay and are in the till. If that does not come to the exact amount it should return None and leave the till as it was.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "vending/till.py": "class Till:\n    \"\"\"Coins in the machine: a dict of coin value to number of coins.\"\"\"\n\n    def __init__(self, coins):\n        self.coins = dict(coins)\n\n    def values(self):\n        \"\"\"Return the coin values, largest first.\"\"\"\n        return sorted(self.coins, reverse=True)\n\n    def count(self, value):\n        return self.coins[value]\n\n    def take(self, value):\n        self.coins[value] -= 1\n",
+   "vending/change.py": "from vending.till import Till\n\n\ndef give_change(till, amount):\n    \"\"\"Take coins worth amount out of the till and return them as a list.\"\"\"\n    given = []\n    for value in till.values():\n        while amount >= value:\n            till.take(value)\n            given.append(value)\n            amount -= value\n    return given\n\n\ndef change_from(coins, amount):\n    \"\"\"Give change from a new till; return the change and the coins left.\"\"\"\n    till = Till(coins)\n    change = give_change(till, amount)\n    return [change, [till.count(value) for value in till.values()]]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom vending.change import change_from, give_change\nfrom vending.till import Till\n\n\nclass Test(unittest.TestCase):\n    def test_enough_coins(self):\n        self.assertEqual(change_from({50: 2, 20: 2, 10: 2}, 80), [[50, 20, 10], [1, 1, 1]])\n\n    def test_runs_out_of_a_coin(self):\n        self.assertEqual(change_from({50: 1, 20: 5}, 110), [[50, 20, 20, 20], [0, 2]])\n\n    def test_cannot_pay(self):\n        till = Till({50: 1, 20: 1})\n        self.assertIsNone(give_change(till, 90))\n        self.assertEqual(till.coins, {50: 1, 20: 1})\n"
+  },
+  "held": [
+   [
+    "vending.change",
+    "change_from({100: 0, 10: 3, 5: 4}, 45)",
+    [
+     [
+      10,
+      10,
+      10,
+      5,
+      5,
+      5
+     ],
+     [
+      0,
+      0,
+      1
+     ]
+    ]
+   ],
+   [
+    "vending.change",
+    "change_from({20: 3, 5: 1}, 30)",
+    [
+     null,
+     [
+      3,
+      1
+     ]
+    ]
+   ],
+   [
+    "vending.change",
+    "change_from({20: 3, 5: 1}, 0)",
+    [
+     [],
+     [
+      3,
+      1
+     ]
+    ]
+   ],
+   [
+    "vending.change",
+    "change_from({2: 1, 1: 2}, 5)",
+    [
+     null,
+     [
+      1,
+      2
+     ]
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "moving-average",
+  "goal": "moving_average leaves out the last group of values: with size 2, the values 1, 3, 5 should give 2 and 4. With fewer values than size the result is an empty list.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "trend.py": "def moving_average(values, size):\n    \"\"\"Return the average of every group of size neighbouring values.\"\"\"\n    averages = []\n    for start in range(len(values) - size):\n        window = values[start:start + size]\n        averages.append(sum(window) / size)\n    return averages\n\n\ndef is_rising(values, size):\n    \"\"\"Tell whether the last average is higher than the first.\"\"\"\n    averages = moving_average(values, size)\n    return len(averages) > 1 and averages[-1] > averages[0]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom trend import is_rising, moving_average\n\n\nclass Test(unittest.TestCase):\n    def test_last_group(self):\n        self.assertEqual(moving_average([1, 3, 5], 2), [2, 4])\n\n    def test_one_group(self):\n        self.assertEqual(moving_average([2, 4, 6], 3), [4])\n\n    def test_too_few(self):\n        self.assertEqual(moving_average([1], 2), [])\n\n    def test_rising(self):\n        self.assertTrue(is_rising([1, 1, 7], 2))\n"
+  },
+  "held": [
+   [
+    "trend",
+    "moving_average([4, 8, 12, 0], 1)",
+    [
+     4,
+     8,
+     12,
+     0
+    ]
+   ],
+   [
+    "trend",
+    "moving_average([1, 2, 3, 4, 10], 4)",
+    [
+     2.5,
+     4.75
+    ]
+   ],
+   [
+    "trend",
+    "[moving_average([], 3), is_rising([5, 5, 1], 2)]",
+    [
+     [],
+     false
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "camel-keys",
+  "goal": "camelKeys only changes the keys at the top level. It should change the keys of objects at every level, including objects inside arrays, and it should also accept an array as the data itself. Values that are text, numbers, true, false or null stay exactly as they are.",
+  "check": "node --test",
+  "files": {
+   "src/keys.js": "// Turn \"first_name\" into \"firstName\".\nfunction toCamel(key) {\n  return key.replace(/_([a-z0-9])/g, (match, letter) => letter.toUpperCase());\n}\n\n// Return a copy of an object with all its keys in camel case.\nfunction camelKeys(data) {\n  const result = {};\n  for (const [key, value] of Object.entries(data)) {\n    result[toCamel(key)] = value;\n  }\n  return result;\n}\n\nmodule.exports = { toCamel, camelKeys };\n",
+   "src/reply.js": "const { camelKeys } = require('./keys');\n\n// Turn the text that the server sent into an object.\nfunction parseReply(text) {\n  return camelKeys(JSON.parse(text));\n}\n\nmodule.exports = { parseReply };\n",
+   "test/keys.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { camelKeys } = require('../src/keys');\nconst { parseReply } = require('../src/reply');\n\ntest('nested objects', () => {\n  assert.deepStrictEqual(camelKeys({ home_address: { post_code: 'a_b' } }), { homeAddress: { postCode: 'a_b' } });\n});\n\ntest('objects in arrays', () => {\n  assert.deepStrictEqual(camelKeys({ my_pets: [{ pet_name: 'Rex' }, 'big_cat'] }), { myPets: [{ petName: 'Rex' }, 'big_cat'] });\n});\n\ntest('array and null', () => {\n  assert.deepStrictEqual(parseReply('[{\"is_new\": true, \"last_seen\": null}]'), [{ isNew: true, lastSeen: null }]);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "JSON.stringify(require('./src/keys').camelKeys({ a_b: { c_d: [{ e_f: [[{ g_h: 1 }]] }] } }))",
+    "{\"aB\":{\"cD\":[{\"eF\":[[{\"gH\":1}]]}]}}"
+   ],
+   [
+    "js",
+    "JSON.stringify(require('./src/reply').parseReply('[1, \"x_y\", null, {\"p_q\": false}]'))",
+    "[1,\"x_y\",null,{\"pQ\":false}]"
+   ],
+   [
+    "js",
+    "JSON.stringify(require('./src/keys').camelKeys({ no_items: [], no_data: {} }).noItems)",
+    "[]"
+   ]
+  ]
+ },
+ {
+  "id": "isbn-check",
+  "goal": "Some correct ISBNs are rejected because check_digit returns 10 when the total is a multiple of 10. In that case the check digit should be 0.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "isbn.py": "def check_digit(first_twelve):\n    \"\"\"Return the last digit of an ISBN-13, given its first twelve digits.\"\"\"\n    total = 0\n    for position, digit in enumerate(first_twelve):\n        weight = 1 if position % 2 == 0 else 3\n        total += int(digit) * weight\n    return 10 - total % 10\n\n\ndef is_valid(isbn):\n    \"\"\"Check an ISBN-13, which may be written with dashes.\"\"\"\n    digits = isbn.replace(\"-\", \"\")\n    if len(digits) != 13 or not digits.isdigit():\n        return False\n    return check_digit(digits[:12]) == int(digits[12])\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom isbn import check_digit, is_valid\n\n\nclass Test(unittest.TestCase):\n    def test_zero(self):\n        self.assertEqual(check_digit(\"978000000004\"), 0)\n        self.assertTrue(is_valid(\"978-0-00-000004-0\"))\n\n    def test_other_digit(self):\n        self.assertEqual(check_digit(\"978030640615\"), 7)\n\n    def test_invalid(self):\n        self.assertFalse(is_valid(\"9780306406158\"))\n"
+  },
+  "held": [
+   [
+    "isbn",
+    "check_digit(\"000000000000\")",
+    0
+   ],
+   [
+    "isbn",
+    "check_digit(\"910000000000\")",
+    8
+   ],
+   [
+    "isbn",
+    "[is_valid(\"9180000000000\"), is_valid(\"978-0-306-40615-7\"), is_valid(\"9180000000001\")]",
+    [
+     true,
+     true,
+     false
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "file-patterns",
+  "goal": "In matches, * should stand for any number of characters (also none) except /, ** for any number of characters (also none) including /, and ? for exactly one character except /. Every other character in a pattern, such as a dot or a plus, should stand only for itself, and the pattern must fit the whole path. In filterFiles a pattern that starts with ! leaves out all files that fit the rest of it, wherever it is in the list of patterns.",
+  "check": "node --test",
+  "files": {
+   "src/files.js": "const { matches } = require('./match');\n\n// Return the paths that fit at least one of the patterns.\nfunction filterFiles(paths, patterns) {\n  return paths.filter((path) => patterns.some((pattern) => matches(pattern, path)));\n}\n\nmodule.exports = { filterFiles };\n",
+   "src/match.js": "// Tell whether a whole file path fits a pattern such as \"*.js\".\nfunction matches(pattern, path) {\n  const regex = new RegExp('^' + pattern.replaceAll('*', '.*') + '$');\n  return regex.test(path);\n}\n\nmodule.exports = { matches };\n",
+   "test/files.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { filterFiles } = require('../src/files');\nconst { matches } = require('../src/match');\n\ntest('one star stays in the folder', () => {\n  assert.strictEqual(matches('src/*.js', 'src/a.js'), true);\n  assert.strictEqual(matches('src/*.js', 'src/lib/a.js'), false);\n});\n\ntest('two stars go deeper', () => {\n  assert.strictEqual(matches('src/**.js', 'src/lib/a.js'), true);\n});\n\ntest('question mark and dot', () => {\n  assert.strictEqual(matches('a?.txt', 'ab.txt'), true);\n  assert.strictEqual(matches('a?.txt', 'a.txt'), false);\n  assert.strictEqual(matches('a.txt', 'abtxt'), false);\n});\n\ntest('leaving files out', () => {\n  assert.deepStrictEqual(filterFiles(['a.js', 'b.js', 'c.css'], ['!b.*', '*.js']), ['a.js']);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "[['a+b(1).md', 'a+b(1).md'], ['x?y', 'x/y'], ['**', 'a/b/c'], ['*', 'a/b'], ['lib/*', 'lib/'], ['?', ''], ['a.*', 'ba.js']].map(([p, f]) => require('./src/match').matches(p, f)).join()",
+    "true,false,true,false,true,false,false"
+   ],
+   [
+    "js",
+    "require('./src/files').filterFiles(['docs/a.md', 'docs/x/b.md', 'src/c.js', 'src/t/d.js'], ['docs/*.md', 'src/**', '!**/t/*']).join()",
+    "docs/a.md,src/c.js"
+   ],
+   [
+    "js",
+    "require('./src/files').filterFiles(['one.js', 'two.js', 'one.ts'], ['*.js', '!one.*', '*.ts']).join()",
+    "two.js"
+   ]
+  ]
+ },
+ {
+  "id": "same-contact",
+  "goal": "The same person gets into the contact list twice when the email address is typed with different capitals. Store email addresses in small letters, so that addresses that differ only in capitals or in spaces around them count as the same and only the first contact is kept.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "contacts/clean.py": "def clean_email(email):\n    \"\"\"Return the email address in the form in which we store it.\"\"\"\n    return email.strip()\n\n\ndef clean_phone(phone):\n    \"\"\"Return the phone number without spaces or dashes.\"\"\"\n    return phone.replace(\" \", \"\").replace(\"-\", \"\")\n",
+   "contacts/book.py": "from contacts.clean import clean_email\n\n\ndef add_contact(contacts, name, email):\n    \"\"\"Add a contact and return True, or return False if the email is known.\"\"\"\n    email = clean_email(email)\n    for contact in contacts:\n        if contact[\"email\"] == email:\n            return False\n    contacts.append({\"name\": name, \"email\": email})\n    return True\n\n\ndef import_contacts(rows):\n    \"\"\"Build a contact list from [name, email] rows.\"\"\"\n    contacts = []\n    for name, email in rows:\n        add_contact(contacts, name, email)\n    return contacts\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom contacts.book import add_contact, import_contacts\n\n\nclass Test(unittest.TestCase):\n    def test_capitals(self):\n        self.assertEqual(import_contacts([[\"Ann\", \"Ann@Mail.com\"], [\"A.\", \"ann@mail.com\"]]), [{\"name\": \"Ann\", \"email\": \"ann@mail.com\"}])\n\n    def test_spaces(self):\n        contacts = []\n        self.assertTrue(add_contact(contacts, \"Bo\", \" bo@x.org \"))\n        self.assertFalse(add_contact(contacts, \"Bo\", \"BO@x.org\"))\n"
+  },
+  "held": [
+   [
+    "contacts.book",
+    "import_contacts([[\"Cy\", \"cy@a.com\"], [\"Di\", \"DI@a.com \"], [\"CY\", \" CY@A.COM\"], [\"Di 2\", \"di2@a.com\"]])",
+    [
+     {
+      "name": "Cy",
+      "email": "cy@a.com"
+     },
+     {
+      "name": "Di",
+      "email": "di@a.com"
+     },
+     {
+      "name": "Di 2",
+      "email": "di2@a.com"
+     }
+    ]
+   ],
+   [
+    "contacts.clean",
+    "clean_email(\"  Joe.Bloggs@Example.ORG\")",
+    "joe.bloggs@example.org"
+   ]
+  ]
+ },
+ {
+  "id": "morse-words",
+  "goal": "Morse messages lose the gaps between words. encode should put one space between letters and \" / \" (space, slash, space) between words, so \"hi me\" gives \".... .. / -- .\", and decode should turn that back into \"HI ME\".",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "morse/table.py": "CODES = {\n    \"A\": \".-\", \"B\": \"-...\", \"C\": \"-.-.\", \"D\": \"-..\", \"E\": \".\", \"F\": \"..-.\",\n    \"G\": \"--.\", \"H\": \"....\", \"I\": \"..\", \"J\": \".---\", \"K\": \"-.-\", \"L\": \".-..\",\n    \"M\": \"--\", \"N\": \"-.\", \"O\": \"---\", \"P\": \".--.\", \"Q\": \"--.-\", \"R\": \".-.\",\n    \"S\": \"...\", \"T\": \"-\", \"U\": \"..-\", \"V\": \"...-\", \"W\": \".--\", \"X\": \"-..-\",\n    \"Y\": \"-.--\", \"Z\": \"--..\",\n}\nLETTERS = {code: letter for letter, code in CODES.items()}\n",
+   "morse/codec.py": "from morse.table import CODES, LETTERS\n\n\ndef encode_word(word):\n    return \" \".join(CODES[letter] for letter in word.upper())\n\n\ndef decode_word(code):\n    return \"\".join(LETTERS[part] for part in code.split(\" \"))\n\n\ndef encode(text):\n    \"\"\"Turn words of letters, with one space between them, into Morse code.\"\"\"\n    return encode_word(text.replace(\" \", \"\"))\n\n\ndef decode(code):\n    \"\"\"Turn Morse code back into capital letters.\"\"\"\n    return decode_word(code)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom morse.codec import decode, encode\n\n\nclass Test(unittest.TestCase):\n    def test_encode_words(self):\n        self.assertEqual(encode(\"hi me\"), \".... .. / -- .\")\n\n    def test_decode_words(self):\n        self.assertEqual(decode(\".... .. / -- .\"), \"HI ME\")\n\n    def test_one_word(self):\n        self.assertEqual(encode(\"SOS\"), \"... --- ...\")\n        self.assertEqual(decode(\"... --- ...\"), \"SOS\")\n"
+  },
+  "held": [
+   [
+    "morse.codec",
+    "encode(\"go to it\")",
+    "--. --- / - --- / .. -"
+   ],
+   [
+    "morse.codec",
+    "decode(\".- / -... / -.-.\")",
+    "A B C"
+   ],
+   [
+    "morse.codec",
+    "decode(encode(\"the quick brown fox\"))",
+    "THE QUICK BROWN FOX"
+   ]
+  ]
+ },
+ {
+  "id": "knight-moves",
+  "goal": "knightMoves never offers a square in column h or in row 8. The board has columns a to h and rows 1 to 8, and every square on it that the knight can jump to should be listed.",
+  "check": "node --test",
+  "files": {
+   "src/knight.js": "const COLUMNS = 'abcdefgh';\nconst JUMPS = [\n  [1, 2], [2, 1], [2, -1], [1, -2],\n  [-1, -2], [-2, -1], [-2, 1], [-1, 2],\n];\n\n// Return the squares a knight can reach, in alphabetical order.\nfunction knightMoves(square) {\n  const col = COLUMNS.indexOf(square[0]);\n  const row = Number(square[1]) - 1;\n  const moves = [];\n  for (const [dx, dy] of JUMPS) {\n    const x = col + dx;\n    const y = row + dy;\n    if (x >= 0 && x < 7 && y >= 0 && y < 7) {\n      moves.push(COLUMNS[x] + (y + 1));\n    }\n  }\n  return moves.sort();\n}\n\nmodule.exports = { knightMoves };\n",
+   "test/knight.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { knightMoves } = require('../src/knight');\n\ntest('near the right edge', () => {\n  assert.deepStrictEqual(knightMoves('g1'), ['e2', 'f3', 'h3']);\n});\n\ntest('near the top', () => {\n  assert.deepStrictEqual(knightMoves('a7'), ['b5', 'c6', 'c8']);\n});\n\ntest('corner', () => {\n  assert.deepStrictEqual(knightMoves('a1'), ['b3', 'c2']);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/knight').knightMoves('f6').join()",
+    "d5,d7,e4,e8,g4,g8,h5,h7"
+   ],
+   [
+    "js",
+    "require('./src/knight').knightMoves('h8').join()",
+    "f7,g6"
+   ],
+   [
+    "js",
+    "require('./src/knight').knightMoves('h6').join()",
+    "f5,f7,g4,g8"
+   ]
+  ]
+ },
+ {
+  "id": "shared-manager",
+  "goal": "common_manager only finds a shared manager when both people have the same direct manager. It should return the closest person who is above both of them at any level, or None if there is nobody; people are not above themselves, so for someone and their own manager the answer is someone above that manager. Our data sometimes contains a loop, where following the managers leads back to someone already met, and chain then crashes: it should stop before listing anyone twice and never list the person it was asked about.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "staff/chain.py": "def chain(managers, person):\n    \"\"\"List the managers above a person, starting with the direct one.\n\n    managers maps each person to their manager, or to None at the top.\n    \"\"\"\n    boss = managers.get(person)\n    if boss is None:\n        return []\n    return [boss] + chain(managers, boss)\n",
+   "staff/shared.py": "from staff.chain import chain\n\n\ndef common_manager(managers, first, second):\n    \"\"\"Return the closest manager that two people share, or None.\"\"\"\n    boss = managers.get(first)\n    if boss is not None and boss == managers.get(second):\n        return boss\n    return None\n\n\ndef reports_to(managers, person, boss):\n    return boss in chain(managers, person)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom staff.chain import chain\nfrom staff.shared import common_manager, reports_to\n\nORG = {\"ann\": None, \"bob\": \"ann\", \"cat\": \"ann\", \"dan\": \"bob\", \"eve\": \"bob\", \"fay\": \"eve\", \"gus\": None}\nLOOP = {\"a\": \"b\", \"b\": \"c\", \"c\": \"a\", \"d\": \"a\"}\n\n\nclass Test(unittest.TestCase):\n    def test_same_manager(self):\n        self.assertEqual(common_manager(ORG, \"dan\", \"eve\"), \"bob\")\n\n    def test_different_levels(self):\n        self.assertEqual(common_manager(ORG, \"fay\", \"cat\"), \"ann\")\n        self.assertEqual(common_manager(ORG, \"fay\", \"dan\"), \"bob\")\n\n    def test_own_manager(self):\n        self.assertEqual(common_manager(ORG, \"dan\", \"bob\"), \"ann\")\n\n    def test_nobody(self):\n        self.assertIsNone(common_manager(ORG, \"dan\", \"gus\"))\n\n    def test_loop(self):\n        self.assertEqual(chain(LOOP, \"a\"), [\"b\", \"c\"])\n        self.assertEqual(chain(LOOP, \"d\"), [\"a\", \"b\", \"c\"])\n        self.assertFalse(reports_to(LOOP, \"a\", \"d\"))\n"
+  },
+  "held": [
+   [
+    "staff.shared",
+    "[common_manager({\"ann\": None, \"bob\": \"ann\", \"cat\": \"ann\", \"dan\": \"bob\", \"eve\": \"bob\", \"fay\": \"eve\", \"gus\": None}, *pair) for pair in ((\"cat\", \"fay\"), (\"fay\", \"eve\"), (\"ann\", \"bob\"), (\"dan\", \"fay\"), (\"gus\", \"ann\"))]",
+    [
+     "ann",
+     "bob",
+     null,
+     "bob",
+     null
+    ]
+   ],
+   [
+    "staff.chain",
+    "[chain({\"a\": \"b\", \"b\": \"c\", \"c\": \"a\", \"d\": \"a\", \"e\": \"c\"}, p) for p in \"bce\"]",
+    [
+     [
+      "c",
+      "a"
+     ],
+     [
+      "a",
+      "b"
+     ],
+     [
+      "c",
+      "a",
+      "b"
+     ]
+    ]
+   ],
+   [
+    "staff.chain",
+    "[chain({\"x\": \"x\", \"y\": \"x\"}, \"x\"), chain({\"x\": \"x\", \"y\": \"x\"}, \"y\"), chain({\"p\": \"q\", \"q\": None}, \"p\")]",
+    [
+     [],
+     [
+      "x"
+     ],
+     [
+      "q"
+     ]
+    ]
+   ],
+   [
+    "staff.shared",
+    "common_manager({\"a\": \"b\", \"b\": \"a\", \"c\": \"a\", \"d\": \"c\"}, \"d\", \"c\")",
+    "a"
+   ]
+  ]
+ },
+ {
+  "id": "sensor-gaps",
+  "goal": "The sensor now sends None when a reading is missing. summary should leave the missing readings out of all three figures, and when there are no readings left, or none at all, lowest, highest and average should all be None.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "sensor.py": "def average(numbers):\n    return sum(numbers) / len(numbers)\n\n\ndef summary(readings):\n    \"\"\"Return the lowest, highest and average reading of a sensor.\"\"\"\n    return {\n        \"lowest\": min(readings),\n        \"highest\": max(readings),\n        \"average\": average(readings),\n    }\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom sensor import summary\n\n\nclass Test(unittest.TestCase):\n    def test_missing(self):\n        self.assertEqual(summary([4, None, 8]), {\"lowest\": 4, \"highest\": 8, \"average\": 6})\n\n    def test_all_missing(self):\n        self.assertEqual(summary([None, None]), {\"lowest\": None, \"highest\": None, \"average\": None})\n\n    def test_complete(self):\n        self.assertEqual(summary([1, 2, 3]), {\"lowest\": 1, \"highest\": 3, \"average\": 2})\n"
+  },
+  "held": [
+   [
+    "sensor",
+    "summary([])",
+    {
+     "lowest": null,
+     "highest": null,
+     "average": null
+    }
+   ],
+   [
+    "sensor",
+    "summary([None, 0, -5, None, 2])",
+    {
+     "lowest": -5,
+     "highest": 2,
+     "average": -1
+    }
+   ],
+   [
+    "sensor",
+    "summary([0, None])",
+    {
+     "lowest": 0,
+     "highest": 0,
+     "average": 0
+    }
+   ]
+  ]
+ },
+ {
+  "id": "comment-censor",
+  "goal": "censor should find banned words in capital or small letters, and only as whole words, so \"Heck!\" is hidden but \"heckler\" is not touched. Replace each banned word by as many stars as it has letters instead of always three. Banned words consist only of letters, and a whole word is one with no letter directly before or after it.",
+  "check": "node --test",
+  "files": {
+   "src/censor.js": "const { BANNED } = require('./words');\n\n// Hide the banned words in a comment.\nfunction censor(text, words = BANNED) {\n  let result = text;\n  for (const word of words) {\n    result = result.split(word).join('***');\n  }\n  return result;\n}\n\nmodule.exports = { censor };\n",
+   "src/words.js": "// Words that we hide in comments.\nconst BANNED = [\n  'darn',\n  'heck',\n  'blast',\n];\n\nmodule.exports = { BANNED };\n",
+   "test/censor.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { censor } = require('../src/censor');\n\ntest('any case', () => {\n  assert.strictEqual(censor('Oh DARN, what the Heck!'), 'Oh ****, what the ****!');\n});\n\ntest('whole words only', () => {\n  assert.strictEqual(censor('a heckler'), 'a heckler');\n});\n\ntest('as many stars as letters', () => {\n  assert.strictEqual(censor('blast it'), '***** it');\n});\n\ntest('own list', () => {\n  assert.strictEqual(censor('no Spam here', ['spam']), 'no **** here');\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/censor').censor('Blast! Darned heck-heck, sandblast (DARN)')",
+    "*****! Darned ****-****, sandblast (****)"
+   ],
+   [
+    "js",
+    "require('./src/censor').censor('Ab abc cab AB.', ['ab'])",
+    "** abc cab **."
+   ],
+   [
+    "js",
+    "require('./src/censor').censor('heck heck heck')",
+    "**** **** ****"
+   ]
+  ]
+ },
+ {
+  "id": "nearest-lift",
+  "goal": "nearest_lift always sends the lowest lift. It should send the working lift that is the fewest floors away, above or below; if two are equally far away, take the one that comes first in the list.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "lifts.py": "def nearest_lift(lifts, floor):\n    \"\"\"Return the name of the working lift to send to a floor, or None.\n\n    lifts is a list of dicts such as {\"name\": \"A\", \"floor\": 3, \"working\": True}.\n    \"\"\"\n    working = [lift for lift in lifts if lift[\"working\"]]\n    if not working:\n        return None\n    best = min(working, key=lambda lift: lift[\"floor\"] - floor)\n    return best[\"name\"]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom lifts import nearest_lift\n\n\ndef lift(name, floor, working=True):\n    return {\"name\": name, \"floor\": floor, \"working\": working}\n\n\nclass Test(unittest.TestCase):\n    def test_above(self):\n        self.assertEqual(nearest_lift([lift(\"A\", 0), lift(\"B\", 7)], 6), \"B\")\n\n    def test_tie(self):\n        self.assertEqual(nearest_lift([lift(\"A\", 8), lift(\"B\", 4)], 6), \"A\")\n\n    def test_broken(self):\n        self.assertEqual(nearest_lift([lift(\"A\", 0), lift(\"B\", 6, False)], 6), \"A\")\n        self.assertIsNone(nearest_lift([], 1))\n"
+  },
+  "held": [
+   [
+    "lifts",
+    "nearest_lift([{\"name\": n, \"floor\": f, \"working\": True} for n, f in ((\"X\", 1), (\"Y\", 9), (\"Z\", 5))], 4)",
+    "Z"
+   ],
+   [
+    "lifts",
+    "nearest_lift([{\"name\": n, \"floor\": f, \"working\": True} for n, f in ((\"X\", -2), (\"Y\", 12), (\"Z\", 9))], 10)",
+    "Z"
+   ],
+   [
+    "lifts",
+    "nearest_lift([{\"name\": n, \"floor\": f, \"working\": w} for n, f, w in ((\"X\", 3, False), (\"Y\", 5, True), (\"Z\", 1, True))], 3)",
+    "Y"
+   ]
+  ]
+ },
+ {
+  "id": "site-visits",
+  "goal": "count_visits counts one visit for every user, however long they stay away. A user's click should start a new visit when it comes more than 30 minutes after that user's previous click; a gap of exactly 30 minutes is still the same visit. The clicks may be in any order, so go by their minutes and not by their place in the list.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "site_stats/clicks.py": "def parse_clicks(lines):\n    \"\"\"Turn lines such as \"ann 125\" into [user, minute] pairs.\"\"\"\n    clicks = []\n    for line in lines:\n        user, minute = line.split()\n        clicks.append([user, int(minute)])\n    return clicks\n",
+   "site_stats/visits.py": "from site_stats.clicks import parse_clicks\n\n\ndef count_visits(clicks):\n    \"\"\"Return a dict with the number of visits by each user.\"\"\"\n    visits = {}\n    for user, minute in clicks:\n        if user not in visits:\n            visits[user] = 1\n    return visits\n\n\ndef visits_in_log(lines):\n    return count_visits(parse_clicks(lines))\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom site_stats.visits import count_visits, visits_in_log\n\n\nclass Test(unittest.TestCase):\n    def test_long_gap(self):\n        self.assertEqual(count_visits([[\"ann\", 0], [\"ann\", 20], [\"ann\", 60]]), {\"ann\": 2})\n\n    def test_exactly_thirty(self):\n        self.assertEqual(count_visits([[\"ann\", 0], [\"ann\", 30], [\"ann\", 60]]), {\"ann\": 1})\n\n    def test_each_user(self):\n        self.assertEqual(visits_in_log([\"ann 0\", \"ben 25\", \"ann 50\"]), {\"ann\": 2, \"ben\": 1})\n\n    def test_any_order(self):\n        self.assertEqual(count_visits([[\"ann\", 50], [\"ann\", 0], [\"ann\", 25]]), {\"ann\": 1})\n"
+  },
+  "held": [
+   [
+    "site_stats.visits",
+    "count_visits([[\"x\", 100], [\"y\", 131], [\"x\", 0], [\"y\", 100], [\"x\", 31], [\"x\", 130]])",
+    {
+     "x": 3,
+     "y": 2
+    }
+   ],
+   [
+    "site_stats.visits",
+    "visits_in_log([\"a 90\", \"a 60\", \"a 30\", \"a 0\", \"b 200\", \"b 9\"])",
+    {
+     "a": 1,
+     "b": 2
+    }
+   ],
+   [
+    "site_stats.visits",
+    "count_visits([])",
+    {}
+   ]
+  ]
+ },
+ {
+  "id": "game-of-life",
+  "goal": "Live cells die too easily in our Game of Life. A live cell should stay alive with two or three live neighbours and die otherwise; a dead cell comes alive with exactly three, as it does now.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "life.py": "def neighbours(grid, row, col):\n    \"\"\"Count the live cells around a cell; outside the grid all is dead.\"\"\"\n    count = 0\n    for r in range(max(row - 1, 0), min(row + 2, len(grid))):\n        for c in range(max(col - 1, 0), min(col + 2, len(grid[0]))):\n            if (r, c) != (row, col) and grid[r][c] == \"#\":\n                count += 1\n    return count\n\n\ndef next_cell(alive, count):\n    if alive:\n        return count == 3\n    return count == 3\n\n\ndef step(grid):\n    \"\"\"Return the next generation; \"#\" is a live cell and \".\" a dead one.\"\"\"\n    return [\n        \"\".join(\n            \"#\" if next_cell(cell == \"#\", neighbours(grid, row, col)) else \".\"\n            for col, cell in enumerate(line)\n        )\n        for row, line in enumerate(grid)\n    ]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom life import next_cell, step\n\n\nclass Test(unittest.TestCase):\n    def test_blinker(self):\n        self.assertEqual(step([\".....\", \".###.\", \".....\"]), [\"..#..\", \"..#..\", \"..#..\"])\n\n    def test_two_neighbours(self):\n        self.assertTrue(next_cell(True, 2))\n        self.assertFalse(next_cell(False, 2))\n\n    def test_block(self):\n        self.assertEqual(step([\"##\", \"##\"]), [\"##\", \"##\"])\n"
+  },
+  "held": [
+   [
+    "life",
+    "[[next_cell(alive, n) for n in range(6)] for alive in (True, False)]",
+    [
+     [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+     ],
+     [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+     ]
+    ]
+   ],
+   [
+    "life",
+    "step([\".#..\", \"#.#.\", \".#..\"])",
+    [
+     ".#..",
+     "#.#.",
+     ".#.."
+    ]
+   ],
+   [
+    "life",
+    "step([\"#..\", \".#.\", \"..#\"])",
+    [
+     "...",
+     ".#.",
+     "..."
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "price-changes",
+  "goal": "Add a file shop/changes.py with a function price_changes(old, new) that compares two dicts of name to price. It returns a dict with three keys: \"added\", a list of the names only in new; \"removed\", a list of the names only in old; and \"changed\", a dict from each name whose price differs to a list [old price, new price]. Both lists are in alphabetical order, and names with the same price are not mentioned.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "shop/prices.py": "def parse_prices(text):\n    \"\"\"Read lines such as \"tea=250\" into a dict of name to price in cents.\"\"\"\n    prices = {}\n    for line in text.splitlines():\n        if line.strip():\n            name, price = line.split(\"=\")\n            prices[name.strip()] = int(price)\n    return prices\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom shop.changes import price_changes\nfrom shop.prices import parse_prices\n\n\nclass Test(unittest.TestCase):\n    def test_all_kinds(self):\n        old = parse_prices(\"tea=250\\nmilk=90\\nrice=120\")\n        new = parse_prices(\"tea=275\\nrice=120\\nsalt=40\\nbread=180\")\n        self.assertEqual(price_changes(old, new), {\"added\": [\"bread\", \"salt\"], \"removed\": [\"milk\"], \"changed\": {\"tea\": [250, 275]}})\n\n    def test_no_changes(self):\n        self.assertEqual(price_changes({\"tea\": 1}, {\"tea\": 1}), {\"added\": [], \"removed\": [], \"changed\": {}})\n"
+  },
+  "held": [
+   [
+    "shop.changes",
+    "price_changes({\"z\": 5, \"b\": 0, \"k\": 2, \"a\": 1}, {\"k\": 3, \"b\": 7})",
+    {
+     "added": [],
+     "removed": [
+      "a",
+      "z"
+     ],
+     "changed": {
+      "k": [
+       2,
+       3
+      ],
+      "b": [
+       0,
+       7
+      ]
+     }
+    }
+   ],
+   [
+    "shop.changes",
+    "price_changes({}, {\"y\": 1, \"x\": 0, \"w\": 2})",
+    {
+     "added": [
+      "w",
+      "x",
+      "y"
+     ],
+     "removed": [],
+     "changed": {}
+    }
+   ],
+   [
+    "shop.changes",
+    "price_changes({\"free\": 0}, {\"free\": 0, \"one\": 1})",
+    {
+     "added": [
+      "one"
+     ],
+     "removed": [],
+     "changed": {}
+    }
+   ]
+  ]
+ },
+ {
+  "id": "quiz-pass-rate",
+  "goal": "Add a function pass_rate(scores, pass_mark) to quiz.py that returns the percentage of scores that are equal to or above pass_mark, as a whole number rounded down. Return 0 when there are no scores.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "quiz.py": "def score(answers, correct):\n    \"\"\"Return the number of answers that are right.\"\"\"\n    return sum(1 for given, right in zip(answers, correct) if given == right)\n\n\ndef best_score(scores):\n    return max(scores) if scores else 0\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nimport quiz\n\n\nclass Test(unittest.TestCase):\n    def test_half(self):\n        self.assertEqual(quiz.pass_rate([3, 5, 8, 9], 6), 50)\n\n    def test_rounded_down(self):\n        self.assertEqual(quiz.pass_rate([6, 7, 1], 6), 66)\n\n    def test_no_scores(self):\n        self.assertEqual(quiz.pass_rate([], 6), 0)\n"
+  },
+  "held": [
+   [
+    "quiz",
+    "pass_rate([1, 2, 3, 4, 5, 6], 2)",
+    83
+   ],
+   [
+    "quiz",
+    "pass_rate([10, 10], 10)",
+    100
+   ],
+   [
+    "quiz",
+    "[pass_rate([1, 2], 3), pass_rate([4, 1, 1, 4, 4, 4, 4, 4], 4)]",
+    [
+     0,
+     75
+    ]
+   ]
+  ]
+ }
+]
