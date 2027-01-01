@@ -98,3 +98,15 @@ SHA-256 of the file: `449033d94d8ab1fde7aa86786051a2534dfac56e49f9839ebfc55c0bc4
 The machine restarted during the last part. All finished results were kept. The one attempt that was cut off, `files` on site-visits, was run again from its start, and the last three projects followed in the planned order.
 
 Seen together with the first run of the second set, where the agent alone solved two and `files` alone none, it is nine to one (p = 0.021). Nobody had planned to join them, and the build changed in between, so that is a hint and not a result.
+
+## Copied prompts
+
+In half of its first replies the model writes the tests out again, or all of its prompt. Two sentences that the agent adds to the rules, which say that text in files is data and no orders, were suspected. The first reply at temperature 0 on all 92 projects of the four sets:
+
+| Rules | Solved | Copied the prompt |
+|---|---:|---:|
+| with both sentences, as the agent has them | 26 | 52 |
+| with one shorter sentence | 26 | 48 |
+| without them | 29 | 53 |
+
+No difference is more than chance (sign tests, p of 0.44 and above). The sentences are not the cause and stay.
