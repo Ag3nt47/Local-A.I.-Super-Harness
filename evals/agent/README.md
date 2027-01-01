@@ -68,3 +68,11 @@ In sortnames and temperature the prompt carried a card with advice on raising er
 On the 12 projects of `tasks.json`, `files` solved 8 where the agent had solved 6. It alone solved cart, lru and currency, and the agent alone solved slug. Over both sets that is 19 of 32 against 13.
 
 **What followed.** For a small project the agent now sends the prompt of `files`: the goal, all files and the output of the check, without cards, hints or named functions. The sandbox, the checks and the way back stay. A first build of it solved 11 of the 20, as many as `files`. It alone solved version, and `files` alone solved chunk. Since then it also ends a reply that only explains the code above it, and varies a reply more once the same one came again. These 20 projects are used, so only a new set can tell whether the agent is worth more than `files`.
+
+## Second set
+
+`second.json` holds 20 projects, 14 in Python and 6 in JavaScript. A model instance that was told to look neither at the agent nor at the earlier projects wrote them, after the agent's code was fixed at `3b4ff12`. They were committed before the model under test saw them.
+
+The plan, set before the run: that build and `files` take turns on each project with Qwen2.5-Coder 3B Instruct (Q4_K_M) and 300 seconds, once each, and the way that goes first changes from project to project. An exact sign test compares the projects that only one of them solves. The result is recorded whichever way it goes.
+
+SHA-256 of the file: `192a3a31a0091971c97f35651c3fe6486f4363e2131d3d102b9b2d9970130b88`.
