@@ -50,3 +50,11 @@ The agent was repaired while its failures on `tasks.json` were read, so that set
 The plan, set before the run: 0.6.4 and the plain loop take turns on each project with Qwen2.5-Coder 3B Instruct (Q4_K_M) and 300 seconds, once each. An exact sign test compares the projects that only one of them solves. The result is recorded whichever way it goes. Once failures here have been read to change the agent, this set counts as used too.
 
 SHA-256 of the file: `021ca3efa985f60e5c15eb422a8611b0418d6995a010c9839d01dbae7f0c1a10`.
+
+**Result: the agent solved 7 of 20 and the plain loop none** (exact sign test, p = 0.016). The agent solved leap, stock, flatten, tree, defaults, bank and retry, six of them within 52 seconds and bank in 106. Three things limit what this says.
+
+- **The plain loop is a weak rival with this model.** We replayed four of its failures. It repeats an edit that cannot work, changes the tests, or writes new code outside the tool format, where it is lost. So part of the lead comes from not asking a small model for JSON.
+- **Two of the 13 failures were a fault of the agent.** In search and chunk the code under test runs for ever, so a check takes 20 seconds. The model server closed the idle connection meanwhile, and 0.6.4 gave up on its first request. Both count as failures. Each request now opens its own connection.
+- **One claim was wrong.** In version the agent reported success because the project's own tests passed, and a hidden case failed.
+
+Because of the first point a third way, `files`, was added after this result: no tools, the whole project in the prompt, whole files in the reply, and a fresh start with the new test output until the tests pass. It gets the same 300 seconds and its result is recorded here whichever way it goes.

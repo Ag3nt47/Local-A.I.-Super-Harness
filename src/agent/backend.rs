@@ -156,6 +156,18 @@ impl Counts {
     }
 }
 
+/// A check of the project can hold up this client for longer than a server
+/// keeps an idle connection, so each request opens its own.
+fn client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .read_timeout(Duration::from_secs(900))
+        .pool_max_idle_per_host(0)
+        .build()
+}
+
 impl Backend {
     /// Find out what is listening at `base` and agree on a context window.
     /// `want` is the window to request where the server lets us choose.
@@ -173,12 +185,7 @@ impl Backend {
         }
         let base = url.as_str().trim_end_matches('/').to_owned();
         let root = base.trim_end_matches("/v1").to_owned();
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(5))
-            .read_timeout(Duration::from_secs(900))
-            .build()?;
+        let client = client()?;
         let mut out = Self {
             kind: Kind::Other,
             model: model.into(),
@@ -559,6 +566,36 @@ pub(crate) mod tests {
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         (base, seen)
+    }
+
+    /// Like uvicorn, this server closes a connection that is idle for a
+    /// moment. A check that holds up the client hides that from it.
+    #[tokio::test]
+    async fn a_connection_closed_during_a_long_check_is_not_used_again() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                std::thread::spawn(move || {
+                    stream
+                        .set_read_timeout(Some(Duration::from_millis(100)))
+                        .unwrap();
+                    let mut space = [0; 4096];
+                    while matches!(stream.read(&mut space), Ok(n) if n > 0) {
+                        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}");
+                    }
+                });
+            }
+        });
+        let client = client().unwrap();
+        for _ in 0..3 {
+            let reply = client.post(&base).body("{}").send().await.unwrap();
+            assert_eq!(reply.text().await.unwrap(), "{}");
+            // Blocks the only thread, as a check of the project does.
+            std::thread::sleep(Duration::from_millis(300));
+        }
     }
 
     /// What a server with a reply in pieces has noticed.

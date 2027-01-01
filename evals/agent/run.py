@@ -1,10 +1,12 @@
-"""Small projects with failing tests, solved by one local model in two ways.
+"""Small projects with failing tests, solved by one local model in three ways.
 
 plain    a usual tool loop: the whole project and every log in one growing
          conversation, free-form replies, and the model decides when it is done
+files    no tools at all: the model sees the project and the failing tests,
+         answers with whole files, and starts afresh until the tests pass
 harness  `lash work` with the same model, tools and time
 
-Both get the same goal, time limit and sandbox-free checks. The original tests
+All get the same goal, time limit and sandbox-free checks. The original tests
 and extra cases that no model sees decide, never the model or the harness.
 
 A long project (`--tasks`) has milestones. Each counts when its test and its
@@ -150,6 +152,51 @@ def plain(task, folder, args):
     return calls, "limit"
 
 
+FILES = """You fix small projects. Find what is wrong, then write every file that must change.
+Write each file whole: its path alone on a line, then its full content in one code block.
+Do not change the tests."""
+
+
+def written(reply, task):
+    """The files in a reply, by the path above each code block or on its first line."""
+    found = {}
+    sources = [p for p in task["files"] if not p.startswith("test") and p.endswith((".py", ".js")) and task["files"][p]]
+    for block in re.finditer(r"([^\n]*)\n*```[^\n]*\n(.*?)(?:\n```|\Z)", reply, re.S):
+        above, body = block.groups()
+        named = re.search(r"[\w./-]+\.(?:py|js)\b", above) or re.match(r"\s*(?:#|//)\s*([\w./-]+\.(?:py|js))\s*\n", body)
+        path = named.group(named.lastindex or 0).removeprefix("./") if named else sources[0] if len(sources) == 1 else None
+        if path and not path.startswith(("test", "/")) and ".." not in path:
+            found[path] = body.rstrip() + "\n"
+    return found
+
+
+def files(task, folder, args):
+    deadline, calls = time.time() + args.limit, 0
+    while calls < args.calls and time.time() < deadline:
+        failed, log = shell(task["check"], folder)
+        if not failed:
+            return calls, "tests pass"
+        listing = "\n\n".join(f"{p.relative_to(folder)}\n```\n{p.read_text()}```" for p in sorted(folder.rglob("*"))
+                              if p.is_file() and p.stat().st_size)
+        body = {"model": args.model, "temperature": 0 if not calls else 0.5, "seed": calls, "max_tokens": 1200, "stream": False,
+                "messages": [{"role": "system", "content": FILES},
+                             {"role": "user", "content": f"Goal: {task['goal']}\n\n{listing}\n\nThe tests say:\n{log[-2000:]}"}]}
+        request = urllib.request.Request(args.base + "/chat/completions", json.dumps(body).encode(), {"content-type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=max(5, deadline - time.time())) as response:
+                reply = json.load(response)["choices"][0]["message"]["content"] or ""
+        except Exception as why:
+            return calls, type(why).__name__
+        calls += 1
+        for path, text in written(reply, task).items():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_text(text)
+    return calls, "limit"
+
+
+WAYS = {"plain": plain, "files": files}
+
+
 def harness(task, folder, args):
     command = [args.lash, "work", "--project", str(folder), "--base", args.base, "--model", args.model, "--quiet",
                "--check", task["check"], "--budget", str(args.limit), "--limit", "20", "--sandbox", args.sandbox,
@@ -171,7 +218,7 @@ def harness(task, folder, args):
 
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("way", choices=["plain", "harness"])
+    ask.add_argument("way", choices=["plain", "files", "harness"])
     ask.add_argument("--base", default="http://127.0.0.1:11434/v1")
     ask.add_argument("--model", required=True)
     ask.add_argument("--lash", default="target/release/lash")
@@ -181,7 +228,7 @@ def main():
     ask.add_argument("--learn", action="store_true")
     ask.add_argument("--out")
     ask.add_argument("--tasks", nargs="*", default=[str(HERE / "tasks.json")], help="files with tasks or long projects")
-    ask.add_argument("--calls", type=int, default=24, help="replies a plain loop may use")
+    ask.add_argument("--calls", type=int, default=24, help="replies a way other than the harness may use")
     ask.add_argument("--extra", nargs="*", default=[])
     args = ask.parse_args()
     if args.way == "harness":
@@ -199,7 +246,7 @@ def main():
             lay(task, folder)
             ready(args)
             start = time.time()
-            calls, end = (plain if args.way == "plain" else harness)(task, folder, args)
+            calls, end = WAYS.get(args.way, harness)(task, folder, args)
             seconds = round(time.time() - start, 1)
             ready(args)
             score = judge(task, folder)
