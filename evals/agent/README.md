@@ -42,3 +42,11 @@ This is weak evidence. Twelve tasks and one run could give a gap like this by lu
 **The same model after that change: 6 of 12.** The same five and slug, which it finished after 285 of 300 seconds, so another run may well miss it. No edit was refused for prompt text in it any more. The change was made for these tasks after seeing them fail, so this shows that it works here and not that the agent does better on new ones. What is left are mostly wrong fixes: in `currency` the model rewrote `money.py` again and again while the failing line came from `receipt.py`. The plain loop was not run again.
 
 Earlier trials under 200 seconds per task, without a plain loop to compare: Llama 3.2 3B solved one of four tasks and Qwen2.5-Coder 0.5B none of those tried.
+
+## Fresh projects
+
+The agent was repaired while its failures on `tasks.json` were read, so that set can no longer tell how it does on new work. `fresh.json` holds 20 other small projects, 15 in Python and 5 in JavaScript. They were written after 0.6.4 by the same author as the agent's latest changes and committed before any model saw them. A reference solution passes the tests and the hidden cases of each, and the starting code fails.
+
+The plan, set before the run: 0.6.4 and the plain loop take turns on each project with Qwen2.5-Coder 3B Instruct (Q4_K_M) and 300 seconds, once each. An exact sign test compares the projects that only one of them solves. The result is recorded whichever way it goes. Once failures here have been read to change the agent, this set counts as used too.
+
+SHA-256 of the file: `021ca3efa985f60e5c15eb422a8611b0418d6995a010c9839d01dbae7f0c1a10`.

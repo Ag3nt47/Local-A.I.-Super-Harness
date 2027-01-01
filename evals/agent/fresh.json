@@ -1,0 +1,520 @@
+[
+ {
+  "id": "wrap",
+  "goal": "wrap cuts words in half. It must break lines between words, and only a word longer than the width may be cut.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "wrap.py": "def wrap(text, width):\n    \"\"\"The text as a list of lines no longer than width.\"\"\"\n    lines = []\n    while text:\n        lines.append(text[:width])\n        text = text[width:]\n    return lines\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom wrap import wrap\n\n\nclass Test(unittest.TestCase):\n    def test_words(self):\n        self.assertEqual(wrap(\"the quick brown fox\", 10), [\"the quick\", \"brown fox\"])\n\n    def test_long(self):\n        self.assertEqual(wrap(\"a abcdefgh\", 4), [\"a\", \"abcd\", \"efgh\"])\n\n    def test_empty(self):\n        self.assertEqual(wrap(\"\", 5), [])\n"
+  },
+  "held": [
+   [
+    "wrap",
+    "wrap(\"one two three\", 7)",
+    [
+     "one two",
+     "three"
+    ]
+   ],
+   [
+    "wrap",
+    "wrap(\"aa bb cc\", 2)",
+    [
+     "aa",
+     "bb",
+     "cc"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "leap",
+  "goal": "days_in_month gives February 29 days in 1900. Century years are leap years only when 400 divides them.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "dates/__init__.py": "",
+   "dates/leap.py": "def is_leap(year):\n    return year % 4 == 0\n",
+   "dates/month.py": "from dates.leap import is_leap\n\nDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]\n\n\ndef days_in_month(year, month):\n    if month == 2 and is_leap(year):\n        return 29\n    return DAYS[month - 1]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom dates.month import days_in_month\n\n\nclass Test(unittest.TestCase):\n    def test_century(self):\n        self.assertEqual(days_in_month(1900, 2), 28)\n\n    def test_plain(self):\n        self.assertEqual(days_in_month(2024, 2), 29)\n        self.assertEqual(days_in_month(2023, 2), 28)\n\n    def test_april(self):\n        self.assertEqual(days_in_month(2023, 4), 30)\n"
+  },
+  "held": [
+   [
+    "dates.month",
+    "days_in_month(2000, 2)",
+    29
+   ],
+   [
+    "dates.leap",
+    "is_leap(2100)",
+    false
+   ]
+  ]
+ },
+ {
+  "id": "stock",
+  "goal": "Taking more items than there are must raise ValueError and change nothing. Now the count goes below zero.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "stock.py": "class Stock:\n    def __init__(self):\n        self.items = {}\n\n    def add(self, name, count):\n        self.items[name] = self.items.get(name, 0) + count\n\n    def take(self, name, count):\n        self.items[name] = self.items.get(name, 0) - count\n\n    def count(self, name):\n        return self.items.get(name, 0)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom stock import Stock\n\n\nclass Test(unittest.TestCase):\n    def test_take(self):\n        s = Stock()\n        s.add(\"nut\", 5)\n        s.take(\"nut\", 2)\n        self.assertEqual(s.count(\"nut\"), 3)\n\n    def test_too_many(self):\n        s = Stock()\n        s.add(\"nut\", 1)\n        with self.assertRaises(ValueError):\n            s.take(\"nut\", 2)\n        self.assertEqual(s.count(\"nut\"), 1)\n"
+  },
+  "held": [
+   [
+    "stock",
+    "(lambda s: [s.add('a', 2), s.take('a', 2), s.count('a')])(Stock())",
+    [
+     null,
+     null,
+     0
+    ]
+   ],
+   [
+    "stock",
+    "__import__('unittest').TestCase().assertRaises(ValueError, Stock().take, 'x', 1)",
+    null
+   ]
+  ]
+ },
+ {
+  "id": "flatten",
+  "goal": "flatten only opens one level. Lists inside lists must be opened at any depth. Strings stay whole.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "flat.py": "def flatten(items):\n    out = []\n    for item in items:\n        if isinstance(item, list):\n            for inner in item:\n                out.append(inner)\n        else:\n            out.append(item)\n    return out\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom flat import flatten\n\n\nclass Test(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(flatten([1, [2, 3]]), [1, 2, 3])\n\n    def test_deep(self):\n        self.assertEqual(flatten([1, [2, [3, [4]]]]), [1, 2, 3, 4])\n\n    def test_text(self):\n        self.assertEqual(flatten([\"ab\", [\"cd\"]]), [\"ab\", \"cd\"])\n"
+  },
+  "held": [
+   [
+    "flat",
+    "flatten([[[[]]], [[5]], 6])",
+    [
+     5,
+     6
+    ]
+   ],
+   [
+    "flat",
+    "flatten([])",
+    []
+   ]
+  ]
+ },
+ {
+  "id": "query",
+  "goal": "parse_query keeps only the last value of a name that comes twice. Every value must be a list, in the order given. A name without = has the value \"\".",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "query.py": "def parse_query(text):\n    \"\"\"Read a=1&b=2 into a dictionary.\"\"\"\n    out = {}\n    for part in text.split(\"&\"):\n        name, value = part.split(\"=\")\n        out[name] = value\n    return out\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom query import parse_query\n\n\nclass Test(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(parse_query(\"a=1\"), {\"a\": [\"1\"]})\n\n    def test_twice(self):\n        self.assertEqual(parse_query(\"a=1&b=2&a=3\"), {\"a\": [\"1\", \"3\"], \"b\": [\"2\"]})\n\n    def test_bare(self):\n        self.assertEqual(parse_query(\"x&y=1\"), {\"x\": [\"\"], \"y\": [\"1\"]})\n"
+  },
+  "held": [
+   [
+    "query",
+    "parse_query(\"a=&a\")",
+    {
+     "a": [
+      "",
+      ""
+     ]
+    }
+   ],
+   [
+    "query",
+    "parse_query(\"q=5&q=5&z=0\")",
+    {
+     "q": [
+      "5",
+      "5"
+     ],
+     "z": [
+      "0"
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "id": "tree",
+  "goal": "depth counts only the first child of each node. It must give the length of the longest path.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "tree.py": "def depth(node):\n    \"\"\"A node is a pair of a name and a list of children.\"\"\"\n    name, children = node\n    if not children:\n        return 1\n    return 1 + depth(children[0])\n\n\ndef names(node):\n    name, children = node\n    return [name] + [n for child in children for n in names(child)]\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom tree import depth, names\n\n\nclass Test(unittest.TestCase):\n    def test_leaf(self):\n        self.assertEqual(depth((\"a\", [])), 1)\n\n    def test_second(self):\n        self.assertEqual(depth((\"a\", [(\"b\", []), (\"c\", [(\"d\", [])])])), 3)\n\n    def test_names(self):\n        self.assertEqual(names((\"a\", [(\"b\", [])])), [\"a\", \"b\"])\n"
+  },
+  "held": [
+   [
+    "tree",
+    "depth((\"a\", [(\"b\", [(\"x\", [])]), (\"c\", []), (\"d\", [(\"e\", [(\"f\", [])])])]))",
+    4
+   ],
+   [
+    "tree",
+    "names((\"a\", [(\"b\", []), (\"c\", [])]))",
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "login",
+  "goal": "After three wrong passwords in a row the account must be locked, and then even the right password fails. A right password sets the count back to zero.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "auth/__init__.py": "",
+   "auth/account.py": "class Account:\n    def __init__(self, password):\n        self.password = password\n        self.wrong = 0\n        self.locked = False\n",
+   "auth/login.py": "def login(account, password):\n    \"\"\"Whether the password opens the account.\"\"\"\n    if password == account.password:\n        return True\n    account.wrong += 1\n    return False\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom auth.account import Account\nfrom auth.login import login\n\n\nclass Test(unittest.TestCase):\n    def test_right(self):\n        self.assertTrue(login(Account(\"x\"), \"x\"))\n\n    def test_locked(self):\n        a = Account(\"x\")\n        for _ in range(3):\n            self.assertFalse(login(a, \"y\"))\n        self.assertTrue(a.locked)\n        self.assertFalse(login(a, \"x\"))\n\n    def test_reset(self):\n        a = Account(\"x\")\n        login(a, \"y\")\n        login(a, \"y\")\n        self.assertTrue(login(a, \"x\"))\n        self.assertEqual(a.wrong, 0)\n"
+  },
+  "held": [
+   [
+    "auth.login",
+    "(lambda a: [login(a, p) for p in 'yyxyyxyyyx'])(__import__('auth.account', fromlist=['x']).Account('x'))",
+    [
+     false,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "table",
+  "goal": "Columns do not line up. Every column must be as wide as its longest cell, with two spaces between columns and no spaces at the end of a line.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "table.py": "def table(rows):\n    \"\"\"Rows of text as lines of aligned columns.\"\"\"\n    return \"\\n\".join(\" \".join(row) for row in rows)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom table import table\n\n\nclass Test(unittest.TestCase):\n    def test_even(self):\n        self.assertEqual(table([[\"a\", \"b\"], [\"c\", \"d\"]]), \"a  b\\nc  d\")\n\n    def test_wide(self):\n        self.assertEqual(table([[\"name\", \"n\"], [\"x\", \"10\"]]), \"name  n\\nx     10\")\n"
+  },
+  "held": [
+   [
+    "table",
+    "table([[\"a\", \"bbb\", \"c\"], [\"aaaa\", \"b\", \"cc\"]])",
+    "a     bbb  c\naaaa  b    cc"
+   ],
+   [
+    "table",
+    "table([[\"only\"]])",
+    "only"
+   ]
+  ]
+ },
+ {
+  "id": "temperature",
+  "goal": "Add to_kelvin to convert.py and let report show kelvin as a third value, as in \"20.0C 68.0F 293.15K\".",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "convert.py": "def to_fahrenheit(celsius):\n    return celsius * 9 / 5 + 32\n",
+   "report.py": "from convert import to_fahrenheit\n\n\ndef report(celsius):\n    return f\"{celsius:.1f}C {to_fahrenheit(celsius):.1f}F\"\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom convert import to_fahrenheit\nfrom report import report\nimport convert\n\n\nclass Test(unittest.TestCase):\n    def test_kelvin(self):\n        self.assertAlmostEqual(convert.to_kelvin(0), 273.15)\n\n    def test_report(self):\n        self.assertEqual(report(20), \"20.0C 68.0F 293.15K\")\n\n    def test_old(self):\n        self.assertEqual(to_fahrenheit(100), 212)\n"
+  },
+  "held": [
+   [
+    "report",
+    "report(-40)",
+    "-40.0C -40.0F 233.15K"
+   ],
+   [
+    "convert",
+    "round(to_kelvin(-273.15), 2)",
+    0.0
+   ]
+  ]
+ },
+ {
+  "id": "defaults",
+  "goal": "Two orders made one after the other share their items. Each order must have its own list, and a list passed in must not be changed.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "order.py": "class Order:\n    def __init__(self, items=[]):\n        self.items = items\n\n    def add(self, item):\n        self.items.append(item)\n        return self\n\n    def size(self):\n        return len(self.items)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom order import Order\n\n\nclass Test(unittest.TestCase):\n    def test_own(self):\n        Order().add(\"a\")\n        self.assertEqual(Order().size(), 0)\n\n    def test_given(self):\n        mine = [\"a\"]\n        o = Order(mine).add(\"b\")\n        self.assertEqual(o.items, [\"a\", \"b\"])\n        self.assertEqual(mine, [\"a\"])\n"
+  },
+  "held": [
+   [
+    "order",
+    "[Order().add(1).size(), Order().add(2).size(), Order([1, 2]).size()]",
+    [
+     1,
+     1,
+     2
+    ]
+   ],
+   [
+    "order",
+    "(lambda m: [Order(m).add(1).size(), m])([])",
+    [
+     1,
+     []
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "search",
+  "goal": "find never finds the last item of the list, and it can loop for ever on a missing one. It must return the index, or -1.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "search.py": "def find(items, wanted):\n    \"\"\"Binary search in a sorted list.\"\"\"\n    low, high = 0, len(items) - 1\n    while low < high:\n        middle = (low + high) // 2\n        if items[middle] == wanted:\n            return middle\n        if items[middle] < wanted:\n            low = middle\n        else:\n            high = middle\n    return -1\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom search import find\n\n\nclass Test(unittest.TestCase):\n    def test_first(self):\n        self.assertEqual(find([1, 3, 5], 1), 0)\n\n    def test_last(self):\n        self.assertEqual(find([1, 3, 5], 5), 2)\n\n    def test_missing(self):\n        self.assertEqual(find([1, 3, 5], 4), -1)\n"
+  },
+  "held": [
+   [
+    "search",
+    "[find([2, 4, 6, 8], n) for n in range(1, 10)]",
+    [
+     -1,
+     0,
+     -1,
+     1,
+     -1,
+     2,
+     -1,
+     3,
+     -1
+    ]
+   ],
+   [
+    "search",
+    "[find([], 1), find([7], 7)]",
+    [
+     -1,
+     0
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "sortnames",
+  "goal": "names must be sorted by last name, then by first name, and capital letters must not matter.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "people.py": "def sort_names(names):\n    \"\"\"Names such as \"Ada Lovelace\", in the order of a phone book.\"\"\"\n    return sorted(names)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom people import sort_names\n\n\nclass Test(unittest.TestCase):\n    def test_last(self):\n        self.assertEqual(sort_names([\"Bob Adams\", \"Al Brown\", \"Cy Adams\"]), [\"Bob Adams\", \"Cy Adams\", \"Al Brown\"])\n\n    def test_case(self):\n        self.assertEqual(sort_names([\"Al Zed\", \"Bo adams\"]), [\"Bo adams\", \"Al Zed\"])\n"
+  },
+  "held": [
+   [
+    "people",
+    "sort_names([\"ann Lee\", \"Abe lee\", \"Zoe Kay\"])",
+    [
+     "Zoe Kay",
+     "Abe lee",
+     "ann Lee"
+    ]
+   ],
+   [
+    "people",
+    "sort_names([\"Mary Ann Fox\", \"Bo Dee\"])",
+    [
+     "Bo Dee",
+     "Mary Ann Fox"
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "bank",
+  "goal": "transfer takes the money from the first account even when the second account does not exist. It must raise KeyError and change nothing. Too little money raises ValueError.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "bank/__init__.py": "",
+   "bank/book.py": "class Book:\n    def __init__(self, accounts):\n        self.accounts = dict(accounts)\n\n    def withdraw(self, name, amount):\n        if self.accounts[name] < amount:\n            raise ValueError(\"too little money\")\n        self.accounts[name] -= amount\n\n    def deposit(self, name, amount):\n        self.accounts[name] += amount\n",
+   "bank/transfer.py": "def transfer(book, source, target, amount):\n    book.withdraw(source, amount)\n    book.deposit(target, amount)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom bank.book import Book\nfrom bank.transfer import transfer\n\n\nclass Test(unittest.TestCase):\n    def test_moves(self):\n        b = Book({\"a\": 10, \"b\": 0})\n        transfer(b, \"a\", \"b\", 4)\n        self.assertEqual(b.accounts, {\"a\": 6, \"b\": 4})\n\n    def test_missing(self):\n        b = Book({\"a\": 10})\n        with self.assertRaises(KeyError):\n            transfer(b, \"a\", \"x\", 4)\n        self.assertEqual(b.accounts, {\"a\": 10})\n\n    def test_poor(self):\n        b = Book({\"a\": 1, \"b\": 0})\n        with self.assertRaises(ValueError):\n            transfer(b, \"a\", \"b\", 4)\n        self.assertEqual(b.accounts, {\"a\": 1, \"b\": 0})\n"
+  },
+  "held": [
+   [
+    "bank.transfer",
+    "(lambda b: [transfer(b, 'a', 'b', 5), transfer(b, 'b', 'a', 2), b.accounts])(__import__('bank.book', fromlist=['x']).Book({'a': 5, 'b': 0}))",
+    [
+     null,
+     null,
+     {
+      "a": 2,
+      "b": 3
+     }
+    ]
+   ],
+   [
+    "bank.transfer",
+    "(lambda b: [__import__('unittest').TestCase().assertRaises(KeyError, transfer, b, 'x', 'a', 1), b.accounts])(__import__('bank.book', fromlist=['x']).Book({'a': 5}))",
+    [
+     null,
+     {
+      "a": 5
+     }
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "template",
+  "goal": "fill must leave names it does not know as they are, and {{ and }} must stand for single braces.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "template.py": "def fill(text, values):\n    \"\"\"Put values in place of {name}.\"\"\"\n    for name in values:\n        text = text.replace(\"{\" + name + \"}\", str(values[name]))\n    return text.replace(\"{\", \"\").replace(\"}\", \"\")\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom template import fill\n\n\nclass Test(unittest.TestCase):\n    def test_known(self):\n        self.assertEqual(fill(\"Hi {name}!\", {\"name\": \"Al\"}), \"Hi Al!\")\n\n    def test_unknown(self):\n        self.assertEqual(fill(\"{a} {b}\", {\"a\": 1}), \"1 {b}\")\n\n    def test_braces(self):\n        self.assertEqual(fill(\"{{x}} {x}\", {\"x\": 2}), \"{x} 2\")\n"
+  },
+  "held": [
+   [
+    "template",
+    "fill(\"{{a}}\", {\"a\": 1, \"b\": 2})",
+    "{a}"
+   ],
+   [
+    "template",
+    "fill(\"{a}{b}{c}\", {\"a\": \"{b}\", \"b\": \"x\"})",
+    "{b}x{c}"
+   ]
+  ]
+ },
+ {
+  "id": "history",
+  "goal": "Add a new file history.py with a class History. do(value) sets the value, undo() and redo() go back and forward, and value holds the current one, None at first. undo and redo do nothing at the ends. A do after an undo drops what could be redone.",
+  "check": "python3 -m unittest -q",
+  "files": {
+   "README.md": "# editor\n\nSmall parts of a text editor.\n",
+   "cursor.py": "class Cursor:\n    def __init__(self):\n        self.at = 0\n\n    def move(self, steps):\n        self.at = max(0, self.at + steps)\n",
+   "tests/__init__.py": "",
+   "tests/test_it.py": "import unittest\nfrom history import History\n\n\nclass Test(unittest.TestCase):\n    def test_undo(self):\n        h = History()\n        h.do(1)\n        h.do(2)\n        h.undo()\n        self.assertEqual(h.value, 1)\n        h.redo()\n        self.assertEqual(h.value, 2)\n\n    def test_ends(self):\n        h = History()\n        self.assertIsNone(h.value)\n        h.undo()\n        h.do(1)\n        h.redo()\n        self.assertEqual(h.value, 1)\n        h.undo()\n        self.assertIsNone(h.value)\n\n    def test_drop(self):\n        h = History()\n        h.do(1)\n        h.undo()\n        h.do(2)\n        h.redo()\n        self.assertEqual(h.value, 2)\n"
+  },
+  "held": [
+   [
+    "history",
+    "(lambda h: [(getattr(h, c)(*a), h.value)[1] for c, *a in [('do', 1), ('do', 2), ('do', 3), ('undo',), ('undo',), ('do', 9), ('redo',), ('undo',), ('undo',), ('undo',), ('redo',)]])(History())",
+    [
+     1,
+     2,
+     3,
+     2,
+     1,
+     9,
+     9,
+     1,
+     null,
+     null,
+     1
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "chunk",
+  "goal": "chunk drops the items left over at the end. They must come as a last, shorter part. A size below 1 throws a RangeError.",
+  "check": "node --test",
+  "files": {
+   "lib/chunk.js": "function chunk(items, size) {\n  const out = [];\n  for (let i = 0; i + size <= items.length; i += size) {\n    out.push(items.slice(i, i + size));\n  }\n  return out;\n}\n\nmodule.exports = { chunk };\n",
+   "test/chunk.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { chunk } = require('../lib/chunk');\n\ntest('even', () => assert.deepStrictEqual(chunk([1, 2, 3, 4], 2), [[1, 2], [3, 4]]));\ntest('rest', () => assert.deepStrictEqual(chunk([1, 2, 3], 2), [[1, 2], [3]]));\ntest('size', () => assert.throws(() => chunk([1], -1), RangeError));\n"
+  },
+  "held": [
+   [
+    "js",
+    "JSON.stringify(require('./lib/chunk').chunk([1,2,3,4,5,6,7],3))",
+    "[[1,2,3],[4,5,6],[7]]"
+   ],
+   [
+    "js",
+    "JSON.stringify(require('./lib/chunk').chunk([],2))",
+    "[]"
+   ]
+  ]
+ },
+ {
+  "id": "emitter",
+  "goal": "Add once(name, listener) to Emitter. The listener runs for the first event only. off must also remove a listener that was added with once.",
+  "check": "node --test",
+  "files": {
+   "lib/emitter.js": "class Emitter {\n  constructor() {\n    this.listeners = {};\n  }\n\n  on(name, listener) {\n    (this.listeners[name] ||= []).push(listener);\n  }\n\n  off(name, listener) {\n    this.listeners[name] = (this.listeners[name] || []).filter((l) => l !== listener);\n  }\n\n  emit(name, value) {\n    for (const listener of this.listeners[name] || []) listener(value);\n  }\n}\n\nmodule.exports = { Emitter };\n",
+   "test/emitter.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { Emitter } = require('../lib/emitter');\n\ntest('on', () => {\n  const e = new Emitter();\n  const got = [];\n  e.on('a', (v) => got.push(v));\n  e.emit('a', 1);\n  e.emit('a', 2);\n  assert.deepStrictEqual(got, [1, 2]);\n});\ntest('once', () => {\n  const e = new Emitter();\n  const got = [];\n  e.once('a', (v) => got.push(v));\n  e.emit('a', 1);\n  e.emit('a', 2);\n  assert.deepStrictEqual(got, [1]);\n});\ntest('off', () => {\n  const e = new Emitter();\n  const got = [];\n  const f = (v) => got.push(v);\n  e.once('a', f);\n  e.off('a', f);\n  e.emit('a', 1);\n  assert.deepStrictEqual(got, []);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "(()=>{const e=new (require('./lib/emitter').Emitter)();const g=[];e.once('a',v=>g.push('x'+v));e.on('a',v=>g.push('y'+v));e.once('b',v=>g.push('z'+v));e.emit('a',1);e.emit('a',2);e.emit('b',3);e.emit('b',4);return g.join()})()",
+    "x1,y1,y2,z3"
+   ]
+  ]
+ },
+ {
+  "id": "version",
+  "goal": "compare says that 1.10 is older than 1.9. Parts must be compared as numbers, and missing parts count as 0. It returns -1, 0 or 1.",
+  "check": "node --test",
+  "files": {
+   "src/compare.js": "function compare(a, b) {\n  if (a === b) return 0;\n  return a < b ? -1 : 1;\n}\n\nmodule.exports = { compare };\n",
+   "src/newest.js": "const { compare } = require('./compare');\n\nfunction newest(versions) {\n  return [...versions].sort(compare).pop();\n}\n\nmodule.exports = { newest };\n",
+   "test/compare.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { compare } = require('../src/compare');\nconst { newest } = require('../src/newest');\n\ntest('numbers', () => assert.strictEqual(compare('1.10', '1.9'), 1));\ntest('missing', () => assert.strictEqual(compare('1.0', '1'), 0));\ntest('older', () => assert.strictEqual(compare('1.2.3', '1.3'), -1));\ntest('newest', () => assert.strictEqual(newest(['1.9', '1.10', '1.2']), '1.10'));\n"
+  },
+  "held": [
+   [
+    "js",
+    "JSON.stringify([['2','10'],['1.0.0.1','1'],['3.1','3.1.0'],['0.9','1']].map(p=>require('./src/compare').compare(...p)))",
+    "[-1,1,0,-1]"
+   ]
+  ]
+ },
+ {
+  "id": "escape",
+  "goal": "render puts names into HTML as they are. escape must replace &, <, > and \" by &amp;, &lt;, &gt; and &quot;, and render must use it for the name and the title.",
+  "check": "node --test",
+  "files": {
+   "src/escape.js": "function escape(text) {\n  return text.replace('<', '&lt;');\n}\n\nmodule.exports = { escape };\n",
+   "src/render.js": "function render(user) {\n  return `<p title=\"${user.title}\">${user.name}</p>`;\n}\n\nmodule.exports = { render };\n",
+   "test/escape.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { escape } = require('../src/escape');\nconst { render } = require('../src/render');\n\ntest('all', () => assert.strictEqual(escape('<b> & \"c\"'), '&lt;b&gt; &amp; &quot;c&quot;'));\ntest('render', () => assert.strictEqual(render({ name: '<i>', title: 'a\"b' }), '<p title=\"a&quot;b\">&lt;i&gt;</p>'));\n"
+  },
+  "held": [
+   [
+    "js",
+    "require('./src/escape').escape('<<&lt;>>')",
+    "&lt;&lt;&amp;lt;&gt;&gt;"
+   ],
+   [
+    "js",
+    "require('./src/render').render({name:'A & B',title:'x'})",
+    "<p title=\"x\">A &amp; B</p>"
+   ]
+  ]
+ },
+ {
+  "id": "retry",
+  "goal": "retry gives up after the first failure. It must call the function up to the given number of times and throw the last error when all fail.",
+  "check": "node --test",
+  "files": {
+   "src/retry.js": "async function retry(action, times) {\n  try {\n    return await action();\n  } catch (error) {\n    throw error;\n  }\n}\n\nmodule.exports = { retry };\n",
+   "test/retry.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { retry } = require('../src/retry');\n\ntest('later', async () => {\n  let n = 0;\n  const got = await retry(async () => {\n    n += 1;\n    if (n < 3) throw new Error('no');\n    return n;\n  }, 5);\n  assert.strictEqual(got, 3);\n});\ntest('never', async () => {\n  let n = 0;\n  await assert.rejects(retry(async () => {\n    n += 1;\n    throw new Error('no ' + n);\n  }, 2), /no 2/);\n  assert.strictEqual(n, 2);\n});\n"
+  },
+  "held": [
+   [
+    "js",
+    "'');let n=0;require('./src/retry').retry(async()=>{n++;throw new Error('e'+n)},4).catch(e=>process.stdout.write(e.message+n)",
+    "e44"
+   ],
+   [
+    "js",
+    "'');let n=0;require('./src/retry').retry(async()=>++n,4).then(v=>process.stdout.write(String(v)+n)",
+    "11"
+   ]
+  ]
+ }
+]
