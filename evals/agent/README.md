@@ -58,3 +58,9 @@ SHA-256 of the file: `021ca3efa985f60e5c15eb422a8611b0418d6995a010c9839d01dbae7f
 - **One claim was wrong.** In version the agent reported success because the project's own tests passed, and a hidden case failed.
 
 Because of the first point a third way, `files`, was added after this result: no tools, the whole project in the prompt, whole files in the reply, and a fresh start with the new test output until the tests pass. It gets the same 300 seconds and its result is recorded here whichever way it goes.
+
+**The rival without tools did better than the agent: `files` solved 11 of 20.** It solved all seven that 0.6.4 solved, and also temperature, search, sortnames and chunk. With four projects solved by it alone and none by the agent alone, p = 0.125, so this does not prove that it is better. It does show that the agent's extra work did not pay on these projects. It was not run in turns with the agent but after it, on the same machine.
+
+With its own connection for each request the agent also solves search and chunk, which makes 9 of 20 against 11. Only those two projects were run again.
+
+In sortnames and temperature the prompt carried a card with advice on raising errors, which neither project needed. In sortnames the model followed it and refused names of three words, and it copied the card's title into its replies. The failures have now been read, so this set is used.
