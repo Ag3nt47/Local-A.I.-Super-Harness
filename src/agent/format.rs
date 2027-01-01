@@ -418,7 +418,12 @@ pub fn parts_and_end(
     reply: &str,
     known: &dyn Fn(&str) -> bool,
 ) -> (Vec<(Option<String>, String)>, bool) {
-    let (list, open) = fences(reply, known);
+    let (mut list, mut open) = fences(reply, known);
+    // A command or its output beside the code is no part of a file.
+    if list.iter().any(|f| !f.is_output()) {
+        open &= list.last().is_some_and(|f| !f.is_output());
+        list.retain(|f| !f.is_output());
+    }
     let fenced = list.len();
     let (mut out, mut ends_open) = (Vec::new(), false);
     for (at, mut fence) in list.into_iter().enumerate() {
@@ -519,6 +524,16 @@ impl<'a> Fence<'a> {
         let title = || self.title().is_some_and(|t| is_prose(&t));
         matches!(word, "md" | "markdown")
             || self.is_text() && (title() || first.is_some_and(is_prose))
+    }
+
+    /// Whether it is a command to run or what one says, by its label. Under
+    /// the name of a file it may be a script.
+    fn is_output(&self) -> bool {
+        let word = self.info.split_whitespace().next().unwrap_or("");
+        let label = [
+            "bash", "sh", "shell", "console", "output", "log", "diff", "patch",
+        ];
+        label.contains(&word) && self.title().is_none()
     }
 
     /// Whether the opening line does not say that this is code.
@@ -871,6 +886,22 @@ mod tests {
         ] {
             assert_eq!(parts(reply, &known), expected, "{reply}");
         }
+    }
+
+    #[test]
+    fn commands_and_output_beside_the_code_are_left_out() {
+        let code = "app.py\n```\nx = 1\n```\n";
+        let only = vec![(Some("app.py".to_owned()), "x = 1\n".to_owned())];
+        for end in ["```", ""] {
+            let reply = format!("{code}The tests say:\n```bash\nRan 4 tests in 0.001s\n{end}");
+            assert_eq!(
+                parts_and_end(&reply, &|p| p == "app.py"),
+                (only.clone(), false)
+            );
+        }
+        let script = "run.sh\n```sh\necho 1\n```\n";
+        let known = |p: &str| p == "app.py" || p == "run.sh";
+        assert_eq!(parts(&format!("{code}{script}"), &known).len(), 2);
     }
 
     #[test]

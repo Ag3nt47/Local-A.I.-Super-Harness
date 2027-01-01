@@ -76,3 +76,7 @@ On the 12 projects of `tasks.json`, `files` solved 8 where the agent had solved 
 The plan, set before the run: that build and `files` take turns on each project with Qwen2.5-Coder 3B Instruct (Q4_K_M) and 300 seconds, once each, and the way that goes first changes from project to project. An exact sign test compares the projects that only one of them solves. The result is recorded whichever way it goes.
 
 SHA-256 of the file: `192a3a31a0091971c97f35651c3fe6486f4363e2131d3d102b9b2d9970130b88`.
+
+**Result.** The agent solved 4 of 20 and `files` 2. Both solved shift-hours and seat-labels; the agent alone solved log-report and poll. Two projects to none is well within chance (exact sign test, p = 0.5), so this run does not show that the agent is worth more than `files`. They took 5062 and 5405 seconds in all. Each ended once with its tests passing and the hidden cases failing: the agent on library-fines, `files` on overdue-tasks. Most failures were wrong code from the model.
+
+One fault of the agent showed in the traces: when a reply held the same file twice, or a second block without a name, it joined the blocks into one file instead of taking the last whole one.

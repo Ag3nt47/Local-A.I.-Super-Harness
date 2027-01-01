@@ -8,7 +8,11 @@ use super::{
     space::{inside, secretive, Space},
     trim, Result,
 };
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::{BTreeSet, HashSet},
+    fs,
+    path::Path,
+};
 
 pub struct Tool {
     pub name: &'static str,
@@ -117,6 +121,16 @@ pub struct Outcome {
 
 pub const SAME_FILE: &str = "That is what the file holds already.";
 pub const CUT_OFF: &str = "The reply was cut off.\nWrite only the function that changes.";
+
+/// Whether `new` defines all that `old` does, so that it stands in its place.
+fn again(old: &str, new: &str) -> bool {
+    let names = |text: &str| -> HashSet<String> {
+        let list = super::atlas::outline(text);
+        list.into_iter().map(|s| s.name).collect()
+    };
+    let old = names(old);
+    !old.is_empty() && old.is_subset(&names(new))
+}
 
 fn said(text: impl Into<String>) -> Outcome {
     Outcome {
@@ -448,6 +462,8 @@ impl<'a> Kit<'a> {
         let mut put = |path: &str, text: &str| {
             end = Some(path.to_owned());
             match parts.iter_mut().find(|p| p.0 == path) {
+                // A draft, and further down the file as it should be.
+                Some(part) if again(&part.1, text) => part.1 = text.into(),
                 Some(part) => part.1 += &format!("\n{text}"),
                 None => parts.push((path.into(), text.into())),
             }
@@ -476,6 +492,10 @@ impl<'a> Kit<'a> {
                     .map(|p| p.path.clone())
             };
             let mut owners: Vec<Option<String>> = outer.iter().map(|s| owner(&s.name)).collect();
+            // The tests, shown once more beside the code, are not part of it.
+            if blocks.len() > 1 && owners.iter().all(Option::is_none) && self.shows_tests(body) {
+                continue;
+            }
             // Many classes have an `__init__`. One file that has all of the
             // names is meant before several that have some.
             let all = |f: &&String| {
@@ -539,6 +559,19 @@ impl<'a> Kit<'a> {
             }
         }
         Ok((parts, end))
+    }
+
+    /// Whether most lines of a block stand in one file that may not change.
+    fn shows_tests(&self, body: &str) -> bool {
+        let full = |l: &&str| l.chars().filter(|c| c.is_alphanumeric()).count() > 3;
+        let lines: Vec<&str> = body.lines().map(str::trim).filter(full).collect();
+        let mut pages = self.atlas.pages.iter();
+        !lines.is_empty()
+            && pages.any(|p| {
+                let held: HashSet<&str> = p.text.lines().map(str::trim).collect();
+                !self.may_change(&p.path)
+                    && lines.iter().filter(|l| held.contains(*l)).count() * 2 > lines.len()
+            })
     }
 
     /// The call that writes these parts. `cut` says that the reply has no end.
@@ -1294,6 +1327,40 @@ mod tests {
                 .contains('5'),
             "all or none"
         );
+    }
+
+    #[test]
+    fn a_later_version_replaces_a_draft_and_shown_tests_are_left_out() {
+        let s = Scratch::new();
+        let test = "import unittest\nfrom bill import due\n\nclass Test(unittest.TestCase):\n    def test_due(self):\n        self.assertEqual(due(2), 4)\n";
+        s.file("bill.py", "def due(x):\n    return x\n");
+        s.file("tests/test_a.py", test);
+        let (space, cage, gate) = (
+            s.space(),
+            cage::tests::cage(cage::Kind::Off),
+            Gate::default(),
+        );
+        let paths = ["bill.py", "tests/test_a.py"].map(String::from);
+        let mut kit = Kit::new(&space, &cage, &gate, Atlas::scan(&space.tree, &paths));
+        kit.fixed = vec!["tests/test_a.py".into()];
+        let holds = |blocks: &[(Option<&str>, &str)]| {
+            let own = |(n, t): &(Option<&str>, &str)| (n.map(String::from), t.to_string());
+            let blocks: Vec<_> = blocks.iter().map(own).collect();
+            let call = kit.from_blocks(&blocks, &["bill.py".into()], &[]).unwrap();
+            call.text("content").to_owned()
+        };
+        let (draft, last) = (
+            "def due(x):\n    return x + 2\n",
+            "def due(x):\n    return x * 2\n",
+        );
+        let name = Some("bill.py");
+        assert_eq!(holds(&[(name, draft), (name, last)]), last);
+        assert_eq!(holds(&[(None, draft), (None, last)]), last);
+        assert_eq!(holds(&[(None, last), (None, test)]), last);
+        // What only adds to the code above it is kept with it.
+        let more = "def total(x):\n    return due(x) + 1\n";
+        let both = holds(&[(name, last), (name, more)]);
+        assert!(both.contains("x * 2") && both.contains("def total"));
     }
 
     /// A file, a reply and what the file holds after it.
