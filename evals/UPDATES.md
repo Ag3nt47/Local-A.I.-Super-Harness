@@ -4,6 +4,26 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
+SwitchBlade 0.6.4 misreads fewer questions and stays perfect on the completed levels. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records the source trees.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Third wording](restated/README.md) | 7 → 100 | Met | 201.186 → 0.842 | −99.6% | Met |
+| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.427 → 0.585 | +37.1% | Missed |
+| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.573 → 0.734 | +28.1% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.228 → 0.272 | +19.3% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.171 → 0.194 | +12.9% | Missed |
+
+The full Python sample passed 800/800 in 1.377 seconds. The audit of 300 earlier prompts kept 52 correct direct answers with none wrong. The fourth wording was not measured again with a model. The tools still answer 17 of its 100 questions, none wrongly.
+
+**Misread questions.** Of the 329 [trap questions](traps/README.md), 0.6.3 answered 139 wrongly. This build answers none wrongly, gets 23 right and leaves 306 to the model. The rules were written with these questions in view, so this says little about new ones.
+
+**The first run of this candidate failed.** It scored 798 on the full Python sample. The closer checks of the Python sandbox turned two good programs away, one with `del` in a loop over `enumerate` and one with `.format(**values)`. Both causes were repaired and every suite was run again. The table shows the second run.
+
+**The agent.** `lash work` no longer saves a file cut in half when its text holds a code block, as 0.6.3 could do with a README. It also handles replies in which a small model copies the prompt. It has now been [measured with real models](agent/README.md) on 12 small projects. On ten longer projects with a 1.5B model, neither the agent nor the plain loop reached any of the 95 milestones.
+
+### Time limit repair
+
 SwitchBlade 0.6.3 repairs a serious fault of 0.6.0 to 0.6.2 and stays perfect on the completed levels. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records the source trees.
 
 **The fault.** When a check of `lash work` ran past its time limit on Linux, it was stopped with `kill -9 -PID`. The `kill` program of many Linux systems reads that as process -1, every process it may stop, if the number begins with 1. This ended whole CI machines. The group is now ended with a system call, and a test proves that a bystander survives. macOS and Windows were not affected in our checks.

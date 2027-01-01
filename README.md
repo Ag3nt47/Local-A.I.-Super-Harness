@@ -35,22 +35,22 @@ SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ol
 
 On [100 independent short tasks](evals/RESULTS.md), Qwen2.5-Coder-0.5B passed 21 with SwitchBlade 0.2.0, 17 with v0.1.1 and 19 on its own. Total time fell from 144.7 seconds with v0.1.1 to 127.8 seconds. Only one question used a local shortcut. Two earlier comparisons tied on accuracy. Expect results to vary by model and workload.
 
-### 0.6.3 · current results
+### 0.6.4 · current results
 
-**Update from 0.6.0, 0.6.1 or 0.6.2 if you use `lash work` on Linux.** A check that ran past its time limit could stop every process you own. [What happened](evals/UPDATES.md#current-candidate).
+**Update from 0.6.0, 0.6.1 or 0.6.2 if you use `lash work` on Linux.** A check that ran past its time limit could stop every process you own. [What happened](evals/UPDATES.md#time-limit-repair).
 
-[SwitchBlade 0.6.3](evals/UPDATES.md#current-candidate) was measured against 0.5.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first five rows are **development workloads**: the tools were built or widened with those questions in view.
+[SwitchBlade 0.6.4](evals/UPDATES.md#current-candidate) was measured against 0.5.0 on the same shared Linux CPU and local Qwen2.5-Coder-0.5B server. The first five rows are **development workloads**: the tools were built or widened with those questions in view.
 
-| Workload | 0.5.0 | 0.6.3 | Total time |
+| Workload | 0.5.0 | 0.6.4 | Total time |
 |---|---:|---:|---:|
-| [Third wording of the harder tasks](evals/restated/README.md) | 7/100 | 100/100 | 234.235 s → 0.853 s (−99.6%) |
-| [Rewrites of the harder tasks](evals/rewrites/README.md) | 100/100 | 100/100 | 0.503 s → 0.648 s (+28.7%) |
-| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.647 s → 0.800 s (+23.7%) |
-| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.243 s → 0.275 s (+12.8%) |
-| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.193 s → 0.185 s (−4.2%) |
+| [Third wording of the harder tasks](evals/restated/README.md) | 7/100 | 100/100 | 201.186 s → 0.842 s (−99.6%) |
+| [Rewrites of the harder tasks](evals/rewrites/README.md) | 100/100 | 100/100 | 0.427 s → 0.585 s (+37.1%) |
+| [Harder coding, reasoning and general tasks](evals/crucible/README.md) | 100/100 | 100/100 | 0.573 s → 0.734 s (+28.1%) |
+| [Coding, reasoning and general tasks](evals/gauntlet/README.md) | 100/100 | 100/100 | 0.228 s → 0.272 s (+19.3%) |
+| [Paired Python sample](evals/crux/README.md) | 100/100 | 100/100 | 0.171 s → 0.194 s (+12.9%) |
 | [A fourth wording, at first sight](evals/fourth/README.md) | 2/100 | 18/100 | 203.638 s → 179.299 s (−12.0%) |
 
-On the first five workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/repaired-full.jsonl) passed 800/800 in 1.290 seconds.
+On the first five workloads every reply came from a local tool, with none wrong and no model call. The [full Python retest](evals/crux/vetted-full.jsonl) passed 800/800 in 1.377 seconds.
 
 **The last row is the one to read before trusting the others.** It was measured with 0.6.0 and not again since. A new group of authors wrote each question a fourth time, and nobody working on the tools saw their text. The tools answered 17 of those 100, all correctly, where 0.5.0 answered 1. That is real progress on new wording, and it still leaves 83 of 100 to the model. That [fourth wording](evals/fourth/README.md) is the open level.
 
