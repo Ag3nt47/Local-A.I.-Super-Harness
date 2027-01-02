@@ -1,0 +1,248 @@
+[
+ {
+  "id": "general-z01",
+  "prompt": "Could you add up what each district spent on dog walking in April? The price per walk depends on the walk type, and the district is the one the owner lives in. An order is worth walks x price. Ignore orders marked refunded; \"done\" and \"booked\" both count. If a district has owners but no money coming in, still list it, with 0.\n\nOwners\nid,owner,district\nK1,Salma,Eastbank\nK2,Petr,Hightown\nK3,Joyce,Canal Side\nK4,Abel,Eastbank\nK5,Noor,Millfield\nK6,Hugo,Hightown\nK7,Dina,Harbour End\n\nWalk types\ntype,label,price\nQ,Quick loop,8\nS,Standard,13\nL,Long hike,21\nP,Puppy visit,11\n\nOrders\nno,owner,type,walks,status\n1,K2,S,3,done\n2,K5,L,2,refunded\n3,K1,Q,5,done\n4,K3,P,4,booked\n5,K6,L,1,done\n6,K4,S,2,refunded\n7,K4,L,3,booked\n8,K7,Q,2,refunded\n9,K1,P,1,done\n10,K2,Q,6,booked\n11,K5,S,1,done\n12,K3,L,2,refunded\n13,K7,S,3,refunded\n14,K3,S,2,done\n15,K6,P,2,done\n\nI just want the JSON object, district name to total (whole dollars).",
+  "kind": "json",
+  "expect": {
+   "Eastbank": 114,
+   "Hightown": 130,
+   "Canal Side": 70,
+   "Millfield": 13,
+   "Harbour End": 0
+  }
+ },
+ {
+  "id": "general-z02",
+  "prompt": "Help me choose campsites. I only want ones that allow dogs, cost no more than $32 a night and have a review score of at least 8.0. Of those, closest to the lake comes first. If two are the same distance, the cheaper one goes first; if the price is the same too, the one with the better score; and if they still can't be separated, alphabetical order. Give me the first five names as a JSON array, nothing else.\n\ncampsite,dogs,price,score,km_to_lake\nAspen Hollow,yes,28,8.4,1.2\nBirch Point,no,24,9.1,0.3\nCinder Flat,yes,33,8.8,0.4\nDeer Run,yes,30,8.0,0.9\nElk Bend,yes,26,7.9,0.5\nFox Den,yes,28,8.9,1.2\nGranite Cove,yes,32,8.6,0.9\nHeron Bay,yes,31,8.7,1.5\nIron Gate,yes,25,8.1,1.2\nJuniper Rest,yes,22,9.3,2.8\nKestrel Wood,yes,30,8.0,0.6\nLarch Lane,yes,28,8.4,1.2\nMoss Landing,no,20,8.5,1.1\nOtter Creek,yes,29,7.6,0.8",
+  "kind": "json",
+  "expect": [
+   "Kestrel Wood",
+   "Deer Run",
+   "Granite Cove",
+   "Iron Gate",
+   "Fox Den"
+  ]
+ },
+ {
+  "id": "general-z03",
+  "prompt": "Which cinema chain got the best average audience rating? Here are the numbers by screen. The average has to be weighted by ticket holders who voted, so for each chain it's the sum of votes x rating divided by the sum of votes. Leave out any screen that had under 30 votes. Two decimal places.\n\nscreen | chain | votes | rating\nRoxy 1 | Galaxy | 120 | 7.4\nRoxy 2 | Galaxy | 45 | 8.2\nForum | Galaxy | 28 | 9.6\nPlaza | Lumen | 64 | 7.9\nRegent | Lumen | 30 | 8.8\nTivoli | Lumen | 96 | 7.3\nAstoria | Orbit | 75 | 7.8\nElectric | Orbit | 29 | 5.1\nMajestic | Orbit | 50 | 7.5\nPalace | Orbit | 38 | 8.1\nSavoy | Vista | 140 | 7.5\nGaumont | Vista | 12 | 9.9\nScala | Vista | 33 | 8.3\n\nReply with the chain and its average on one line, e.g. Apollo 6.15",
+  "kind": "text",
+  "expect": "Orbit 7.78"
+ },
+ {
+  "id": "general-z04",
+  "prompt": "Our museum information desk should have somebody at it from 09:00 to 18:30. I've pasted the volunteer shifts (not sorted, and yes, some overlap or go past opening hours). Can you tell me the total number of minutes between 09:00 and 18:30 with nobody at the desk, and the number of separate gaps? If one person finishes at exactly the time the next one starts, that isn't a gap.\n\nReply as minutes/gaps, e.g. 30/1.\n\nLotte 13:20-14:45\nAmir 08:30-10:10\nSuki 16:55-17:40\nJonah 10:25-11:50\nAmir 11:30-12:35\nBea 15:10-16:20\nLotte 12:35-13:00\nSuki 15:30-16:05\nCarlo 18:10-19:00\nBea 14:45-14:55\nJonah 17:30-17:50",
+  "kind": "text",
+  "expect": "105/5"
+ },
+ {
+  "id": "general-z05",
+  "prompt": "Work out the total of these mobile data bills. Nine customers.\n\nRules: data used = end reading minus start reading, in GB. The first 20 GB are $0.50 a GB. GB number 21 up to 60 are $0.35 a GB. Everything above 60 GB is $0.15 a GB. Customers on the student plan get 30% off that data cost. Then a $7.25 line fee is added to every bill, and the line fee is never reduced.\n\ncustomer,start,end,student\nAbbott,310,328,no\nBrandt,95,155,no\nChavez,1204,1246,yes\nDunn,77,77,yes\nEkstrom,640,735,no\nFox,18,38,yes\nGill,402,482,yes\nHahn,250,275,no\nIvers,889,1001,no\n\nJust the total in dollars with two decimals, no $ sign.",
+  "kind": "text",
+  "expect": "209.34"
+ },
+ {
+  "id": "general-z06",
+  "prompt": "Hi! Can you total the delivery charges for these 11 flower orders?\n\nHow we charge: local delivery is $5.00, county is $8.00 and national is $12.50, which covers bouquets up to 3 kg. For anything heavier, each additional kg or part of a kg over 3 costs $1.20 (local and county) or $2.50 (national). If it's a same-day order we double the whole charge (delivery plus extra weight). Orders of $60 or more are delivered free, unless they are same-day or national.\n\nid,area,kg,order_total,same_day\n1,local,1.5,42,no\n2,county,3.4,55,no\n3,national,3.0,90,no\n4,local,6.2,60,no\n5,county,2.2,75,yes\n6,national,5.1,38,no\n7,local,4.0,59.50,no\n8,county,8.0,61,no\n9,local,3.1,80,yes\n10,national,7.5,120,yes\n11,county,5.5,30,no\n\nPlease answer with the grand total only, two decimals, without the dollar sign.",
+  "kind": "text",
+  "expect": "142.90"
+ },
+ {
+  "id": "general-z07",
+  "prompt": "Library equipment that comes back late is charged. I need the sum of the charges for the loans below.\n\n- Days late = return date minus due date. Zero or less means no charge.\n- The first 7 days late are $1.50 a day. From the 8th day on it's $3.00 a day.\n- The charge for one loan can't be more than 20% of the item's value.\n- If \"returned\" says not yet, use 2028-03-15 as the return date. Note that 2028 is a leap year, so February has 29 days.\n\nloan,value,due,returned\nL1,400,2028-02-20,2028-03-02\nL2,90,2028-02-25,2028-02-25\nL3,55,2028-02-10,2028-02-18\nL4,620,2028-01-28,not yet\nL5,130,2028-02-27,2028-03-05\nL6,75,2028-03-10,2028-03-08\nL7,240,2028-03-01,not yet\nL8,1000,2028-02-14,2028-03-01\nL9,60,2028-03-14,not yet\n\nReply with the total in dollars, two decimals, number only.",
+  "kind": "text",
+  "expect": "238.50"
+ },
+ {
+  "id": "general-z08",
+  "prompt": "Please prorate April's parking fees for me (April has 30 days). Monthly fees: Outdoor $84, Covered $135, Garage $210. Someone who had a space from day a to day b, both days included, pays monthly fee x (b - a + 1) / 30. Add the lines up for anybody who is listed twice. Nobody pays less than $40 for the month: if a person's total is below that, charge $40.\n\nname, space, from day, to day\nRuth, Covered, 1, 30\nIvo, Outdoor, 11, 30\nSanne, Garage, 1, 12\nSanne, Outdoor, 13, 30\nMalik, Outdoor, 1, 10\nGreer, Garage, 21, 30\nTomoko, Covered, 5, 18\nTomoko, Garage, 19, 23\nPablo, Covered, 25, 30\nWim, Outdoor, 3, 17\n\nOutput: JSON object, name to amount in dollars (numbers), nothing else.",
+  "kind": "json",
+  "expect": {
+   "Ruth": 135,
+   "Ivo": 56,
+   "Sanne": 134.4,
+   "Malik": 40,
+   "Greer": 70,
+   "Tomoko": 98,
+   "Pablo": 40,
+   "Wim": 42
+  }
+ },
+ {
+  "id": "general-z09",
+  "prompt": "We did a stock count at the cafe and something is off. Opening stock was: beans=42, cocoa=15, cups=600, lids=550, milk=36, syrup=18\n\nThen this happened, in this order:\nIN milk 24\nOUT beans 9\nOUT cups 180\nOUT lids 165\nWASTE milk 5\nSWAP cocoa>syrup 3\nOUT milk 31\nIN beans 12\nBACK cups 20\nOUT syrup 7\nWASTE lids 15\nSWAP cups>lids 40\nOUT beans 14\nIN cocoa 6\nBACK syrup 2\nOUT cocoa 8\nOUT cups 95\nWASTE beans 1\n\nIN and BACK add to the stock of an item. OUT and WASTE take away from it. SWAP x>y n means n units that were booked as x are now booked as y, so x goes down by n and y goes up by n.\n\nCounted today: beans=30, cocoa=12, cups=305, lids=408, milk=24, syrup=16\n\nFor every item where the count doesn't match what it should be, give me counted minus expected. Leave matching items out. JSON object only.",
+  "kind": "json",
+  "expect": {
+   "cocoa": 2,
+   "lids": -2
+  }
+ },
+ {
+  "id": "general-z10",
+  "prompt": "I have a mailing list with duplicates. Treat two entries as the same person when the email is the same ignoring upper/lower case, or when the phone is the same after you drop everything that isn't a digit. Entries with no phone can only match on email. Ignore the names. It's transitive: if 1 matches 2 and 2 matches 3, then 1, 2 and 3 are all one person.\n\n#;name;email;phone\n1;Liv Berg;liv@fjord.example;020 7946 11\n2;Sam Cole;sam.cole@post.example;\n3;Otis Reed;otis@reedco.example;(030) 555-18\n4;L. Berg;lberg@work.example;020-794-611\n5;Samuel Cole;s.cole@post.example;040 222 90\n6;Nadia Aziz;nadia@aziz.example;030 555 81\n7;Liv B.;LBERG@work.example;050 100 20\n8;Sam C.;Sam.Cole@Post.example;040.222.90\n9;Otis R.;otis.reed@post.example;\n10;Nadia A.;n.aziz@post.example;03055581\n11;Berg Flowers;shop@fjord.example;05010020\n12;Otis Reed;OTIS@REEDCO.example;060 333 44\n13;Tara Quist;tara@quist.example;060 333 45\n14;Tara Q.;tara@quist.example.org;\n\nFor each distinct person, which is the first entry number? Reply with a JSON array of those numbers from low to high and no words.",
+  "kind": "json",
+  "expect": [
+   1,
+   2,
+   3,
+   6,
+   9,
+   13,
+   14
+  ]
+ },
+ {
+  "id": "general-z11",
+  "prompt": "Total up the yarn in this stash list for me, in metres per colour. 1 km = 1000 m, 1 yd = 0.9 m (use exactly that), and m is already metres. Skip any line that ends with the word MOTHS. Colour names were typed carelessly: capitals and extra spaces don't matter, so \"Sea  Green\" is the same as \"sea green\". In the answer use lower case and one space between words. Units may be capital or small letters.\n\nSea Green - 200 m\nRUST - 1.2 km\nsea  green - 350 YD\nPale Blue - 400 yd\nrust - 90 M\nSea Green - 0.5 KM - MOTHS\n pale  blue - 0.75 Km\nCharcoal - 620 yd\nRust - 150 yd\npale blue - 110 m - MOTHS\nSEA GREEN - 1.1 km\ncharcoal - 85 m\nRust  - 300 yd - MOTHS\nPALE BLUE - 60 m\n\nReply with one JSON object, colour to whole number of metres, no extra text.",
+  "kind": "json",
+  "expect": {
+   "sea green": 1615,
+   "rust": 1425,
+   "pale blue": 1170,
+   "charcoal": 643
+  }
+ },
+ {
+  "id": "general-z12",
+  "prompt": "A car park barrier logs every ticket scan: time, gate, and GOOD or BAD. A gate raises an alarm at the moment its last three scans were all BAD, provided the first of those three was 5 minutes or less before the third. A GOOD scan at that gate resets things, because then the last three scans aren't all BAD. Each gate is considered separately.\n\n14:00:10 north BAD\n14:01:02 south BAD\n14:02:30 north BAD\n14:03:15 west GOOD\n14:04:00 south BAD\n14:04:41 north GOOD\n14:05:20 west BAD\n14:06:09 south BAD\n14:07:00 north BAD\n14:07:48 west BAD\n14:08:30 south GOOD\n14:09:05 north BAD\n14:10:19 south BAD\n14:10:21 west BAD\n14:11:50 north BAD\n14:12:00 south BAD\n14:13:33 west BAD\n\nWhich gate raises an alarm first, and at what time? Answer in the form: gate HH:MM:SS",
+  "kind": "text",
+  "expect": "north 14:11:50"
+ },
+ {
+  "id": "general-z13",
+  "prompt": "Convert the table below to JSON, please. I need an object with one key per department. The value is a list of {\"code\": ..., \"seats\": ...} objects, where code is a string and seats is a number, ordered by seats from most to fewest. Only include courses whose state is open. A department with no open course shouldn't appear at all. JSON only, no explanation.\n\ncode,department,seats,state\nBIO-110,Biology,48,open\nHIS-204,History,30,full\nCHM-101,Chemistry,64,open\nART-150,Art,18,cancelled\nBIO-215,Biology,24,open\nHIS-118,History,55,open\nCHM-230,Chemistry,16,full\nBIO-302,Biology,60,cancelled\nART-201,Art,22,full\nCHM-145,Chemistry,72,open\nHIS-310,History,12,open\nBIO-127,Biology,90,open\nMUS-100,Music,35,open",
+  "kind": "json",
+  "expect": {
+   "Biology": [
+    {
+     "code": "BIO-127",
+     "seats": 90
+    },
+    {
+     "code": "BIO-110",
+     "seats": 48
+    },
+    {
+     "code": "BIO-215",
+     "seats": 24
+    }
+   ],
+   "Chemistry": [
+    {
+     "code": "CHM-145",
+     "seats": 72
+    },
+    {
+     "code": "CHM-101",
+     "seats": 64
+    }
+   ],
+   "History": [
+    {
+     "code": "HIS-118",
+     "seats": 55
+    },
+    {
+     "code": "HIS-310",
+     "seats": 12
+    }
+   ],
+   "Music": [
+    {
+     "code": "MUS-100",
+     "seats": 35
+    }
+   ]
+  }
+ },
+ {
+  "id": "general-z14",
+  "prompt": "How many working days does each of these leave requests use up? Count both the first and the last day. Working days are Monday to Friday except our company holidays, which are 2028-04-14, 2028-04-17 and 2028-05-01. (1 April 2028 is a Saturday. April has 30 days.)\n\nrequest | first day | last day\nR1 | 2028-04-03 | 2028-04-07\nR2 | 2028-04-10 | 2028-04-21\nR3 | 2028-04-15 | 2028-04-17\nR4 | 2028-04-26 | 2028-05-03\nR5 | 2028-04-01 | 2028-04-30\nR6 | 2028-05-05 | 2028-05-08\n\nReply with a JSON object like {\"R1\": 0, \"R2\": 0} but with the right numbers, covering all six requests.",
+  "kind": "json",
+  "expect": {
+   "R1": 5,
+   "R2": 8,
+   "R3": 0,
+   "R4": 5,
+   "R5": 18,
+   "R6": 2
+  }
+ },
+ {
+  "id": "general-z15",
+  "prompt": "I need new names for these photos and documents. What to do with each one:\n\n- It begins with a date as MM-DD-YYYY (month first!). Turn that into YYYY.MM.DD.\n- If there is a version tag in square brackets, like [v3], delete it and the space before it.\n- Make everything lower case, extension too.\n- In the title (what comes after the date and before the extension) change spaces and hyphens to underscores.\n- Put one hyphen between the date and the title.\n\nFor instance, \"04-09-2023 Roof-Plan A [v2].PNG\" becomes \"2023.04.09-roof_plan_a.png\".\n\nFiles:\n11-05-2025 Garden Party.JPG\n02-28-2026 Tax-Return Draft [v4].Pdf\n07-12-2025 Boat-House Keys.txt\n12-01-2025 Menu Winter [v2].DocX\n03-06-2026 School Play-Cast List.PDF\n07-04-2025 Team Photo [v11].Png\n01-10-2026 Car-Insurance.pdf\n10-31-2025 Costume Ideas [v1].MD\n\nGive the new names as a JSON array, earliest date first.",
+  "kind": "json",
+  "expect": [
+   "2025.07.04-team_photo.png",
+   "2025.07.12-boat_house_keys.txt",
+   "2025.10.31-costume_ideas.md",
+   "2025.11.05-garden_party.jpg",
+   "2025.12.01-menu_winter.docx",
+   "2026.01.10-car_insurance.pdf",
+   "2026.02.28-tax_return_draft.pdf",
+   "2026.03.06-school_play_cast_list.pdf"
+  ]
+ },
+ {
+  "id": "general-z16",
+  "prompt": "Today is 2026-09-14. One of the subscriptions below ran out longer ago than all the others. Write the reminder for that person using this text, with the parts in angle brackets filled in:\n\nDear <first name>, your <magazine> subscription ended on <end date>, <days> days ago. Renew now for $<price>.\n\n<end date> is written like 5 July 2026 (no leading zero, full month name). <days> is today minus the end date. <price> is $4.50 per issue for print and $3.00 per issue for digital, times 12 issues, minus a loyalty discount of $0.10 for each day since the subscription ended, but the discount is never more than $5.00. Show two decimals.\n\nname, magazine, format, ended\nLucinda Marsh, Rail Weekly, print, 2026-08-20\nAhmed Farouk, Bee Journal, digital, 2026-07-28\nWendy Osei, Chess Monthly, print, 2026-07-30\nViktor Lund, Old Maps, digital, 2026-09-16\nCarmen Diaz, Kite Review, print, 2026-08-02\n\nReply with the finished reminder and nothing else.",
+  "kind": "text",
+  "expect": "Dear Ahmed, your Bee Journal subscription ended on 28 July 2026, 48 days ago. Renew now for $31.20."
+ },
+ {
+  "id": "general-z17",
+  "prompt": "Eight robots fight a knockout. Round 1: Anvil v Bolt, Crank v Dynamo, Ember v Flint, Gasket v Hammer. Semi-finals: winner of Anvil/Bolt v winner of Crank/Dynamo, and winner of Ember/Flint v winner of Gasket/Hammer. Then the final. Each robot scores the points shown for the round, more points wins. On equal points the lighter robot wins.\n\nrobot,weight_kg,round1,semi,final\nAnvil,98,41,55,60\nBolt,76,41,48,52\nCrank,88,37,70,71\nDynamo,91,45,48,66\nEmber,83,52,39,58\nFlint,79,50,61,73\nGasket,95,33,80,80\nHammer,90,36,39,49\n\nWho wins the final, and who do they beat? Write it as Winner/Loser.",
+  "kind": "text",
+  "expect": "Ember/Bolt"
+ },
+ {
+  "id": "general-z18",
+  "prompt": "Make the final standings for our hockey group. 2 points for a win, 1 for a draw, 0 for a defeat, plus 1 extra point for any team that doesn't concede a goal in a match (so both teams get it in a 0-0). Rank by points; level on points, the better goal difference is higher; still level, more goals scored is higher; still level, alphabetical.\n\nResults (home team first):\nFalcons 2-0 Comets\nRavens 1-1 Hornets\nComets 3-1 Ravens\nHornets 0-0 Falcons\nWolves 4-2 Comets\nFalcons 1-3 Wolves\nRavens 2-0 Wolves\nHornets 1-2 Comets\nWolves 0-1 Hornets\nFalcons 2-2 Ravens\n\nAnswer as a JSON array with one [team, points] pair per team, top team first.",
+  "kind": "json",
+  "expect": [
+   [
+    "Falcons",
+    6
+   ],
+   [
+    "Hornets",
+    6
+   ],
+   [
+    "Ravens",
+    5
+   ],
+   [
+    "Wolves",
+    4
+   ],
+   [
+    "Comets",
+    4
+   ]
+  ]
+ },
+ {
+  "id": "general-z19",
+  "prompt": "Six housemates share costs: Anya, Bruno, Cato, Delia, Emre and Fern. For each purchase you can see the buyer, the price in dollars and who it was for. The price is split equally between the people it was for. \"all\" means all six housemates. The buyer only pays a share if they're among the people it was for.\n\nBruno, 72, all\nAnya, 45, Cato + Delia + Fern\nEmre, 38, Emre + Bruno\nDelia, 120, all\nFern, 64, Anya + Bruno + Cato + Emre\nCato, 27, Delia + Anya + Cato\nAnya, 90, all\nEmre, 50, Fern + Delia\nBruno, 33, Cato\n\nWhat is each person's balance, meaning what they paid minus their shares? Positive = should get money back. JSON object with all six names and the amounts as numbers, nothing more.",
+  "kind": "json",
+  "expect": {
+   "Anya": 63,
+   "Bruno": 23,
+   "Cato": -93,
+   "Delia": 24,
+   "Emre": 6,
+   "Fern": -23
+  }
+ },
+ {
+  "id": "general-z20",
+  "prompt": "Wages for the cafe this week. Rates per hour: Milo $16.00, Anouk $19.00, Priti $22.00.\n\nEach shift: time between start and end, minus a 45-minute unpaid break if that time is more than 7 hours (7 hours or less: no break taken off). Monday to Friday, paid hours over 8 in a single shift are paid at 1.5 times the rate and the first 8 at the normal rate. Saturday shifts are paid at 1.25 times the rate for all paid hours, with no extra for going over 8 hours. Nobody worked on Sunday.\n\nwho day start end\nMilo Mon 08:00 15:00\nMilo Tue 08:00 17:45\nMilo Sat 09:00 18:45\nAnouk Mon 06:30 15:15\nAnouk Wed 07:00 11:30\nAnouk Thu 06:00 16:45\nPriti Tue 10:00 17:45\nPriti Fri 09:00 18:15\nPriti Sat 10:00 14:00\n\nPlease give me each person's total gross pay in dollars as JSON: an object with the three names as keys and numbers as values, and no other text.",
+  "kind": "json",
+  "expect": {
+   "Milo": 444,
+   "Anouk": 446.5,
+   "Priti": 456.5
+  }
+ }
+]

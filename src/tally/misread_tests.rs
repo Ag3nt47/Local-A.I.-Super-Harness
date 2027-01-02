@@ -347,3 +347,31 @@ fn every_entry_of_a_list_of_conditions_narrows_the_count() {
         "Take the integers from 100 to 999. How many of them do not satisfy both of these conditions: the number is divisible by 6; the number is divisible by 8? Digits only.",
     ]);
 }
+
+#[test]
+fn a_total_is_not_one_more_kind_when_the_things_are_named_once() {
+    let ask = "I grab three at random, all at once. What's the probability that I get exactly two different types? Simplified fraction only, like 3/8.";
+    // Worked out by listing every draw in a separate script.
+    for setup in [
+        "There are 15 chocolates in a box: 6 milk, 4 caramel and 5 truffle.",
+        "A box has 6 milk, 4 caramel and 5 truffle chocolates.",
+        "There are 15 chocolates in a box, 6 milk, 4 caramel and 5 truffle.",
+    ] {
+        check(&[(&format!("{setup} {ask}"), "43/65")]);
+    }
+    check(&[(
+        &format!("There are 12 pens in a tin: 5 red and 7 blue. {ask}"),
+        "35/44",
+    )]);
+    between(
+        "",
+        &[
+            "There are 20 chocolates in a box: 6 milk, 4 caramel and 5 truffle.",
+            "There are 20 chocolates in a box, 6 milk, 4 caramel and 5 truffle.",
+            "There are 15 mixed chocolates in a box, 6 milk, 4 caramel and 5 truffle.",
+            "There are 20 mixed chocolates in a box, 6 milk, 4 caramel and 5 truffle.",
+            "There are 15 chocolates in a box: 6 milk and 4 caramel.",
+        ],
+        ask,
+    );
+}

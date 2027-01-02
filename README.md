@@ -25,7 +25,7 @@ It can also [change a project with a small model](AGENT.md): the harness keeps t
 
 ### What it is not
 
-It does not make the model itself smarter, and it does not recognize every way of asking. On [questions written by authors it had never seen](evals/fourth/README.md) its tools answered 17 of 100 and were never wrong. The model handled the rest as it would alone.
+It does not make the model itself smarter, and it does not recognize every way of asking. On 100 [newly worded questions kept locked until the final run](evals/fifth/README.md) its tools got 23 right and 1 wrong. The model handled the rest as it would alone.
 
 SwitchBlade comes as a command-line tool (`lash`), a streaming chat proxy for Ollama, LM Studio, llama.cpp and other OpenAI-compatible servers, and a Rust library. A chat request makes **zero or one** model calls. `lash work` makes as many as its limits allow. No planner model, vector database, paid API or GPU is required.
 
@@ -88,7 +88,7 @@ Each model answered the same questions twice: once on its own, and once with Swi
 How to read it:
 
 - **The harness answers; it does not make the model smarter.** On these five tests every answer came from a local tool, so the score with SwitchBlade is the same whichever model sits behind it, and the model is never called.
-- **All five tests are ones the tools were built on**, so 500/500 is a development result. The fair test is a [fourth wording](evals/fourth/README.md) that nobody working on the tools had seen. There the tools answered 17 of 100, all correctly, and the 0.5B model behind them got 1 of the other 83.
+- **All five tests are ones the tools were built on**, so 500/500 is a development result. The fair test is a [fourth wording](evals/fourth/README.md) that nobody working on the tools had seen. There the tools answered 17 of 100, all correctly, and the 0.5B model behind them got 1 of the other 83. On a [fifth wording](evals/fifth/README.md) they got 23 right and 1 wrong.
 - **The limit of 64 tokens is hard on wordy models.** A reply that explains before answering is cut off and marked wrong. Between 188 and 320 of each model's 500 replies alone were cut off. A model can score far better in ordinary chat than in the "alone" column.
 - **Times are sums over a test** on a shared four-core CPU with three model threads. Runs alone and with the harness were not interleaved.
 

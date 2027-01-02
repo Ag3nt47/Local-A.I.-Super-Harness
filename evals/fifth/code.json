@@ -1,0 +1,407 @@
+[
+ {
+  "id": "code-z01",
+  "prompt": "My dance teacher builds routines out of three moves: a tap (1 beat), a slide (2 beats) and a spin (4 beats). Slides can be repeated straight away, but two taps in a row or two spins in a row are out. How many 32-beat routines are there according to this Python 3 code?\n\nfrom functools import lru_cache\n\nBEATS = {'tap': 1, 'slide': 2, 'spin': 4}\n\n@lru_cache(None)\ndef routines(left, prev):\n    if left == 0:\n        return 1\n    return sum(routines(left - b, move) for move, b in BEATS.items()\n               if b <= left and (move != prev or move == 'slide'))\n\nprint(routines(32, ''))\n\nJust the number please.",
+  "kind": "text",
+  "expect": "310882"
+ },
+ {
+  "id": "code-z02",
+  "prompt": "What does this print? Python 3. It walks a pair of numbers until the pair repeats. Reply with the three printed numbers on one line, space between each, no explanation.\n\npair = (4, 9)\nhistory = []\nwhile pair not in history:\n    history.append(pair)\n    a, b = pair\n    pair = (b, (a * b + 2 * a + 4) % 47)\nstart = history.index(pair)\nprint(start, len(history) - start, sum(pair))",
+  "kind": "text",
+  "expect": "65 34 49"
+ },
+ {
+  "id": "code-z03",
+  "prompt": "players = list(range(1, 241))\nspot, gap = 0, 4\nlast_out = []\nwhile len(players) > 2:\n    spot = (spot + gap) % len(players)\n    last_out.append(players.pop(spot))\n    gap = gap + 3 if gap < 30 else gap - 28\nprint(players[0], players[1], sum(last_out[-5:]))\n\nThat is a Python 3 elimination game: 240 players sit in a circle, and the gap between eliminations grows each round before wrapping back. Please tell me what it prints. I want the three numbers only, separated by spaces.",
+  "kind": "text",
+  "expect": "213 238 823"
+ },
+ {
+  "id": "code-z04",
+  "prompt": "Hi, I'm modelling a car wash with five bays. Cars turn up one every two minutes and take the bay that has been free the longest. Could you work out what `report` contains once this Python 3 script is done? Please answer with the JSON array and nothing else.\n\nimport heapq\nbays = [(0, b) for b in range(5)]\nwashed = [0] * 5\nwaited = 0\nfor car in range(150):\n    arrives = car * 2\n    needs = (car * 11) % 17 + 2\n    ready, b = heapq.heappop(bays)\n    begin = max(ready, arrives)\n    waited += begin - arrives\n    washed[b] += 1\n    heapq.heappush(bays, (begin + needs, b))\nreport = washed + [waited, max(bays)[0]]",
+  "kind": "json",
+  "expect": [
+   28,
+   31,
+   31,
+   31,
+   29,
+   177,
+   314
+  ]
+ },
+ {
+  "id": "code-z05",
+  "prompt": "Python 3 generators again. One makes numbers forever, the other cuts them into groups, finishing a group whenever its running sum is divisible by 5. Give me the value of picked as a JSON array (array only).\n\nfrom itertools import islice\n\ndef source():\n    n, add = 3, 1\n    while True:\n        yield n\n        n = (n + add) % 23\n        add += 2\n\ndef groups(numbers):\n    current = []\n    for n in numbers:\n        current.append(n)\n        if sum(current) % 5 == 0:\n            yield tuple(current)\n            current = []\n\npicked = [max(g) * 10 + len(g) for g in islice(groups(source()), 2, 11, 2)]",
+  "kind": "json",
+  "expect": [
+   221,
+   125,
+   215,
+   75,
+   215
+  ]
+ },
+ {
+  "id": "code-z06",
+  "prompt": "A colleague wrote a little scoreboard factory and can't work out why the boards affect each other. In Python 3, what is the value of seen after the last line? JSON array only, no explanation needed.\n\ndef scoreboard(bonus, points={}):\n    rounds = 0\n    def score(name, n):\n        nonlocal rounds\n        rounds += 1\n        points[name] = points.get(name, 0) + n + bonus\n        return points[name] * 10 + rounds\n    return score\n\nhome = scoreboard(1)\naway = scoreboard(2)\nseen = [home('kim', 3), away('kim', 1), home('lee', 2)]\nsolo = scoreboard(0, {})\nseen += [solo('kim', 4), away('lee', 5), home('kim', 0), solo('kim', 1)]\nlate = scoreboard(5)\nseen.append(late('lee', 0))",
+  "kind": "json",
+  "expect": [
+   41,
+   71,
+   32,
+   41,
+   102,
+   83,
+   52,
+   151
+  ]
+ },
+ {
+  "id": "code-z07",
+  "prompt": "Work out the output of this Python 3 snippet. Your answer should be the printed text exactly as it appears, with no quotes round it.\n\nbirds = [\"wren\", \"robin\", \"heron\", \"owl\", \"crow\", \"stork\", \"kite\", \"finch\", \"swan\", \"gull\", \"raven\", \"tern\"]\nbirds.sort(key=lambda b: b[1])\nbirds.sort(key=lambda b: 'r' in b)\nbirds.sort(key=lambda b: len(b), reverse=True)\nprint('/'.join(b[:2] for b in birds[3:9]))",
+  "kind": "text",
+  "expect": "ro/st/ki/gu/sw/te"
+ },
+ {
+  "id": "code-z08",
+  "prompt": "I've got a booking string and a regex that somebody else wrote. Run this in your head as Python 3 and give me the output line, word for word, and nothing more.\n\nimport re\nbookings = \"Rm12 2n @85; Rm7 x3n @60; Rm301 1n @140; Suite4 2n @200; Rm15 10n @9; rm8 2n @70; Rm22 4n@55\"\nfound = re.findall(r'(Rm|Suite)(\\d)(\\d*) (\\d+)n ?@(\\d+)', bookings)\ncosts = {kind[0] + first + rest: int(n) * int(rate) for kind, first, rest, n, rate in found}\nbest = max(costs, key=costs.get)\nprint(best, min(costs, key=costs.get), len(costs), sum(costs.values()))",
+  "kind": "text",
+  "expect": "S4 R15 5 1020"
+ },
+ {
+  "id": "code-z09",
+  "prompt": "Need a sanity check on floor division and remainders with negative numbers in Python 3. What integer does the code below end up printing? Include the minus sign if it's negative, and don't write anything else.\n\nimport math\nscore = 0\nfor n in range(-9, 10, 3):\n    for d in (-4, -2, 5, 7):\n        score += n // d\n        score -= n % d\n        score += 3 * math.trunc(n / d)\n        score ^= (-n) % abs(d)\nprint(score)",
+  "kind": "text",
+  "expect": "-31"
+ },
+ {
+  "id": "code-z10",
+  "prompt": "The following Python 3 program scrambles a 12-bit value two thousand times. State the final number it prints, in digits only.\n\nword = 0b101101\nfor i in range(1, 2001):\n    if (word ^ i) & 4:\n        word = (word << 1 | word >> 11) & 0xFFF\n    else:\n        word ^= (i * 5) & 0xFFF\n    if bin(word).count('1') < 4:\n        word = ~word & 0xFFF\nprint(word)",
+  "kind": "text",
+  "expect": "2656"
+ },
+ {
+  "id": "code-z11",
+  "prompt": "Here's some Python 3 that groups words by their consonants (vowels stripped out). What's in summary when it finishes? Reply with a JSON object and nothing around it.\n\nfrom collections import defaultdict\nphrase = \"bat bit late lit boat lute pin pane tool open about tile note line lot neat pony tone\"\nbuckets = defaultdict(list)\nfor w in phrase.split():\n    buckets[''.join(ch for ch in w if ch not in 'aeiou')].append(w)\nsummary = {k: [len(v), max(v, key=len)] for k, v in buckets.items() if len(v) > 2}",
+  "kind": "json",
+  "expect": {
+   "bt": [
+    4,
+    "about"
+   ],
+   "lt": [
+    4,
+    "late"
+   ],
+   "pn": [
+    3,
+    "pane"
+   ]
+  }
+ },
+ {
+  "id": "code-z12",
+  "prompt": "from itertools import permutations, groupby, accumulate\ndigits = [2, 3, 5, 7]\nnums = sorted(10 * a + b for a, b in permutations(digits, 2))\nstreaks = [(flag, [n for n in g]) for flag, g in groupby(nums, key=lambda n: n % 3 == 0)]\npeaks = [g[-1] for flag, g in streaks if not flag]\nanswer = list(accumulate(peaks, lambda x, y: y * 2 - x)) + [len(streaks), len(streaks[0][1])]\n\nEvaluate that in Python 3 and tell me what answer is. Format: JSON array, no other words.",
+  "kind": "json",
+  "expect": [
+   25,
+   81,
+   65,
+   6,
+   2
+  ]
+ },
+ {
+  "id": "code-z13",
+  "prompt": "Can you trace this recursive function for me? It's Python 3, and it scores a nested menu; lists, dicts and strings are all treated differently. I only need the integer that gets printed.\n\nmenu = {'starters': ['soup', ['bread', 'oil']],\n        'mains': {'fish': ['cod', 'hake', ['chips']], 'veg': 'squash'},\n        'sweet': [['pie', {'sauce': 'custard'}], 'tea']}\n\ndef points(part, level=0):\n    if isinstance(part, str):\n        return len(part) * level\n    if isinstance(part, dict):\n        return sum(points(v, level + 1) + len(k) for k, v in part.items())\n    return max(points(p, level + 2) for p in part) + len(part)\n\nprint(points(menu))",
+  "kind": "text",
+  "expect": "151"
+ },
+ {
+  "id": "code-z14",
+  "prompt": "Short one. Python 3. What's the final string?\n\ntext = \"marmalade\"\nfor step in (2, 3, 4, 5):\n    text = text[-step:][::-1] + text[:-step]\n    text = text.replace(text[step], text[0].upper(), step - 1)\n    text = text[1:] + str(step)\nprint(text)\n\nSend the string on its own, no quotation marks.",
+  "kind": "text",
+  "expect": "4E2l4mr45"
+ },
+ {
+  "id": "code-z15",
+  "prompt": "In a pub darts game every throw is worth 6, 10, 15 or 23 points and the target is exactly 180. The Python 3 program below prints how many combinations of throws reach it (order ignored), the smallest number of throws needed, and the largest score up to 180 that cannot be made at all.\n\nthrows = (6, 10, 15, 23)\ntarget = 180\ncombos = [0] * (target + 1)\ncombos[0] = 1\nfor t in throws:\n    for total in range(t, target + 1):\n        combos[total] += combos[total - t]\nlevel, reach = 0, {0}\nwhile target not in reach:\n    reach = {r + t for r in reach for t in throws if r + t <= target}\n    level += 1\nprint(combos[target], level, max(s for s in range(target + 1) if combos[s] == 0))\n\nWrite those three numbers on one line with spaces between them and no labels.",
+  "kind": "text",
+  "expect": "75 10 19"
+ },
+ {
+  "id": "code-z16",
+  "prompt": "A chess knight starts at K on this little board and wants to get to T. Squares marked x are blocked (it may jump over them but not land on them). The Python 3 below finds the fewest moves and also counts something else.\n\nfrom collections import deque\nboard = [\"K..x..\",\n         \"..x..x\",\n         \"......\",\n         \"x..xx.\",\n         \"..x..T\"]\nH, W = len(board), len(board[0])\nmoves = {(0, 0): 0}\nline = deque([(0, 0)])\nwhile line:\n    r, c = line.popleft()\n    for dr, dc in ((1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)):\n        r2, c2 = r + dr, c + dc\n        if 0 <= r2 < H and 0 <= c2 < W and board[r2][c2] != 'x' and (r2, c2) not in moves:\n            moves[r2, c2] = moves[r, c] + 1\n            line.append((r2, c2))\nprint(moves[4, 5], sum(1 for v in moves.values() if v == 2))\n\nWhat gets printed? Two numbers with one space in between, please.",
+  "kind": "text",
+  "expect": "5 3"
+ },
+ {
+  "id": "code-z17",
+  "prompt": "I keep losing track of what has already been consumed when several things share an iterator. What does left equal at the end of this Python 3 code? Please give it as a JSON array of numbers, with nothing else in the reply.\n\nfrom itertools import islice, dropwhile\nfeed = iter([4, 8, 15, 16, 23, 42, 5, 12, 9, 30, 7, 18, 2, 11, 27, 6, 31])\ntrio = next(zip(feed, feed, feed))\nbig = next(x for x in feed if x > 20)\nlate = dropwhile(lambda x: x > 10, feed)\na = next(late)\nb = 30 in feed\nc = list(islice(late, 2))\nleft = [trio[2], big, a, int(b), c[0], c[1], sum(feed)]",
+  "kind": "json",
+  "expect": [
+   15,
+   23,
+   5,
+   1,
+   7,
+   18,
+   77
+  ]
+ },
+ {
+  "id": "code-z18",
+  "prompt": "Take a 4x4 grid, and four times over: flip it along its diagonal, shift each row sideways by a different amount, and finally reverse one of the rows. In Python 3:\n\ng = [[4 * r + c for c in range(4)] for r in range(4)]\nfor turn in range(4):\n    g = [list(col) for col in zip(*g)]\n    g = [row[(i + turn) % 4:] + row[:(i + turn) % 4] for i, row in enumerate(g)]\n    g[turn].reverse()\nfinal = [g[i][i] for i in range(4)] + g[1] + [sum(g[3])]\n\nWhat is final? Answer as a JSON array and leave it at that.",
+  "kind": "json",
+  "expect": [
+   14,
+   10,
+   11,
+   15,
+   0,
+   10,
+   13,
+   2,
+   40
+  ]
+ },
+ {
+  "id": "code-z19",
+  "prompt": "Question about generator cleanup in Python 3: what is the single line of output from the following? Give me exactly that line.\n\ntrail = []\n\ndef steps(tag, count):\n    trail.append('+' + tag)\n    try:\n        for i in range(count):\n            yield i * i\n        trail.append('!' + tag)\n    finally:\n        trail.append('-' + tag)\n\ndef both():\n    try:\n        yield from steps('a', 2)\n        yield from steps('b', 4)\n    except GeneratorExit:\n        trail.append('x')\n        raise\n    finally:\n        trail.append('.')\n\nwalk = both()\ntotal = 0\nfor v in walk:\n    total += v + 1\n    if total > 4:\n        walk.close()\nprint(total, ''.join(trail))",
+  "kind": "text",
+  "expect": "6 +a!a-a+b-bx."
+ },
+ {
+  "id": "code-z20",
+  "prompt": "Below is a miniature stack machine and a program for it. Work through it (Python 3) and report the output, which is two integers; put a space between them and add no commentary.\n\nprogram = \"push 1 push 12 over over mul rot drop swap push 1 sub dup jnz 4 drop\".split()\nstack, i, count = [], 0, 0\nwhile i < len(program):\n    op = program[i]\n    i += 1\n    count += 1\n    if op == 'push':\n        stack.append(int(program[i]))\n        i += 1\n    elif op == 'over':\n        stack.append(stack[-2])\n    elif op == 'mul':\n        stack.append(stack.pop() * stack.pop() % 9973)\n    elif op == 'sub':\n        top = stack.pop()\n        stack.append(stack.pop() - top)\n    elif op == 'rot':\n        stack.append(stack.pop(-3))\n    elif op == 'swap':\n        stack[-1], stack[-2] = stack[-2], stack[-1]\n    elif op == 'dup':\n        stack.append(stack[-1])\n    elif op == 'drop':\n        stack.pop()\n    elif op == 'jnz':\n        i = int(program[i]) if stack.pop() else i + 1\nprint(stack[0], count)",
+  "kind": "text",
+  "expect": "8383 123"
+ },
+ {
+  "id": "code-z21",
+  "prompt": "This one compares primes with sums of two cubes. Please work out the four integers that the Python 3 code prints and write them in order, separated by single spaces.\n\nLIMIT = 1500\nprimes = {n for n in range(2, LIMIT) if all(n % d for d in range(2, int(n ** 0.5) + 1))}\ncubes = [n ** 3 for n in range(1, 12)]\nsums = {a + b for a in cubes for b in cubes if a + b < LIMIT}\nnear = {s + 1 for s in sums} | {s - 1 for s in sums}\nhits = sorted(primes & near)\nprint(len(sums), len(hits), hits[-1], len(primes & sums))",
+  "kind": "text",
+  "expect": "57 23 1459 1"
+ },
+ {
+  "id": "code-z22",
+  "prompt": "Balanced ternary uses the digits -1, 0 and 1; here -1 is written as T. What line does the Python 3 program print? Copy it out exactly and add nothing.\n\ndef balanced(n):\n    s = ''\n    while n:\n        r = (n + 1) % 3 - 1\n        s = '01T'[r] + s\n        n = (n - r) // 3\n    return s or '0'\n\nprint(balanced(64), balanced(-100), sum(balanced(k).count('T') for k in range(-20, 61)))",
+  "kind": "text",
+  "expect": "1T101 TT10T 108"
+ },
+ {
+  "id": "code-z23",
+  "prompt": "Each painting on a long wall covers a stretch [s, e], both ends included, and a spotlight placed at a point lights every painting whose stretch contains that point. The function should return the smallest number of spotlights that lights every painting. For example lights([(1, 9), (2, 3), (3, 6), (7, 8)]) should be 2. It has to be correct for any list of paintings.\n\ndef lights(paintings):\n    count, lamp = 0, float('-inf')\n    for s, e in sorted(paintings, key=___):\n        if s > lamp:\n            count += 1\n            lamp = e\n    return count\n\nWhich of these should go where the ___ is (Python 3)?\nA) lambda p: p[1] - p[0]\nB) lambda p: p[0]\nC) lambda p: p[1]\nD) lambda p: -p[0]\nAnswer with one letter.",
+  "kind": "text",
+  "expect": "C"
+ },
+ {
+  "id": "code-z24",
+  "prompt": "I want a list of the items that occur more than once, each listed a single time, in the order in which their second copies turn up. So repeats(['a', 'b', 'a', 'a', 'c', 'b']) gives ['a', 'b'], and repeats(['x', 'y']) gives []. Python 3:\n\ndef repeats(items):\n    seen, told = set(), set()\n    return [x for x in items if ___]\n\nPick the condition that makes it work for every list of strings:\nA) not seen.add(x) and x not in told and not told.add(x)\nB) (x in seen or seen.add(x)) and x not in told\nC) x in seen and x not in told and not told.add(x)\nD) (x in seen and x not in told and not told.add(x)) or seen.add(x)\n\nLetter only.",
+  "kind": "text",
+  "expect": "D"
+ },
+ {
+  "id": "code-z25",
+  "prompt": "For each price in a list I need the position of the first later price that is strictly lower, or -1 if there isn't one. next_lower([5, 3, 3, 4, 1]) should therefore return [1, 4, 4, 4, -1]. This is the Python 3 I have, with one test missing:\n\ndef next_lower(prices):\n    answer = [-1] * len(prices)\n    open_days = []\n    for day, p in enumerate(prices):\n        while open_days and ___:\n            answer[open_days.pop()] = day\n        open_days.append(day)\n    return answer\n\nOptions for the gap:\nA) prices[open_days[-1]] >= p\nB) prices[open_days[-1]] > p\nC) prices[open_days[0]] > p\nD) open_days[-1] > p\n\nWhich one is right for all lists of integers? Just tell me A, B, C or D.",
+  "kind": "text",
+  "expect": "B"
+ },
+ {
+  "id": "code-z26",
+  "prompt": "Python's // rounds down, but I am porting C code and need division that simply chops off the fraction, i.e. rounds towards zero. It must hold for any integer a and any non-zero integer b, including numbers hundreds of digits long. Examples: cdiv(7, 2) = 3, cdiv(-7, 2) = -3, cdiv(7, -2) = -3, cdiv(-7, -2) = 3.\n\ndef cdiv(a, b):\n    return ___\n\nWhich expression do I return? Reply with the letter and nothing else.\nA) a // b if (a < 0) == (b < 0) else -(-a // b)\nB) int(a / b)\nC) a // b + 1 if a < 0 else a // b\nD) abs(a) // abs(b)",
+  "kind": "text",
+  "expect": "A"
+ },
+ {
+  "id": "code-z27",
+  "prompt": "Teaching a class on JavaScript type coercion tomorrow and I want to be certain of this one. What does the array on the last line come to? JSON array only please.\n\nconst things = ['5', 5, [5], null, '', 'five', undefined, false, [[]], '0.0', -0, { valueOf: () => 5 }];\nlet fives = 0, zeros = 0, text = '';\nfor (const t of things) {\n  if (t == 5) fives++;\n  if (t == 0) zeros++;\n  if (t >= 0) text += typeof t === 'object' ? 'o' : String(t);\n}\n[fives, zeros, text, things.filter(Boolean).length, null + 1, '7' - '2' + '1', true + true + '!', [1, 2] + [3]]",
+  "kind": "json",
+  "expect": [
+   4,
+   5,
+   "55oofalseo0.00o",
+   7,
+   1,
+   "51",
+   "2!",
+   "1,23"
+  ]
+ },
+ {
+  "id": "code-z28",
+  "prompt": "function counters() {\n  const made = [];\n  let shared = 10;\n  for (let i = 0; i < 3; i++) {\n    var step = i + 2;\n    let own = 0;\n    made.push(() => {\n      own += step;\n      shared -= i;\n      return own * 100 + shared;\n    });\n  }\n  step = 5;\n  return made;\n}\nconst [p, q, r] = counters();\nconst results = [p(), q(), r(), q(), p(), r()];\n\nWhat's in results? (JavaScript, run with Node.) Reply with just a JSON array.",
+  "kind": "json",
+  "expect": [
+   510,
+   509,
+   507,
+   1006,
+   1006,
+   1004
+  ]
+ },
+ {
+  "id": "code-z29",
+  "prompt": "One array sorted as text, then as numbers. I need the contents of out after this JavaScript runs, as a JSON array and without any explanation.\n\nconst scores = Array.from({ length: 30 }, (_, i) => (i * 43 + 9) % 131);\nconst asText = [...scores].sort();\nconst asNumbers = [...scores].sort((a, b) => a - b);\nconst same = asText.filter((v, i) => v === asNumbers[i]).length;\nconst out = [asText[0], asText[1], asText[10], asText[29], asNumbers[10], asNumbers.at(-1), same, asText.indexOf(asNumbers[3])];",
+  "kind": "json",
+  "expect": [
+   1,
+   122,
+   40,
+   95,
+   44,
+   130,
+   1,
+   18
+  ]
+ },
+ {
+  "id": "code-z30",
+  "prompt": "Destructuring puzzle from a job interview. Give the final value of result as JSON (just the array).\n\nconst order = { ref: 'K9', lines: [{ sku: 'ab', qty: 0 }, { sku: 'cd' }, null], ship: { to: null, via: undefined }, paid: false };\nconst { lines: [{ qty: q1 = 7 }, { qty: q2 = 7, sku }, third = 'none'], ship: { to = 'home', via = sku + q2 }, ...others } = order;\nconst [first, ...tail] = via;\nlet m = 1, n = 2, k = 3;\n[m, n, k] = [n + k, m, m + n];\nconst { length, [length - 1]: lastOne } = tail;\nconst result = [q1, q2, third, to, via, first, Object.keys(others).length, m, n, k, length, lastOne];",
+  "kind": "json",
+  "expect": [
+   0,
+   7,
+   null,
+   null,
+   "cd7",
+   "c",
+   2,
+   5,
+   1,
+   3,
+   2,
+   "7"
+  ]
+ },
+ {
+  "id": "code-z31",
+  "prompt": "This JavaScript keeps a small most-recently-used cache in a Map (capacity 6) and throws out the oldest key when it overflows. What is the value of the expression on the last line? Answer with the JSON array alone.\n\nconst cache = new Map();\nlet hits = 0, dropped = 0;\nfor (let i = 0; i < 400; i++) {\n  const key = (i * i + i) % 29;\n  if (cache.has(key)) {\n    hits++;\n    const old = cache.get(key);\n    cache.delete(key);\n    cache.set(key, old + 1);\n  } else {\n    cache.set(key, 1);\n  }\n  if (cache.size > 6) {\n    const oldest = cache.keys().next().value;\n    dropped += cache.get(oldest);\n    cache.delete(oldest);\n  }\n}\n[hits, dropped, [...cache.keys()][0], [...cache.values()].at(-1), cache.size]",
+  "kind": "json",
+  "expect": [
+   148,
+   391,
+   16,
+   1,
+   6
+  ]
+ },
+ {
+  "id": "code-z32",
+  "prompt": "Please evaluate the JavaScript below and give me got as a JSON array. No commentary. The tricky bit is what happens to a generator after break, return and throw.\n\nconst diary = [];\nfunction* ticket(from) {\n  let n = from;\n  try {\n    while (n < from + 5) {\n      const jump = yield n;\n      n += jump ?? 1;\n    }\n    diary.push('end');\n  } catch (e) {\n    diary.push(e);\n    yield 99;\n  } finally {\n    diary.push('f' + n);\n  }\n}\nconst one = ticket(1);\nconst got = [one.next(3).value, one.next(3).value, one.next().value, one.next().done];\nconst two = ticket(20);\nfor (const t of two) if (t === 22) break;\ngot.push(two.next().value === undefined);\nconst three = ticket(50);\nthree.next();\ngot.push(three.throw('bad').value, three.next().done, diary.join(' '));",
+  "kind": "json",
+  "expect": [
+   1,
+   4,
+   5,
+   true,
+   true,
+   99,
+   true,
+   "end f6 f22 bad f50"
+  ]
+ },
+ {
+  "id": "code-z33",
+  "prompt": "What does the closing array expression of this JavaScript evaluate to? It computes a 32-bit checksum of a string and then pokes at some number conversions. Write the array as JSON, nothing else.\n\nlet sum = 5381;\nfor (const ch of 'locked until the end') {\n  sum = ((sum << 5) + sum) ^ ch.charCodeAt(0);\n  sum |= 0;\n}\nconst parsed = ['10', '10', '10', '20', '0x1f'].map((s, i) => parseInt(s, i + 1));\n[sum, sum >>> 24, (sum >>> 0).toString(16).length, parsed.map(v => Number.isNaN(v) ? -1 : v),\n parseInt('12px') + Number('0b11'), ~~-7.9, -9 >> 1, -9 >>> 30, 10 ** -1 < 0.1 + 0.2]",
+  "kind": "json",
+  "expect": [
+   844313907,
+   50,
+   8,
+   [
+    -1,
+    2,
+    3,
+    8,
+    0
+   ],
+   15,
+   -7,
+   -5,
+   3,
+   true
+  ]
+ },
+ {
+  "id": "code-z34",
+  "prompt": "firstRepeat(words) should return the first word that has already appeared earlier in the list, or null when all words are different. Words are made of letters only, but they can be anything, including 'constructor' or 'valueOf': firstRepeat(['valueOf', 'pen', 'constructor', 'pen']) must return 'pen'.\n\nfunction firstRepeat(words) {\n  const seen = {};\n  for (const w of words) {\n    if (___) return w;\n    seen[w] = true;\n  }\n  return null;\n}\n\nWhich condition replaces the blank in this JavaScript?\nA: seen[w]\nB: w in seen\nC: seen[w] !== undefined\nD: seen[w] === true\n\nOne letter, please.",
+  "kind": "text",
+  "expect": "D"
+ },
+ {
+  "id": "code-z35",
+  "prompt": "A charity stores its folders in a tree, and I'm adding up file sizes per folder including everything nested below it. Here's the SQLite script. What rows come out of the last SELECT? Put them in a JSON array of strings, in order, and send only that.\n\nCREATE TABLE folder(id INTEGER PRIMARY KEY, parent INT, name TEXT);\nCREATE TABLE file(folder INT, mb INT);\nINSERT INTO folder VALUES (1,NULL,'root'),(2,1,'grants'),(3,1,'photos'),(4,2,'2025'),\n  (5,2,'2026'),(6,3,'gala'),(7,6,'raw'),(8,1,'empty'),(9,5,'drafts');\nINSERT INTO file VALUES (1,3),(2,10),(4,7),(4,12),(5,5),(6,20),(7,45),(7,30),(9,8),(9,2);\nWITH RECURSIVE below(top, id, hops) AS (\n  SELECT id, id, 0 FROM folder\n  UNION ALL\n  SELECT b.top, f.id, b.hops + 1 FROM below b JOIN folder f ON f.parent = b.id)\nSELECT t.name || ' ' || COALESCE(SUM(mb), 0) || ' ' || MAX(hops) || ' ' || COUNT(DISTINCT b.id)\nFROM below b JOIN folder t ON t.id = b.top LEFT JOIN file ON file.folder = b.id\nGROUP BY b.top HAVING COUNT(mb) <> 1\nORDER BY MAX(hops), SUM(mb) DESC;",
+  "kind": "json",
+  "expect": [
+   "raw 75 0 1",
+   "2025 19 0 1",
+   "drafts 10 0 1",
+   "empty 0 0 1",
+   "gala 95 1 2",
+   "2026 15 1 2",
+   "photos 95 2 3",
+   "grants 44 2 4",
+   "root 142 3 9"
+  ]
+ },
+ {
+  "id": "code-z36",
+  "prompt": "We track which days each machine was running. I want each machine's longest unbroken run of days, and the query below is supposed to find it. What does SQLite return? Give the rows as a JSON array of strings, in the order they come back, nothing else.\n\nWITH ran(machine, day) AS (VALUES ('lathe',4),('lathe',5),('press',1),('press',2),('press',3),\n  ('press',6),('lathe',9),('lathe',10),('lathe',11),('saw',2),('saw',3),('press',7),('press',8),\n  ('saw',7),('saw',8),('lathe',14),('kiln',5),('saw',12),('saw',13)),\nmarked AS (SELECT machine, day,\n    CASE WHEN day = LAG(day) OVER (PARTITION BY machine ORDER BY day) + 1 THEN 0 ELSE 1 END AS fresh\n  FROM ran),\nblocks AS (SELECT machine, day,\n    SUM(fresh) OVER (PARTITION BY machine ORDER BY day) AS block FROM marked),\nruns AS (SELECT machine, block, MIN(day) AS a, MAX(day) AS b FROM blocks GROUP BY machine, block)\nSELECT machine || ' ' || a || '-' || b || ' #' || block\nFROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY machine ORDER BY b - a DESC, a) AS rn FROM runs)\nWHERE rn = 1 ORDER BY b - a DESC, machine;",
+  "kind": "json",
+  "expect": [
+   "lathe 9-11 #2",
+   "press 1-3 #1",
+   "saw 2-3 #1",
+   "kiln 5-5 #1"
+  ]
+ },
+ {
+  "id": "code-z37",
+  "prompt": "NULL handling in SQLite: what are the seven numbers this query gives back, top row first? I'd like them as a JSON array of integers and that's all.\n\nWITH staff(id, desk, floor, score) AS (VALUES (1,10,1,4),(2,NULL,1,NULL),(3,12,2,6),(4,10,NULL,5),\n  (5,NULL,NULL,NULL),(6,15,2,0),(7,12,3,NULL))\nSELECT v FROM (\n  SELECT 1 AS pos, COUNT(*) AS v FROM staff WHERE desk <> 10\n  UNION ALL SELECT 2, COUNT(*) FROM staff WHERE desk IS NOT 10\n  UNION ALL SELECT 3, CAST(AVG(score) * 100 AS INT) FROM staff\n  UNION ALL SELECT 4, SUM(score) * 100 / COUNT(*) FROM staff\n  UNION ALL SELECT 5, COUNT(*) FROM staff a JOIN staff b ON a.floor = b.floor AND a.id < b.id\n  UNION ALL SELECT 6, COUNT(*) FROM staff WHERE score IN (0, 5, NULL) OR floor = 3\n  UNION ALL SELECT 7, COUNT(DISTINCT floor) * 10 + COUNT(DISTINCT COALESCE(floor, 0)) FROM staff\n) ORDER BY pos;",
+  "kind": "json",
+  "expect": [
+   3,
+   5,
+   375,
+   214,
+   2,
+   3,
+   34
+  ]
+ },
+ {
+  "id": "code-z38",
+  "prompt": "Running this on SQLite gives a list of club names:\n\nCREATE TABLE club(id INT, title TEXT);\nCREATE TABLE session(id INT, club INT, held INT);\nCREATE TABLE guest(session INT, person TEXT, paid INT);\nINSERT INTO club VALUES (1,'Chess'),(2,'Choir'),(3,'Judo'),(4,'Knitting'),(5,'Quiz'),(6,'Rowing');\nINSERT INTO session VALUES (70,1,1),(71,1,1),(72,2,0),(73,2,1),(74,3,1),(75,3,0),(76,5,1),(77,5,1),\n  (78,5,1),(79,6,0);\nINSERT INTO guest VALUES (70,'una',4),(70,'vic',4),(71,'una',4),(72,'wes',9),(73,'xena',12),\n  (73,'una',0),(74,'vic',6),(74,'wes',6),(74,'yan',6),(75,'una',50),(76,'yan',2),(78,'yan',3),\n  (79,'wes',20);\nSELECT c.title FROM club c\nLEFT JOIN session s ON s.club = c.id AND s.held = 1\nLEFT JOIN guest g ON g.session = s.id\nGROUP BY c.id\nHAVING COUNT(DISTINCT g.person) < 2 OR SUM(g.paid) > 12\nORDER BY COUNT(DISTINCT s.id) DESC, COALESCE(SUM(g.paid), -1) DESC, c.title DESC;\n\nWhich names, in which order? JSON array of strings, no extra text.",
+  "kind": "json",
+  "expect": [
+   "Quiz",
+   "Judo",
+   "Rowing",
+   "Knitting"
+  ]
+ },
+ {
+  "id": "code-z39",
+  "prompt": "Window functions in SQLite. Two bank accounts, ten transactions; I need the numbers the query returns, in the order it returns them. Reply as a JSON array.\n\nWITH tx(id, acct, amt) AS (VALUES (1,'joint',40),(2,'solo',25),(3,'joint',-15),(4,'solo',-30),\n  (5,'solo',50),(6,'joint',-35),(7,'joint',20),(8,'solo',-5),(9,'joint',10),(10,'solo',-45)),\nw AS (SELECT id, amt,\n    SUM(amt) OVER (PARTITION BY acct ORDER BY id) AS bal,\n    SUM(amt) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS near3,\n    LEAD(amt) OVER (PARTITION BY acct ORDER BY id) AS coming,\n    RANK() OVER (ORDER BY amt) AS rk\n  FROM tx)\nSELECT rk * 1000 + id * 10 + (near3 > 0) FROM w\nWHERE bal + coming < 0 OR bal < 10 OR coming IS NULL\nORDER BY near3 DESC, id;",
+  "kind": "json",
+  "expect": [
+   8021,
+   2061,
+   5081,
+   3041,
+   4030,
+   1100,
+   6090
+  ]
+ },
+ {
+  "id": "code-z40",
+  "prompt": "Official results rule: jumpers with equal distances share a place, and the places they use up are skipped, so after two people in joint 1st the next one is 3rd. I want everyone placed 3rd or better within their age group. For this data SQLite must return exactly ida, jon, kai, max, ned, pia, rob in that order (one name per row).\n\nWITH jump(grp, who, cm) AS (VALUES ('u14','ida',412),('u14','jon',412),('u14','kai',405),\n  ('u14','lou',398),('u18','max',520),('u18','ned',511),('u18','pia',503),('u18','rob',503),\n  ('u18','sue',490))\nSELECT who FROM (\n  SELECT who, ___ OVER (PARTITION BY grp ORDER BY cm DESC) AS place FROM jump)\nWHERE place <= 3 ORDER BY who;\n\nWhat goes in place of ___ ?\nA) RANK()\nB) DENSE_RANK()\nC) ROW_NUMBER()\nD) COUNT(*)\n\nOnly the letter.",
+  "kind": "text",
+  "expect": "A"
+ }
+]

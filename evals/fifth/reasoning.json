@@ -1,0 +1,291 @@
+[
+ {
+  "id": "reason-z01",
+  "prompt": "We sold 95 loaves at the market today and took $530. Rye is $6 a loaf, white is $4 and spelt is $9. I also remember that the number of white loaves was 7 less than three times the number of spelt loaves. How many of each did we sell? Give me JSON like {\"rye\": 0, \"white\": 0, \"spelt\": 0} with the real numbers and nothing else.",
+  "kind": "json",
+  "expect": {
+   "rye": 30,
+   "white": 47,
+   "spelt": 18
+  }
+ },
+ {
+  "id": "reason-z02",
+  "prompt": "28 parcels on a trolley. Every parcel is 2 kg, 5 kg or 9 kg, with at least one of each. Total weight 130 kg. There are more 9 kg parcels than 5 kg ones. How many are 2 kg? Just the number.",
+  "kind": "text",
+  "expect": "14"
+ },
+ {
+  "id": "reason-z03",
+  "prompt": "A water tower is empty at 13:10 when the electric pump is switched on. Running alone, that pump would need 6 hours to fill the tower. There is also a diesel pump, which alone would need 9 hours; it gets switched on at 14:00. To make things worse, somebody opens the garden valve at 13:40 and it stays open until 14:50. With no pumps running, that valve would drain a full tower in 12 hours. Both pumps keep going from when they are switched on, and everything flows at a steady rate. When is the tower full? Answer as a 24-hour time, HH:MM, and nothing more.",
+  "kind": "text",
+  "expect": "17:27"
+ },
+ {
+  "id": "reason-z04",
+  "prompt": "Ines, Paul and Rosa are stuffing envelopes for a mailing. On her own Ines would need 12 hours for the whole mailing, Paul on his own 6 hours, and Rosa on her own 8 hours. Working together they don't slow each other down.\n\nThey all begin at 06:40. Rosa has to go at 07:46 and doesn't come back. Ines and Paul stop for breakfast at 09:10. Ines starts again at 09:35, Paul at 10:20, and then they both work on to the end.\n\nWhat time is the last envelope done? Please reply with HH:MM only.",
+  "kind": "text",
+  "expect": "11:02"
+ },
+ {
+  "id": "reason-z05",
+  "prompt": "My flight from Hallam takes off on Wednesday at 09:25 local time and takes 11 hours 50 minutes to get to Sorrento Bay. I then have 4 hours 15 minutes there before an 8 hour 35 minute flight to Lisle. Sorrento Bay's clocks are 4 hours behind Hallam's, and Lisle's clocks are 7 hours behind Sorrento Bay's. What day and what local time will it be in Lisle when I land? Reply like this: Sunday 14:30",
+  "kind": "text",
+  "expect": "Wednesday 23:05"
+ },
+ {
+  "id": "reason-z06",
+  "prompt": "I have a kitchen clock that runs fast, gaining 4 minutes every real hour, and a bedroom clock that runs slow, losing 2 minutes every real hour. Both were showing the right time at 05:00 this morning. When the kitchen clock said 13:00 today, I set the bedroom clock (only that one) to the correct time. It still loses 2 minutes an hour. What will the bedroom clock say at the moment the kitchen clock says 20:28 this evening? Assume both drift evenly. HH:MM only, please.",
+  "kind": "text",
+  "expect": "19:16"
+ },
+ {
+  "id": "reason-z07",
+  "prompt": "If 1 January 2032 is a Thursday, what is the date of the last Monday in May 2033? (2032 is a leap year, 2033 isn't.) Write it as YYYY-MM-DD with no other text.",
+  "kind": "text",
+  "expect": "2033-05-30"
+ },
+ {
+  "id": "reason-z08",
+  "prompt": "Our repair shop is open Tuesday to Saturday and shut on Sundays and Mondays. This spring it is also shut on Friday 26 March 2027 and Wednesday 7 April 2027. A customer dropped off a violin on Saturday 20 March 2027. Repairs are ready on the 13th open day after the drop-off day, not counting the drop-off day itself. What date should I write on the ticket? Use the format YYYY-MM-DD and give only the date.",
+  "kind": "text",
+  "expect": "2027-04-10"
+ },
+ {
+  "id": "reason-z09",
+  "prompt": "A bike shop marks up every bike by 60% on what it paid the supplier. In the spring sale the marked-up price is reduced by 20%. I had a coupon for another 5% off the sale price, then 10% sales tax went on top of that. I paid $167.20 altogether. How much did the shop pay the supplier for my bike? Answer with a whole number of dollars, digits only.",
+  "kind": "text",
+  "expect": "125"
+ },
+ {
+  "id": "reason-z10",
+  "prompt": "A tank contains 50 litres of brine that is 30% concentrate by volume and the rest water. I drain 20 litres and pour in 20 litres of a stronger brine that is 60% concentrate, and mix well. After that I drain 25 litres and refill with 25 litres of pure water. What percent of the tank is concentrate at the end? Number only, no % sign.",
+  "kind": "text",
+  "expect": "21"
+ },
+ {
+  "id": "reason-z11",
+  "prompt": "Four students - Bilal, Greta, Nuno and Sora - each play one instrument (cello, drums, flute, piano; all different) and each have their lesson on a different day (Monday, Tuesday, Thursday, Friday).\n\n- The drum lesson is on Friday.\n- Greta's lesson is on Tuesday.\n- Nuno plays neither the cello nor the drums.\n- The piano lesson is not on Monday or Tuesday.\n- Sora plays neither the drums nor the piano.\n- Bilal's lesson is not on Thursday.\n- The flute lesson is not on Tuesday.\n\nWho plays what? Reply with a JSON object from name to instrument (all lower case instruments) and no other text.",
+  "kind": "json",
+  "expect": {
+   "Bilal": "drums",
+   "Greta": "cello",
+   "Nuno": "piano",
+   "Sora": "flute"
+  }
+ },
+ {
+  "id": "reason-z12",
+  "prompt": "There are five houses in a row, numbered 1 to 5 from left to right. Anouk, Boris, Celia, Dmitri and Elif live in them, one person per house, and each person has one of these animals, all different: a cat, a dog, an owl, a fox, a hen.\n\nWhat we know: the owl is in house 2. Boris lives directly to the right of the house with the fox. Anouk and Elif are next-door neighbours, and Elif's house number is higher than Anouk's. Dmitri lives in one of the two end houses, and Celia's number is higher than his. The dog's house number is lower than the cat's, and the cat is not in house 5. The hen is right next door to Celia. Anouk doesn't own the cat.\n\nList the residents from house 1 to house 5 as a JSON array of names. Nothing else please.",
+  "kind": "json",
+  "expect": [
+   "Dmitri",
+   "Anouk",
+   "Elif",
+   "Celia",
+   "Boris"
+  ]
+ },
+ {
+  "id": "reason-z13",
+  "prompt": "Six cyclists finished a time trial: Ravi, Tess, Ugo, Vera, Will and Yara. No two tied. Can you work out the order from these notes?\n\nTess was ahead of Ugo, but not directly ahead: at least one rider came between them.\nUgo was ahead of Ravi.\nVera came in immediately behind Ravi.\nExactly two riders came between Will and Ugo.\nYara was neither first nor last, and Will was not last.\n\nAnswer with a JSON array of names from first to sixth and no explanation.",
+  "kind": "json",
+  "expect": [
+   "Will",
+   "Tess",
+   "Yara",
+   "Ugo",
+   "Ravi",
+   "Vera"
+  ]
+ },
+ {
+  "id": "reason-z14",
+  "prompt": "Truth-tellers always tell the truth, liars always lie, and everybody on this committee is one or the other. Five members speak:\n\nGus: \"Of Hal and Jan, one is a truth-teller and the other is a liar.\"\nHal: \"Ivy and Kit are both liars.\"\nIvy: \"At least three of the five of us are liars.\"\nJan: \"Kit is a liar.\"\nKit: \"Of Ivy and Gus, one is a truth-teller and the other is a liar.\"\n\nWho are the liars? Give their names as a JSON array, alphabetically, and nothing else.",
+  "kind": "json",
+  "expect": [
+   "Gus",
+   "Hal",
+   "Jan"
+  ]
+ },
+ {
+  "id": "reason-z15",
+  "prompt": "Somebody ate the last slice of cake. It was exactly one of Mo, Nia, Oscar, Petra and Quinn. They say:\n\nMo: It was Nia or Petra.\nNia: It was Oscar.\nOscar: It wasn't Mo and it wasn't me.\nPetra: It wasn't Quinn.\nQuinn: It was Oscar or Mo.\n\nOnly one of the five is telling the truth; the other four statements are false. Who ate it? Name only.",
+  "kind": "text",
+  "expect": "Quinn"
+ },
+ {
+  "id": "reason-z16",
+  "prompt": "Distances in miles between junctions on a canal network, all usable in both directions: A-B 5, A-C 8, B-D 9, B-E 14, C-D 4, C-F 13, D-E 3, D-G 11, E-H 10, F-G 2, G-H 6. There are no other links.\n\nI'm taking a boat from A to H. What's the shortest distance normally, and what's the shortest distance if the D-E link is blocked? Please answer in JSON, {\"normal\": ..., \"blocked\": ...}, whole numbers, no other text.",
+  "kind": "json",
+  "expect": {
+   "normal": 25,
+   "blocked": 29
+  }
+ },
+ {
+  "id": "reason-z17",
+  "prompt": "I'm planning a concert and these are the jobs, with how many days each takes and what has to be finished first:\n\npermit - 5 days, nothing before it\ndesign - 3 days, nothing before it\nprint - 4 days, after design\nstage - 6 days, after permit\nlights - 2 days, after stage\nsound - 3 days, after stage\ntickets - 7 days, after print\nrehearsal - 2 days, after lights and sound\ndoors - 1 day, after tickets and rehearsal\n\nWe have plenty of helpers, so jobs can overlap freely. What's the fewest days to get everything done? And if only the lights job ran late, how many extra days could it take, at most, before the whole thing gets longer? Return only a JSON object with \"days\" for the first answer and \"slip\" for the second.",
+  "kind": "json",
+  "expect": {
+   "days": 17,
+   "slip": 1
+  }
+ },
+ {
+  "id": "reason-z18",
+  "prompt": "Two cooks are preparing a banquet. The jobs and their times in minutes are wash 2, peel 4, chop 3, boil 7, fry 5, bake 6, sauce 3, plate 2. Peel and chop can't start until wash is done. Boil needs peel done. Fry and sauce both need chop done. Plate needs boil, fry and sauce all done. Bake can happen at any point. Each job keeps one cook busy from its start to its end without interruption, each cook does one job at a time, and both can do everything. What is the shortest time, in minutes, in which all eight jobs can be finished? Only the number.",
+  "kind": "text",
+  "expect": "17"
+ },
+ {
+  "id": "reason-z19",
+  "prompt": "A park wants lit paths so that you can walk between any two of its seven spots on lit paths (passing through other spots is fine). The paths that could be lit and the cost of each in hundreds of dollars:\n\nKiosk-Lake 6, Kiosk-Maze 11, Kiosk-Rose 15, Lake-Maze 8, Lake-Pond 9, Maze-Pond 12, Maze-Rose 7, Pond-Shed 13, Rose-Shed 10, Rose-Tower 16, Shed-Tower 5\n\nThe council insists that Kiosk-Rose is one of the lit paths. With that path included, what is the cheapest total? Give the figure in hundreds of dollars, digits only.",
+  "kind": "text",
+  "expect": "52"
+ },
+ {
+  "id": "reason-z20",
+  "prompt": "Eight flags, all with different designs, go up in a line: two red, four green and two blue. All four green flags must be next to each other in one group, and the two red flags must not be next to each other. In how many orders can the eight flags be hung? Number only.",
+  "kind": "text",
+  "expect": "1728"
+ },
+ {
+  "id": "reason-z21",
+  "prompt": "From 1 up to and including 1200, how many integers are a multiple of 8, 12 or 18 (any one of them is enough) without being a multiple of 5? Just give me the count.",
+  "kind": "text",
+  "expect": "186"
+ },
+ {
+  "id": "reason-z22",
+  "prompt": "I'm thinking of a number between 2000 and 3000. Divide it by 8 and the remainder is 5. Divide it by 9 and the remainder is 7. Divide it by 17 and the remainder is 11. What's my number? Digits only.",
+  "kind": "text",
+  "expect": "2221"
+ },
+ {
+  "id": "reason-z23",
+  "prompt": "Compute (2^150 + 5^150 + 7^150) mod 17, where ^ is exponentiation. Answer with a single number.",
+  "kind": "text",
+  "expect": "7"
+ },
+ {
+  "id": "reason-z24",
+  "prompt": "Help me recover a 4-digit PIN. All four digits are different and they sum to 20. The second digit is double the fourth. The first digit is 3 more than the third. The PIN doesn't begin with 0. Reply with just the PIN.",
+  "kind": "text",
+  "expect": "7643"
+ },
+ {
+  "id": "reason-z25",
+  "prompt": "Two digits of an invoice number have worn away: 7_26_8. Neither of the missing digits is a 0, and they could be equal or different. The full six-digit number is a multiple of 88. What is the full number? Six digits, nothing else.",
+  "kind": "text",
+  "expect": "732688"
+ },
+ {
+  "id": "reason-z26",
+  "prompt": "There are 15 chocolates in a box: 6 milk, 4 caramel and 5 truffle. I grab three at random, all at once. What's the probability that I get exactly two different types? Simplified fraction only, like 3/8.",
+  "kind": "text",
+  "expect": "43/65"
+ },
+ {
+  "id": "reason-z27",
+  "prompt": "Three fair dice (ordinary, 1 to 6) are thrown and the total is 12. Given that total, what is the probability that at least one die is showing a 5? Write the answer as a fraction in lowest terms and nothing else.",
+  "kind": "text",
+  "expect": "3/5"
+ },
+ {
+  "id": "reason-z28",
+  "prompt": "Here's a number chain. It starts 5, 11. Each next number comes from the previous two: add them up, and if the total is even, halve it; if the total is odd, subtract 3 from it. That makes the third number 8 and the fourth 16. What's the 18th number in the chain? Number only.",
+  "kind": "text",
+  "expect": "602"
+ },
+ {
+  "id": "reason-z29",
+  "prompt": "I have ten boxes weighing 61, 58, 47, 45, 42, 39, 31, 28, 22 and 17 kg, and a lift with a limit of 100 kg per trip. Boxes can't be opened or split. What's the minimum number of lift trips to get them all up? Reply with one number.",
+  "kind": "text",
+  "expect": "4"
+ },
+ {
+  "id": "reason-z30",
+  "prompt": "In a board game the tokens are worth 1, 7, 16 and 27 points. I have to pay a fine of exactly 72 points using as few tokens as possible, and there are plenty of every kind. Which tokens do I use? Answer as a JSON array of token values from biggest to smallest, with repeats written out.",
+  "kind": "json",
+  "expect": [
+   27,
+   27,
+   16,
+   1,
+   1
+  ]
+ },
+ {
+  "id": "reason-z31",
+  "prompt": "Cost question. A minibus goes 125 miles at a constant 50 mph. It uses 28 litres of fuel per 100 km, fuel is $1.75 a litre, and the driver gets $22 per hour for the time spent driving. Use 1 mile = 1.6 km exactly. Fuel plus driver, what's the total in dollars? Digits only.",
+  "kind": "text",
+  "expect": "153"
+ },
+ {
+  "id": "reason-z32",
+  "prompt": "Ferrow and Lindale are 291 km apart on a double-track line. A slow train leaves Ferrow for Lindale at 10:10 doing 84 km/h. After 70 km it waits at a station for 10 minutes, then continues at 84 km/h. A fast train leaves Lindale for Ferrow at 10:45 and does 108 km/h the whole way with no stops. What time do they pass each other? HH:MM and nothing else.",
+  "kind": "text",
+  "expect": "12:05"
+ },
+ {
+  "id": "reason-z33",
+  "prompt": "At the start of the week a cafe's coffee, tea and cocoa were in the ratio 7 : 4 : 3 by weight. Since then it has used 24 kg of coffee and 8 kg of tea, and 12 kg more cocoa has arrived (no cocoa was used). Now the ratio of coffee to tea to cocoa is 15 : 10 : 12. What did the coffee, tea and cocoa weigh all together at the start of the week, in kg? Number only.",
+  "kind": "text",
+  "expect": "168"
+ },
+ {
+  "id": "reason-z34",
+  "prompt": "Ola, Paz, Rui, Sam, Tia and Una are having dinner at a round table with six equally spaced chairs, everyone facing the middle. Rui and Tia are directly across from each other. Una isn't sitting beside Ola. If you go clockwise from Ola, Sam is the second person you come to. Paz is right beside Tia. Give the seating as a JSON array, beginning with Ola and going clockwise. Array only.",
+  "kind": "json",
+  "expect": [
+   "Ola",
+   "Rui",
+   "Sam",
+   "Una",
+   "Tia",
+   "Paz"
+  ]
+ },
+ {
+  "id": "reason-z35",
+  "prompt": "Travel puzzle. I'm at the bus station in Hexley at 09:10 and want to reach Farrow as soon as I can.\n\nBus Hexley to Milbourne: every 20 minutes starting at 06:20, journey 34 minutes.\nTrain Milbourne to Stowe: every 50 minutes starting at 07:05, journey 48 minutes.\nShuttle Stowe to Farrow: at 5 and 35 minutes past each hour, journey 26 minutes.\n\nI need 5 minutes to get from the bus to the train and 9 minutes to get from the train to the shuttle. If I'm ready exactly when something leaves, I still catch it. What time do I get to Farrow at the earliest? HH:MM only.",
+  "kind": "text",
+  "expect": "12:01"
+ },
+ {
+  "id": "reason-z36",
+  "prompt": "A robot moves on a grid from (0, 0) to (6, 4). Each move is either one unit right (x goes up by 1) or one unit up (y goes up by 1). It may not pass through (3, 1) or (4, 3). How many different paths are possible? Just the number, please.",
+  "kind": "text",
+  "expect": "61"
+ },
+ {
+  "id": "reason-z37",
+  "prompt": "How many numbers from 2000 to 6999 are multiples of 5, have no repeated digit, and include at least one 3? I only want the count.",
+  "kind": "text",
+  "expect": "210"
+ },
+ {
+  "id": "reason-z38",
+  "prompt": "Herald, Mercury, Pioneer and Tribune played a mini league: every pair of teams met exactly once, 3 points for a win, 1 each for a draw, 0 for a defeat. Final points: Mercury 6, Tribune 5, Herald 4, Pioneer 1. Who won the match between Mercury and Tribune? Answer with the team name, or the word draw if nobody won it.",
+  "kind": "text",
+  "expect": "Tribune"
+ },
+ {
+  "id": "reason-z39",
+  "prompt": "I've got a 5-litre bucket and a 12-litre bucket, neither with any markings, and as much water as I like. Both start empty. A step is filling a bucket right up, emptying a bucket completely, or tipping one bucket into the other until either the first is empty or the second is full. What's the fewest steps to end up with exactly 8 litres in the 12-litre bucket? Number only.",
+  "kind": "text",
+  "expect": "10"
+ },
+ {
+  "id": "reason-z40",
+  "prompt": "My suitcase has 18 kg of allowance left and I want the most valuable mix of presents to take with me. Here's what I have:\n\npuzzle 5 kg $17\nkite 2 kg $8\nglobe 8 kg $33\nrobot 7 kg $27\ndrum 6 kg $23\nchess 4 kg $15\nyoyo 1 kg $2\n\nOne of each, and I can't take part of an item. Which ones should go in for the highest total value? Send a JSON array of item names in alphabetical order and no other text.",
+  "kind": "json",
+  "expect": [
+   "chess",
+   "drum",
+   "globe"
+  ]
+ }
+]

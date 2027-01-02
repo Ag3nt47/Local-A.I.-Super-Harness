@@ -163,6 +163,38 @@ fn contents(
             }
         }
     }
+    // "15 chocolates in a box: 6 milk, 4 caramel and 5 truffle", where no
+    // other word tells what the things are called: the first number counts
+    // them all if a colon opens the list after it, or if its name alone is a
+    // plural. It is left out if it is the sum, and otherwise nothing is sure.
+    if let Some((first, rest)) = contents.split_first().filter(|(_, rest)| !rest.is_empty()) {
+        let plural = |word: &str| word.len() > 3 && word.ends_with('s') && !word.ends_with("ss");
+        let stop = rest.first().copied().unwrap_or(*first);
+        let named = first + 1..stop;
+        let colon = named.len() > 1
+            && scan.toks.get(first + 1).is_some_and(|tok| !tok.mark)
+            && named.clone().any(|i| scan.is(i, &[":", "("]))
+            && scan.sent(*first) == scan.sent(stop);
+        // The last of a list may carry the noun of all ("and 5 green ones").
+        let bare = |at: &usize| !plural(scan.low(at + 1));
+        let alone = plural(scan.low(first + 1)) && rest.iter().all(bare);
+        let own = scan.num(*first).unwrap_or(0);
+        let others = sum.checked_sub(own)?;
+        // "15 mixed chocolates, 6 milk, 4 caramel and 5 truffle".
+        let within = named
+            .take_while(|i| scan.toks.get(*i).is_some_and(|tok| !tok.mark))
+            .any(|i| plural(scan.low(i)));
+        if colon || alone {
+            if own != others || rest.len() < 2 {
+                return None;
+            }
+            let first = *first;
+            contents.remove(0);
+            scan.take_all(first..first + 2);
+        } else if within && own >= others && rest.len() > 1 {
+            return None;
+        }
+    }
     // "14 loose socks: 5 black, 3 white and 4 grey": a total that is not
     // the sum of the kinds.
     let opened = contents.first().is_some_and(|first| {
