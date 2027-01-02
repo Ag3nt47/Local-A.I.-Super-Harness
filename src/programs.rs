@@ -370,6 +370,13 @@ impl Form {
             return false;
         }
         // A separator or quoting the output does not have.
+        let barred = re!(
+            r"\b(?:no|without|not|omit|skip|drop)\s+(?:any\s+|the\s+)?(?:commas?|quot\w*)(?:\s+(?:or|and|nor)\s+(?:commas?|quot\w*))?"
+        );
+        if barred.is_match(f) && f.contains("comma") && value.contains(',') {
+            return false;
+        }
+        let f = &*barred.replace_all(f, "");
         if f.contains("comma") && !value.contains(',')
             || f.contains("quot") && value.contains(['\'', '"'])
         {

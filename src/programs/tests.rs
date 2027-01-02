@@ -1141,3 +1141,29 @@ fn a_broken_text_is_read_without_harm() {
         }
     }
 }
+
+#[test]
+fn a_description_may_stand_beside_a_program_but_a_change_may_not() {
+    let code = "total = 0\nfor side in (6, 2, 9):\n    total += side\nprint(total, side)";
+    let ask = |note: &str| {
+        solve(&format!(
+            "{note}\n\nWhat does this Python 3 program print? Exact output only.\n\n```python\n{code}\n```"
+        ))
+    };
+    for note in [
+        "Loops and sums.",
+        "Loop handling in Python 3 again...",
+        "Every parcel goes onto the scale that stands nearest the door.",
+    ] {
+        assert_eq!(ask(note), Some(("python", "17 9".to_owned())), "{note}");
+    }
+    for note in [
+        "Our linter has now turned the += in the loop into -=.",
+        "On my side the tuple holds another number.",
+        "We never get to the third number.",
+        "We only run the loop for the six.",
+        "The porter typed a nine for a two.",
+    ] {
+        assert_eq!(ask(note), None, "{note}");
+    }
+}

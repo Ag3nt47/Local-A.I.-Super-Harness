@@ -27,7 +27,7 @@ const COUNT: &str = r"(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|tw
 const PROGRAM: &str = r"(?:programs?|scripts?|code|snippets?|listing|fragment|(?:select|print|return|sql|final) statement|quer(?:y|ies)|functions?|statements?|select|class|module|file|loops?|simulation|search|routine|one-liner|last expression|final expression|closing expression|example|exercise|calls?|lines|helper|generator|closure|chain|logs|definitions?|class(?:es)?|decorators?|method|interpreter|machine|comprehension|recursion|pipeline|cleanup|cte|destructuring(?:\s+patterns)?|(?:final |last )?(?:print|console\.log)\s+(?:call|statement))";
 
 /// Where a program stands.
-const PLACE: &str = r"(?:\s+(?:below|above|here|shown(?:\s+(?:here|below|above))?|given(?:\s+(?:here|below|above))?|as\s+(?:written|shown|given|it\s+stands)|that\s+follows|underneath|at\s+hand|in\s+question))";
+const PLACE: &str = r"(?:\s+(?:below|above|here|shown(?:\s+(?:here|below|above))?|given(?:\s+(?:here|below|above))?|as\s+(?:written|shown|given|it\s+stands)|that\s+follows|underneath|at\s+hand|in\s+question|at\s+the\s+(?:bottom|end)|that\s+I\s+wrote))";
 
 /// Words with which one can speak of a task and of changes to it. A scene
 /// has to bring words of its own beside them.
@@ -411,6 +411,8 @@ fn hushes(part: &str) -> bool {
         r"|(?:including|include|keep|keeping|with) (?:the|a|any) (?:leading )?(?:minus |plus )?sign(?: if (?:it has one|there is one|any|needed))?",
         r"|(?:leave|leaving) (?:out )?(?:everything|anything|all) else(?: out)?",
         r"|(?:that's|that is|this is) (?:all|everything|what|the (?:whole |only )?(?:answer|reply|thing|part)) (?:that )?(?:i|we) (?:want|need|ask for|am after)",
+        r"|(?:and )?no (?:other|extra|further|additional|more) (?:output|text|words?|prose|comments?|commentary|explanation|characters?|formatting)(?: (?:please|at all|around it|needed|wanted))?",
+        r"|(?:the )?(?:(?:upper and lower|lower and upper|upper or lower) case|case|capitals|capitali[sz]ation|spacing|spaces|punctuation|(?:the )?order)(?: and (?:spacing|spaces|punctuation|case|order))? (?:matters?|counts?|is important|are important)",
         r"|nothing else (?:should|must|may|is to|shall|can) (?:be|appear|go|stand) in (?:your|the) (?:reply|answer|response))$").is_match(part)
 }
 
@@ -867,6 +869,69 @@ fn scene(text: &str, code: &str, gap: bool) -> bool {
     !loose && !(told && own < 5)
 }
 
+/// Whether a sentence tells, in the present tense, how things are, with no
+/// sign that they are other than the program has them. Every number in it
+/// stands in the program too.
+pub(super) fn calm(text: &str, code: &str) -> bool {
+    const SIGNS: &str = r"\b(?:tomorrow|yesterday|today|tonight|overnight|goes\s+(?:up|down|off|out)|go\s+(?:up|down|off|out)|by\s+an?|tenths?|quarters?|fifths?|percent|cent|rises?|falls?|grows?|shrinks?|now|since|already|instead|if|unless|whether|suppose|supposing|assum\w+|imagin\w+|pretend\w*|but|however|though|although|except|actually|really|truly|not|no|nor|never|neither|none|cannot|\w+n't|without|only|just|yet|still|anymore|longer|was|were|had|been|did|will|would|could|should|might|may|must|used\s+to|meant|other|others|another|different\w*|new|newer|old|older|earlier|previous\w*|later|versions?|cop(?:y|ies|ied)|answers?|results?|repl(?:y|ies)|outputs?|wants?|needs?|prefer\w*|half|halves|twice|once|again|also|too|more|less|fewer|further|extra|everything|anything|you|your|yours|then|after|before|while|stops?|ends?|starts?|begins?|means?|counts?\s+(?:as|for|from|only|up|down)|treats?|acts|behaves?|equals?|becomes?|reads|stands?|says?|said|told|tells?|minus|times|here\s+is\s+what|backwards?|upside|first|last|second|third|next|rest|remaining|them|those|that\s+one|this\s+one|each\s+of)\b";
+    const SPEAKS: &str = r"(?:the|this|that|its|my|our|a|an|every|each)\s+(?:\w+\s+){0,2}?(?:variables?|operators?|constants?|index(?:es)?|arguments?|parameters?|comments?|conditions?|comparisons?|indentation|operands?|brackets?|assignments?|branch(?:es)?|literals?|initial\w*|limits?|ranges?|steps?|bounds?|signs?|loops?|calls?|lines?|statements?)\s+(?:\w+ly\s+)?(?:is|are|has|have|goes|runs?|takes?|gets?|sits?|holds?|uses?|covers?|includes?|skips?)\b";
+    // "Sorts the rivers", "throwing tickets out": what a program does all day.
+    let told = re!(r"\b(?:sort|shuffl|merg|combin|rotat)(?:s|es|ing)\b|\b(?:throw|tak|cross|leav)ing\s+(?:\w+\s+){1,2}out\b").replace_all(text, "");
+    !text.contains('?')
+        && (own(text) >= 2 || own(text) == 1 && text.split(' ').count() > 6)
+        && !form!(SIGNS).is_match(text)
+        && !form!(SPEAKS).is_match(text)
+        && !changes(&told)
+        && !obliges(text)
+        && !tacked(text)
+        && !orders(text)
+        && !owed(text)
+        && !strange(text, code)
+        // "The clerk typed a nine for a one" tells of a deed.
+        && !re!(r"\b[a-z]{2,}ed\s+(?:an?|the|it|its|my|our|his|her|their|one|two|three|four|five|six|seven|eight|nine|ten|every|each|some|any|in|out|up|off|over|down|from|to|for|by|at|on)\b|\b(?:wrote|typed|put|took|gave|got|made|came|went|did|ran|saw|fell|broke|lost|left|set|cut|kept|held|found|sold|bought|brought|sent|hid|ate|shut|threw|grew|drew|stood|began|became|swapped)\b").is_match(text)
+        && counted(text, code)
+}
+
+/// Whether the numbers a sentence spells out stand in the program, or are so
+/// small that they count the things in it.
+fn counted(text: &str, code: &str) -> bool {
+    const NAMES: [&str; 13] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    let figures = re!(r"\d+")
+        .find_iter(code)
+        .map(|m| m.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    // "A nine", "the nine", "to nine": the number itself is spoken of.
+    !re!(r"\b(?:an?|the|to|for|by|than|at|with|as|is|are|of|plus|minus|from)\s+(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\W*$|\s+(?:for|in|to|and|at|is|as|by|where|or)\b|[,;.])").is_match(text)
+        && re!(r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b").find_iter(text).all(|m| {
+            NAMES.iter().position(|n| *n == m.as_str()).is_some_and(|n| n < 4 || figures.contains(n.to_string().as_str()))
+                || re!(r"^\s+[a-z]").is_match(&text[m.end()..]) && !changes(text)
+        })
+}
+
+/// A heading with no verb in it: "Matrix shuffling in Python 3", "Cubes,
+/// primes and sets", "Here is a bit of itertools".
+fn topic(text: &str, raw: &str) -> bool {
+    let bare = raw.trim_end_matches(['.', ':', '!', ' ']);
+    let bare = re!(r"^(?:here is|here's|this is|below is|some|just) (?:(?:an?|some|my|our|one) )?(?:(?:bit|piece|little|small|short|quick|spot|touch|lot|example) )*(?:of )?|,? (?:again|for you|for me|sorry|i'm afraid|as usual|for a change)$")
+        .replace_all(bare, "");
+    let list = re!(r"^(?:[a-z][a-z-]*s, )+(?:and )?[a-z][a-z-]*s?(?: and [a-z][a-z-]*s?)?$|^[a-z][a-z-]*s and [a-z][a-z-]*s$").is_match(&bare);
+    let about = re!(r"^(?:[a-z][a-z'-]* ){0,3}?(?:[a-z]+ing|[a-z]+(?:tion|ment|ics|ors|ers|ions|ness|sm|ures|ures|ets|ows|ops|ools|ists?|eries|ries)|[a-z]+s)(?: (?:in|with|over|on|of|for|from|between) (?:(?:an?|the) )?[a-z][a-z'-]*(?: [a-z][a-z'-]*)?)*$").is_match(&bare)
+        && (re!(r"\b[LP]\b").is_match(text) || bare.len() < raw.len().saturating_sub(4) || bare.split(' ').count() > 1);
+    let kept = re!(r"\b(?:shuffling|sorting|merging|rotating|combining|handling)\b")
+        .replace_all(&bare, "");
+    (list || about)
+        && bare.split(' ').count() <= 7
+        && !changes(&kept)
+        && !measures(&kept)
+        && !reaches(&bare)
+        && !obliges(&bare)
+        && !form!("^", GIVE, " ").is_match(&bare)
+        && !re!(r"\b(?:is|are|was|were|be|has|have|had|does|do|did|gets?|it|them|this|that|these|those|they|he|she|you|i|we|if|when|but|not|no|only|just|counts?|goes|runs?|stops?|starts?|ends?|means?|works?|answers?|results?|\d+)\b").is_match(&bare)
+}
+
 /// What a sentence tells about the program itself: that it prints one line,
 /// ends in an expression, or does what the scene before it says.
 fn describes(text: &str) -> bool {
@@ -1045,7 +1110,10 @@ fn judge(sentence: &str, code: &str, gap: bool, joined: Option<Kind>, later: &st
             judge(rest, code, gap, None, later)
         };
     }
-    if label(&text) || title(&text, raw, false) {
+    if label(&text)
+        || title(&text, raw, false)
+        || !gap && !sentence.contains('?') && topic(&text, raw)
+    {
         return Some(Kind::Label);
     }
     // "I want to see how floor division treats negatives."
@@ -1120,6 +1188,7 @@ fn judge(sentence: &str, code: &str, gap: bool, joined: Option<Kind>, later: &st
         && (re!(r"\b(?:does|do)\s+(?:exactly|just|precisely)\s+(?:that|this|so)\b|\bthat\s+is\s+(?:exactly\s+)?what\s+this\b").is_match(later)
             || re!(r"\band\s+sooner\s+or\s+later\s+(?:it|you)\b").is_match(raw));
     let open = scene(raw, code, gap)
+        || calm(raw, code)
         || recipe
         || joined == Some(Kind::Scene)
             && own(raw) >= 1

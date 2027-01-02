@@ -231,7 +231,7 @@ fn understood(sentence: &str) -> bool {
 fn bared(sentence: &str) -> String {
     let named = re!(r"(?x)\b(?:the|this|that|these|my|our|his|her|their|following|a|an)\s+(?:[a-z][a-z'-]*\s+){0,3}
             (?:program|script|code|snippet|listing|fragment|query|function|statements?|select|class|module|file|loop|simulation|search|routine|one-liner|expression|example|exercise
-              |closure|chain|pipeline|handling|cleanup|generator|comprehension|recursion|reducer|decorator)\b
+              |closure|chain|pipeline|handling|cleanup|generator|comprehension|recursion|reducer|decorator|destructuring|one-liners?)\b
         | \b(?:returned|printed|logged|resulting|selected)\s+(?:[a-z-]+\s+){0,2}(?:names?|ids?|titles?|keys?|codes?|labels?)\b
         | \b(?:what|which|how\s+many)\s+(?:(?:two|three|four|\d+)\s+)?(?:[a-z][a-z'-]*\s+){1,3}(?:does|do|did|is|are|will|would|come|comes)\b
         | \b(?:what|which)\s+(?:[a-z][a-z'-]*\s+){1,3}(?:in|inside)\s+\x01 | \bfor\s+an?\s+\d+-[a-z]+(?:\s+[a-z]+)?\b | \babout\s+[a-z]+ing\s+(?:exactly\s+)?(?:on\s+)?(?:exactly\s+)?\d+\s+[a-z]+\b

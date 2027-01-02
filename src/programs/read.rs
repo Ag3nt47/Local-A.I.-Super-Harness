@@ -203,6 +203,8 @@ pub(super) fn without_notes(prose: &str) -> String {
             |(?i:skip|spare\s+me)\s+(?i:the)\s+(?i:small\s+talk|chatter|prose|commentary|explanations?)|(?i:stop|leave\s+it)\s+(?i:there|at\s+that))\b
         | ,?\s+(?:(?i:in)\s+)?(?:(?i:the)\s+)?(?i:same)\s+(?i:order)\s+(?i:as)\s+(?:(?i:in|by)\s+)?(?i:the|this)\s+(?i:query|program|output|code|result)\b(?:\s+(?i:gives?|returns?|prints?|has|lists)(?:\s+(?i:them|it))?)?
         | ,?\s+(?i:first|top)\s+(?i:row|line|one)\s+first\b
+        | ,?\s+(?i:and)\s+(?i:in)\s+(?i:what|which)\s+(?i:order)\b
+        | (?:\s*[-,;:(]|[.!?])\s+(?i:(?:the\s+)?(?:upper\s+and\s+lower\s+case|lower\s+and\s+upper\s+case|case|capitals|spacing|punctuation)(?:\s+and\s+(?:case|spacing|punctuation|capitals))?\s+(?:matters?|counts?|(?:is|are)\s+important))\)?(?P<end>[.!]?)
         | ,?\s+(?i:from\s+)(?i:the\s+)?(?i:first|top)\s+(?i:row\s+|line\s+)?to\s+(?i:the\s+)?(?i:last|bottom)(?:\s+(?i:row|line|one))?\b
         | ,?\s+(?i:from\s+)?top\s+to\s+bottom\b
         | (?P<place>\b(?i:expression|array|value)\s+(?i:on|in|at|across|over|spanning)\s+(?i:the\s+|its\s+)?
@@ -213,7 +215,7 @@ pub(super) fn without_notes(prose: &str) -> String {
             if c.name("place").is_some() {
                 " last expression".to_owned()
             } else {
-                String::new()
+                c.name("end").map_or("", |m| m.as_str()).to_owned()
             }
         })
         .into_owned()

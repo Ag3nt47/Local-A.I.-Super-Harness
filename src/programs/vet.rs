@@ -48,7 +48,7 @@ fn dressed(prose: &str) -> bool {
     );
     let kinds = kind.captures_iter(prose).any(|c| {
         let word = &c[1];
-        let common = re!(r"^(?:The|This|That|These|Those|A|An|My|Our|His|Her|Their|Your|One|Two|Three|Four|Each|Every|Which|What|Some|Another|Whose|Its|Following|Given|In|On|For|By|At|From|To|With|If|When|No|Any|All|Both|First|Last|Final|Print|Return|SELECT|I|Below|Above|Here|Read|Run|Trace|Execute|Evaluate|Study|See|Follow|Good|Old|Short|Small|Tiny|Little|Simple|Quick|Regex|Unix|Web|Text|CTE|NULL|ASCII|CSV|UTF-?\d*|UNION|JSON|PRINT|EXACT|WHAT|THIS|THE)$");
+        let common = re!(r"^(?:The|This|That|These|Those|A|An|My|Our|His|Her|Their|Your|One|Two|Three|Four|Each|Every|Which|What|Some|Another|Whose|Its|Following|Given|In|On|For|By|At|From|To|With|If|When|No|Any|All|Both|First|Last|Final|Print|Return|SELECT|I|Below|Above|Here|Read|Run|Trace|Execute|Evaluate|Study|See|Follow|Good|Old|Short|Small|Tiny|Little|Simple|Quick|Regex|Unix|Web|Text|Window|Hash|Higher-order|Generator|Arrow|Nested|Recursive|Lambda|Helper|String|Array|Aggregate|CTE|NULL|ASCII|CSV|UTF-?\d*|UNION|JSON|PRINT|EXACT|WHAT|THIS|THE)$");
         let opens = c.get(1).is_some_and(|m| {
             let before = prose[..m.start()].trim_end();
             before.is_empty() || before.ends_with(['.', '?', '!', ':', ';'])
@@ -97,6 +97,8 @@ fn strays(text: &str) -> bool {
     asked.into_iter().any(|m| {
         let text = m.as_str();
         // "which rarely does what people expect", "I can never remember what".
+        // "I don't trust my own working, so what number comes out?"
+        let text = &*re!(r"^\s*(?:i|we) (?:do not|don't|can't|cannot|never) (?:quite |really |fully )?(?:trust|believe|follow|understand|get|see|know|remember) (?:my|our|this|it|them|how)\b[a-z' ]*,? (?:so|but|and) ").replace(text, "");
         let text = &*re!(r"\b(?:can|could|will) never remember\b|\b(?:cannot|can't|don't|do not) (?:remember|recall|know|see|tell|say|work out|figure out)\b|\b(?:not|never) sure\b").replace_all(text, "wonder");
         let text = if text.contains('?') { text.into() } else { re!(r", (?:and |but )?which [^,;]*").replace_all(text, "") };
         let bare = &*re!(r"\bnot? (?:more|else|other|extra)\b.*|\bnothing (?:else|more|but|besides)\b.*|\b(?:do not|don't) (?:explain|add|include|write)\b.*|\bwithout (?:any |an? )?(?:quotes|quotation|explanation|comment\w*|words|text)\b.*|,? if any\b").replace_all(&text, "");
@@ -166,7 +168,7 @@ fn worked(text: &str) -> bool {
 
 /// Verbs that tell how somebody came by a program or what it is wanted for,
 /// and leave it as it is.
-const HARMLESS: &str = r"(?:wrote|write|writes|written|sent|sends|gave|gives|found|finds|asked|asks|shared|shares|posted|posts|maintain|maintains|use|uses|used|need|needs|needed|want|wants|wanted|like|have|has|had|got|spotted|saw|see|came|collected|showed|shows|brought|brings|received|quotes|read|reads|study|studies|studying|trust|trusts|love|loves|know|knows|understand|expect|expected|wonder|wonders|keep|keeps|check|checks|checking|test|tests|testing|learn|teach|teaches|explains|explain|discuss|discusses|print|prints|run|runs|ran|running|am|is|are|was|were|made|makes|built|builds|assumed|assumes|thought|misremember|lose|leans?|think|discussed|published|maintained|created|composed|designed|coded|programmed|mentioned|presented|tell|tells|do|does|did|can|will|would|be|been|could|may|should|must)";
+const HARMLESS: &str = r"(?:wrote|write|writes|written|sent|sends|gave|gives|found|finds|asked|asks|shared|shares|posted|posts|maintain|maintains|use|uses|used|need|needs|needed|want|wants|wanted|like|have|has|had|got|spotted|saw|see|came|collected|showed|shows|brought|brings|received|quotes|read|reads|study|studies|studying|trust|trusts|love|loves|know|knows|understand|expect|expected|suspect|suspects|guess|wonder|wonders|keep|keeps|check|checks|checking|test|tests|testing|learn|teach|teaches|explains|explain|discuss|discusses|print|prints|run|runs|ran|running|am|is|are|was|were|made|makes|built|builds|assumed|assumes|thought|misremember|lose|leans?|think|discussed|published|maintained|created|composed|designed|coded|programmed|mentioned|presented|tell|tells|do|does|did|can|will|would|be|been|could|may|should|must)";
 
 /// Whether somebody or something outside the program does a thing to it: "a
 /// colleague types stock.clear() ahead of the loop".
@@ -296,6 +298,12 @@ fn meddles(sentence: &str, code: &str) -> bool {
     {
         return false;
     }
+    // "We pick raffle winners by going round": a habit, with its own words.
+    if re!(r"^(?:i|we|they|he|she)$").is_match(c.get(1).map_or("", |m| m.as_str()))
+        && sentence::calm(&lower, code)
+    {
+        return false;
+    }
     // A part of the listing as the thing it is done to. What a program is
     // about, such as rows and lists, a story may well speak of.
     let part = re!(r"\b(?:the|this|that|our|my|its|each|every|a|an)\s+(?:\w+\s+){0,2}?(?:programs?|scripts?|code|snippet|listing|source|copy|quer(?:y|ies)|loops?|print|conditions?|comparisons?|comparators?|operators?|assignments?|additions?|subtractions?|multiplications?|divisions?|plus|minus|asterisk|star|slash|(?:plus|minus|equals|comparison) signs?|statements?|function|lines?|indentation|variables?|constants?|literals?|arguments?|parameters?|insert|select|clause)\b|\bgreater-than\b|\bless-than\b|\bequals\s+sign\b").is_match(rest);
@@ -318,6 +326,18 @@ fn names(code: &str) -> std::collections::HashSet<String> {
         .collect()
 }
 
+/// Whether a sentence tells of another state of the program than the one
+/// shown: "our linter has turned both into", "on my side", "we never get to".
+fn departs(text: &str) -> bool {
+    re!(r"(?x)\b(?:turn|convert|rewr[io]t|translat|renam|switch|chang|replac|swap)\w*\s+(?:[^.;]{1,60}\s)?(?:into|to)\b.*\bafter\b
+        | \b(?:has|have|had|'s|'ve)\s+(?:now|since|just|recently)\s+\w+(?:ed|en|n|t)\b
+        | \b(?:i|we|he|she|they|someone|somebody|(?:a|an|the|my|our|his|her|their)\s+\w+)\s+(?:has|have|had)\s+already\s+\w+(?:ed|en|n|t)\b
+        | \b(?:on|at|in)\s+(?:my|our|his|her|their)\s+(?:side|end|machine|copy|version|branch|screen|laptop|edition|printout|book|notes)\b
+        | \b(?:never|don't|do\s+not|doesn't|does\s+not|didn't)\s+(?:get|gets|reach|reaches|make\s+it)\s+(?:to|as\s+far|that\s+far|past)\b
+        | \b(?:i|we)\s+only\s+(?:run|press|call|use|take|keep|execute|load|feed|pass|look)\b
+        | \bafter\s+that\b").is_match(text)
+}
+
 /// Whether the words around a program leave it and its result as they are.
 pub(crate) fn steady(prose: &str, code: &str) -> bool {
     if foreign(prose) {
@@ -325,7 +345,10 @@ pub(crate) fn steady(prose: &str, code: &str) -> bool {
     }
     read::sentences(prose).into_iter().all(|s| {
         let marked = sentence::marked(s, code);
-        !(strays(&marked) || worked(&marked) || !marked.contains('?') && meddles(s, code))
+        !(departs(&s.to_ascii_lowercase())
+            || strays(&marked)
+            || worked(&marked)
+            || !marked.contains('?') && meddles(s, code))
     })
 }
 
