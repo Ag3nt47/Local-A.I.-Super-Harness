@@ -4,7 +4,29 @@ Each SwitchBlade update aims to solve **50% more tasks correctly** while taking 
 
 ## Current candidate
 
-SwitchBlade 0.6.4 misreads fewer questions and stays perfect on the completed levels. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records the source trees.
+SwitchBlade 0.6.5 repairs the agent and leaves the exact tools as they were in 0.6.4. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f). The [manifest](update.json) records the source trees.
+
+| Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
+|---|---:|---|---:|---:|---|
+| [Third wording](restated/README.md) | 7 → 100 | Met | 194.224 → 0.744 | −99.6% | Met |
+| [Rewritten level](rewrites/README.md) | 100 → 100 | Maintained | 0.377 → 0.540 | +43.3% | Missed |
+| [Harder level](crucible/README.md) | 100 → 100 | Maintained | 0.509 → 0.657 | +29.1% | Missed |
+| [Mixed tasks](gauntlet/README.md) | 100 → 100 | Maintained | 0.213 → 0.259 | +21.6% | Missed |
+| [Python sample](crux/README.md) | 100 → 100 | Maintained | 0.165 → 0.186 | +12.4% | Missed |
+
+The full Python sample passed 800/800 in 1.372 seconds. The audit of 300 earlier prompts kept 52 correct direct answers with none wrong. Of the 329 [trap questions](traps/README.md) this build answers none wrongly, gets 23 right and leaves 306 to the model. The fourth wording was not measured again.
+
+**Repairs to `lash work`.**
+
+- It no longer gives up when a check takes so long that the model server closes the idle connection.
+- When a reply holds a draft and a final version of a file, it takes the final one. Both used to be saved, one below the other. Tests, commands and logs beside the code no longer end up in the file.
+- For a small project it now shows the model the goal, all files and the test output, and asks for whole files. `--without whole` brings the former prompt back.
+
+**What this is worth.** With a 3B model, 0.6.4 solved 7 of 20 fresh projects where a simple loop without tools solved 11. On a new set of 40 projects that neither had seen, the repaired agent solved 23 and the loop 17. The agent alone solved seven and the loop alone one (p = 0.07), which misses the limit of 0.05 set before the run. [All runs](agent/README.md) are recorded.
+
+### Misread questions
+
+SwitchBlade 0.6.4 misreads fewer questions and stays perfect on the completed levels. The baseline is still [0.5.0](https://github.com/Ag3nt47/Local-A.I.-Super-Harness/commit/991cd087966b2e946c1c43da90bf6050bdf1478f).
 
 | Paired development run | Correct | Quality goal | Total seconds | Time change | Time goal |
 |---|---:|---|---:|---:|---|

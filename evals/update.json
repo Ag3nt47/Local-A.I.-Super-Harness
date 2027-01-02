@@ -1,34 +1,34 @@
 {
-  "candidate": "0.6.4",
+  "candidate": "0.6.5",
   "previous": "0.5.0",
-  "src_tree": "4b82a507fe8eba41cdcef28c1bcd3e7e11daa95f",
-  "cargo_toml": "54482acf9a71f3325ba5b7b8eb13535634817fbe",
-  "cargo_lock": "c390e207b19c9a62157d5d9ca647c5ae901f467d",
-  "full_crux": "vetted-full.jsonl",
+  "src_tree": "46c6c52058db19fe8a16f0ab592db62c88a96402",
+  "cargo_toml": "8b725498cc677781b6457cc1099772331397b282",
+  "cargo_lock": "e2f8041a90c65d83f5c797b846e2ec3c862d9a67",
+  "full_crux": "whole-full.jsonl",
   "runs": [
     {
       "suite": "restated",
-      "file": "vetted.jsonl",
+      "file": "whole.jsonl",
       "label": "100 restated development tasks"
     },
     {
       "suite": "rewrites",
-      "file": "vetted.jsonl",
+      "file": "whole.jsonl",
       "label": "100 rewritten development tasks"
     },
     {
       "suite": "crucible",
-      "file": "vetted.jsonl",
+      "file": "whole.jsonl",
       "label": "100 harder development tasks"
     },
     {
       "suite": "gauntlet",
-      "file": "vetted.jsonl",
+      "file": "whole.jsonl",
       "label": "100 multi-step development tasks"
     },
     {
       "suite": "crux",
-      "file": "vetted.jsonl",
+      "file": "whole.jsonl",
       "label": "100 Python development tasks"
     }
   ],
